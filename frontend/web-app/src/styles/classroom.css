@@ -3459,6 +3459,12 @@ body.playsay-classroom-external-activity-focus .playsay-classroom-shell[data-pre
   overflow: hidden;
 }
 
+.playsay-library-game-viewport .playsay-html-game,
+.playsay-library-game-viewport .playsay-html-game iframe {
+  height: 100%;
+  min-height: 0;
+}
+
 .playsay-classroom-primary .playsay-workbench {
   flex: 1 1 0;
 }

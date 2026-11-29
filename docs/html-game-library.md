@@ -73,6 +73,10 @@ Preview Escape is relayed from the sandboxed iframe only when that frame is host
 
 Moving focus from an embedded game to its lesson controls does not count as an external browser resume. The trusted lesson clock is retained for this internal focus transition, keeping controls stable for minimize/stop; real browser/tab/network resume continues to reconcile server policy.
 
+In the classroom an open library game fills the available space below its controls, including after a resize or local minimize/resume. The iframe for a game opened from a material fills the focused task area.
+
+The optional game WebSocket uses the collaboration URL from the document token and the subprotocol `playsay-game-v1`. With regional routing active, the regional classroom origin uses the Selectel proxy at `/collab/ws`; the direct classroom origin uses AX41. In off mode the ordinary socket relays both the request and the resulting ordered action. Their SDK event ID is shared. Transport deduplication and reconnect queues distinguish the message kind, block and run. The SDK session receives replayed ordered actions so it can apply a missed revision once.
+
 SDK reconnect sends resume/recovery control over the existing ephemeral fallback transport when the fast lane is unavailable or shadowed. The authority replays its bounded ordered-action history, including actions before the first durable checkpoint. A session registers only after the validated sandbox hello and context delivery. A newer matching late checkpoint hydrates the active session and requests its remaining action tail; older checkpoints never rewind it.
 
 For a signed `LESSON_GAME` document only, internal snapshot HTTP403 with exact `GAME_LAUNCH_NOT_ACTIVE` or `GAME_LESSON_ACCESS_DENIED` means the launch/lesson has ended. The collaboration service treats it as document invalidation: it releases the transient pending snapshot and rejects rejoin, preserving previously durable snapshots. Other 403, 401, malformed error bodies, protocol409 and ordinary material documents retain the existing fail-closed unsaved-state behavior.

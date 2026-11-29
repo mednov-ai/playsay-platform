@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, Gamepad2, Loader2, RefreshCw, X } from "lucide-react";
 import {
   classifyGameHtml,
@@ -294,7 +294,7 @@ function HtmlGameFrameComponent({
     }, MIRROR_SNAPSHOT_RETRY_MS);
   }, [authorityRunId, channel, clearMirrorSnapshotRetry, isMirror]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     handledInputsRef.current = null;
     latestInputSequenceRef.current = new Map();
     nextInputSequenceRef.current = 0;
@@ -347,7 +347,9 @@ function HtmlGameFrameComponent({
     return () => sync.setAuthorityRun(blockId, null);
   }, [blockId, authorityRuntimeRunId, html, sync?.isAuthority, sync?.ready, sync?.setAuthorityRun]);
 
-  useEffect(() => {
+  // An iframe can announce readiness immediately after commit. Its port must
+  // capture the handler for the currently presented game on the first hello.
+  useLayoutEffect(() => {
     function handleMessage(messageEvent: MessageEvent<BridgeMessage>) {
       if (messageEvent.source !== iframeRef.current?.contentWindow || messageEvent.data?.channel !== channel) {
         return;
@@ -583,7 +585,7 @@ function HtmlGameFrameComponent({
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     attachSdkSession();
     return () => {
       sdkSessionRef.current?.release();

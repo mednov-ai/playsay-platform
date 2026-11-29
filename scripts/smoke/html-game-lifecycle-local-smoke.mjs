@@ -20,7 +20,7 @@ const secret='synthetic-local-game-lifecycle-secret-123456789';
 const saved=new Map();
 const api=http.createServer(async(req,res)=>{
  const key=req.url;
- if(req.method==='GET') { const snapshot=saved.get(key);res.writeHead(snapshot?200:404,{'content-type':'application/json'});res.end(JSON.stringify(snapshot?{snapshot}:{})); }
+ if(req.method==='GET') { const snapshot=saved.get(key);res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({snapshot:snapshot ?? null})); }
  else {let body='';for await(const chunk of req)body+=chunk;try{saved.set(key,JSON.parse(body).snapshot);}catch{}res.writeHead(200,{'content-type':'application/json'});res.end('{}');}
 });
 await new Promise(resolve=>api.listen(0,'127.0.0.1',resolve));
@@ -60,7 +60,7 @@ try {
       if(requestUrl.pathname.endsWith('/token')) {
        const actor=new URL(route.request().frame().url()).searchParams.get('actor') || 'Teacher';
        const token=await new SignJWT({documentId:room,lessonId:'synthetic',materialId:room,documentKind:'MATERIAL',scope:'GROUP',yjsDocumentId,canPublishMaterialViewport:actor!=='Student'}).setProtectedHeader({alg:'HS256'}).setSubject(actor).setIssuer('playsay-api-gateway').setExpirationTime('1h').sign(new TextEncoder().encode(secret));
-       await route.fulfill({json:{token,yjsDocumentId,websocketUrl:`ws://127.0.0.1:${collabPort}`}});
+       await route.fulfill({json:{documentId:room,token,yjsDocumentId,websocketUrl:`ws://127.0.0.1:${collabPort}`}});
       } else if(requestUrl.pathname.endsWith('/assets')) await route.fulfill({json:[{id:'asset',materialId:'game',kind:'HTML_GAME',contentUrl:'/api/materials/game/assets/asset/content',metadata:{},createdAt:''}]});
       else if(requestUrl.pathname.endsWith('/content')) await route.fulfill({contentType:'text/html',body:mode==='sdk'?sdkHtml:legacy});
       else await route.fulfill({json:[]});

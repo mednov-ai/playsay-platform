@@ -20,9 +20,17 @@ async function raster(page, focused, id='image-a') {
     return {left:left+(boxWidth-width)/2,top:top+(boxHeight-height)/2,width,height};
   });
 }
+async function scrollToPoint(page, id, fraction) {
+  const bounds = await raster(page, false, id);
+  await page.locator('.playsay-task-document').evaluate((area, y) => {
+    area.scrollTop += y - area.getBoundingClientRect().top - area.clientHeight / 2;
+  }, bounds.top + bounds.height * fraction);
+  await settle(page);
+}
+
 async function draw(page, focused, point=[.25,.25], id='image-a') {
   await page.getByTestId('annotation-tool-pen').click();
-  if(!focused) await page.locator(imageSelector(false,id)).scrollIntoViewIfNeeded();
+  if (!focused) await scrollToPoint(page, id, point[1]);
   await settle(page);
   const r=await raster(page,focused,id);
   const count=await page.evaluate(()=>window.fixtureElements.length);
@@ -67,6 +75,42 @@ async function collapse(page) {
 
 export async function runAssertions(browser, base, output) {
   await mkdir(output,{recursive:true});
+  const sheet = await browser.newPage({viewport:{width:1366,height:768}});
+  const png = await sheet.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 600;
+    canvas.height = 1200;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#e9f1cc';
+    ctx.fillRect(0, 0, 600, 1200);
+    ctx.fillStyle = '#174e79';
+    ctx.fillRect(24, 1140, 552, 24);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await sheet.route('**/delayed-image.svg', route => route.fulfill({contentType:'image/png', body:Buffer.from(png,'base64')}));
+  for (const variant of ['layout=STATIC_IMAGE&single', 'layout=FLOW&single', 'layout=FLOW']) {
+    await sheet.goto(`${base}/?delayed&${variant}`);
+    let previous;
+    for (const height of [1080, 768]) {
+      await sheet.setViewportSize({width:1366, height});
+      await sheet.locator('svg[data-anchor-id="image-a"]').waitFor();
+      await settle(sheet);
+      const image = sheet.locator(imageSelector(false));
+      const column = await image.evaluate(img => img.parentElement.clientWidth);
+      const art = await raster(sheet,false);
+      assert.ok(Math.abs(art.width - column) <= 2, `sheet width ${art.width}, column ${column}`);
+      assert.ok(Math.abs(art.height - art.width * 2) <= 2);
+      if (previous) assert.ok(Math.abs(art.width - previous) <= 1);
+      previous = art.width;
+      await scrollToPoint(sheet, 'image-a', .96);
+      const bottom = await raster(sheet,false);
+      const region = await sheet.locator('.playsay-task-document').boundingBox();
+      const markY = bottom.top + bottom.height * .96;
+      assert.ok(markY >= region.y && markY < region.y + region.height);
+      console.log('PNG', variant, height, Math.round(art.width), Math.round(art.height));
+    }
+  }
+  await sheet.close();
   let cases=0;
   for(const viewport of [{width:1280,height:800},{width:390,height:844}]) {
     for(const size of ['600x1200','1200x600','800x800']) {
@@ -121,7 +165,7 @@ export async function runAssertions(browser, base, output) {
   console.log('Delayed image load and pending-input protection passed');
 
   const shapes=await browser.newPage({viewport:{width:1280,height:800}});
-  await shapes.goto(`${base}/?room=shapes`);await shapes.locator('svg[data-anchor-id="image-a"]').waitFor();
+  await shapes.goto(`${base}/?room=shapes&size=1200x600`);await shapes.locator('svg[data-anchor-id="image-a"]').waitFor();
   await shapes.getByTestId('annotation-tool-rectangle').click();
   const initial=await raster(shapes,false);
   await shapes.mouse.move(initial.left+initial.width*.25,initial.top+initial.height*.25);await shapes.mouse.down();
@@ -151,12 +195,16 @@ export async function runAssertions(browser, base, output) {
   await teacher.goto(`${base}/?shared&room=shared`);await student.goto(`${base}/?shared&room=shared`);
   await parallel.goto(`${base}/?shared&room=parallel-student`);
   await teacher.locator('svg[data-anchor-id="image-a"]').waitFor();
-  const sharedDrawing=await draw(teacher,false);
+  const sharedDrawing=await draw(teacher,false,[.5,.90]);
   await student.waitForFunction(()=>window.fixtureElements.length===1);
+  await scrollToPoint(student, 'image-a', .90);
   await aligned(student,false,[sharedDrawing]);
+  await teacher.screenshot({path:`${output}/teacher-lower-mark.png`});
+  await student.screenshot({path:`${output}/student-lower-mark.png`});
   await focus(teacher);
   await student.locator('.playsay-task-board[data-presentation-mode="image-focus"]').waitFor();
   await aligned(student,true,[sharedDrawing]);
+  await student.screenshot({path:`${output}/student-focused-mark.png`});
   const studentDrawing=await draw(student,true,[.75,.75]);
   await teacher.waitForFunction(()=>window.fixtureElements.length===2);
   await aligned(teacher,true,[sharedDrawing,studentDrawing]);

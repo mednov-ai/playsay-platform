@@ -85,13 +85,9 @@ export function createYjsWorkspaceRuntime({
   let transientHtmlGameSdkEffects = [];
   let transientHtmlGameSdkRequests = [];
   const pendingEphemeralMessages = new Map();
-  const seenEphemeralIds = new Set([
-    ...transientHtmlGameInputs.map((event) => event?.id),
-    ...transientHtmlGameEffects.map((effect) => effect?.id),
-    ...transientHtmlGamePatches.map((patch) => patch?.id),
-    ...transientHtmlGameSdkActions.map((action) => action?.id),
-    ...transientHtmlGameSdkEffects.map((effect) => effect?.id),
-    ...transientHtmlGameSdkRequests.map((request) => request?.id),
+  const seenEphemeralKeys = new Set([
+    ...transientHtmlGameInputs.map(input => ephemeralKey("html-game-input", input)),
+    ...transientHtmlGameEffects.map(effect => ephemeralKey("html-game-effect", effect)),
   ].filter(Boolean));
 
   const updateLocalText = () => {
@@ -163,12 +159,18 @@ export function createYjsWorkspaceRuntime({
     }
   };
   const applyEphemeralMessage = (message) => {
-    const id = asString(message?.payload?.id);
-    if (!id || seenEphemeralIds.has(id) || yhtmlGameStoppedRuns.has(message?.payload?.runId)) return;
-    seenEphemeralIds.add(id);
-    if (seenEphemeralIds.size > 500) {
-      const oldest = seenEphemeralIds.values().next().value;
-      if (oldest) seenEphemeralIds.delete(oldest);
+    const key = ephemeralKey(message?.kind, message?.payload);
+    if (!key || yhtmlGameStoppedRuns.has(message?.payload?.runId)) return;
+    // A replica can receive the original before its iframe attaches or before a
+    // missing revision. The SDK session decides which ordered revisions it applied.
+    if (message.kind === "html-game-sdk-action") {
+      onHtmlGameSdkMessage({ action: message.payload, kind: "ordered-action" });
+    }
+    if (seenEphemeralKeys.has(key)) return;
+    seenEphemeralKeys.add(key);
+    if (seenEphemeralKeys.size > 500) {
+      const oldest = seenEphemeralKeys.values().next().value;
+      if (oldest) seenEphemeralKeys.delete(oldest);
     }
     if (message.kind === "html-game-input") {
       transientHtmlGameInputs = appendBounded(transientHtmlGameInputs, message.payload, 200);
@@ -186,7 +188,6 @@ export function createYjsWorkspaceRuntime({
     } else if (message.kind === "html-game-sdk-action") {
       transientHtmlGameSdkActions = appendBounded(transientHtmlGameSdkActions, message.payload, 200);
       onHtmlGameSdkActionsChange(transientHtmlGameSdkActions);
-      onHtmlGameSdkMessage({ action: message.payload, kind: "ordered-action" });
     } else if (message.kind === "html-game-sdk-effect") {
       transientHtmlGameSdkEffects = appendBounded(transientHtmlGameSdkEffects, message.payload, 120);
       onHtmlGameSdkEffectsChange(transientHtmlGameSdkEffects);
@@ -196,10 +197,10 @@ export function createYjsWorkspaceRuntime({
     }
   };
   const publishEphemeral = (kind, payload) => {
-    const id = asString(payload?.id);
-    if (!id) return;
+    const key = ephemeralKey(kind, payload);
+    if (!key) return;
     applyEphemeralMessage({ kind, payload });
-    pendingEphemeralMessages.set(id, { kind, payload });
+    pendingEphemeralMessages.set(key, { kind, payload });
     while (pendingEphemeralMessages.size > 200) {
       pendingEphemeralMessages.delete(pendingEphemeralMessages.keys().next().value);
     }
@@ -502,11 +503,11 @@ export function createYjsWorkspaceRuntime({
       sendSyncStep1(nextSocket, ydoc);
       sendAwarenessUpdate(nextSocket, awareness, [ydoc.clientID]);
       const now = Date.now();
-      pendingEphemeralMessages.forEach((message, id) => {
+      pendingEphemeralMessages.forEach((message, key) => {
         const age = now - finiteNumberOr(message?.payload?.at, 0);
         const maxAge = message.kind === "html-game-effect" ? 5_000 : 15_000;
         if (age >= 0 && age <= maxAge && !yhtmlGameStoppedRuns.has(message?.payload?.runId)) sendEphemeralMessage(nextSocket, message);
-        else pendingEphemeralMessages.delete(id);
+        else pendingEphemeralMessages.delete(key);
       });
     },
     undoAnnotation() {
@@ -1148,6 +1149,12 @@ function sendMaterialViewportCommand(socket, viewport, presentationChanged) {
   encoding.writeVarUint(encoder, messageMaterialViewport);
   encoding.writeVarUint8Array(encoder, payload);
   socket.send(encoding.toUint8Array(encoder));
+}
+
+// A request and its ordered action intentionally share the SDK event ID.
+function ephemeralKey(kind, payload) {
+  const id = asString(payload?.id);
+  return id ? JSON.stringify([kind, payload.blockId, payload.runId, id]) : null;
 }
 
 function appendBounded(current, value, limit) {

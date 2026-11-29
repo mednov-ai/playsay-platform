@@ -41,6 +41,6 @@ export function LessonLibraryGameStage({ launch, name, authority, protocolReady,
     {!protocolReady ? <p role="alert">{t("games.updateRequired")}</p> : null}
     {resuming && !suspended ? <p role="status">{t("whiteboard.status.connecting")}</p> : null}
     {error || runtimeFailed ? <div role="alert" className="flex flex-wrap gap-2">{t("games.failed")}<Button type="button" variant="outline" onClick={() => { setRetry((value) => value + 1); workspace.retryConnection(); }}>{t("games.retry")}</Button></div> : null}
-    <div hidden={minimized} className="min-h-[min(65dvh,40rem)] flex-1"><HtmlGameFrame runIdentity={blockId} blockId={blockId} height={640} fillAvailable html={html} sync={frameSync} contentState={error || runtimeFailed || !protocolReady ? "unavailable" : html && (preserveFrame || workspace.connected && sync.presentedBlockId === blockId) ? "ready" : "loading"} title={t("games.active")} onRetry={() => setRetry((value) => value + 1)} onClose={() => onMinimize(true)} /></div>
+    <div hidden={minimized} className="playsay-library-game-viewport min-h-0 flex-1"><HtmlGameFrame runIdentity={blockId} blockId={blockId} height={640} fillAvailable html={html} sync={frameSync} contentState={error || runtimeFailed || !protocolReady ? "unavailable" : html && (preserveFrame || workspace.connected && sync.presentedBlockId === blockId) ? "ready" : "loading"} title={t("games.active")} onRetry={() => setRetry((value) => value + 1)} onClose={() => onMinimize(true)} /></div>
   </section>;
 }

@@ -19,11 +19,11 @@ const snapshots=new Map();
 const api=http.createServer(async(request,response)=>{const key=request.url;if(request.method==='GET'){response.writeHead(200,{'content-type':'application/json'});response.end(JSON.stringify({snapshot:snapshots.get(key)??null}));}else{let body='';for await(const c of request)body+=c;try{snapshots.set(key,JSON.parse(body).snapshot);}catch{}response.writeHead(200,{'content-type':'application/json'});response.end('{}');}});
 await new Promise(resolve=>api.listen(0,'127.0.0.1',resolve));
 const reserve=net.createServer();await new Promise(resolve=>reserve.listen(0,'127.0.0.1',resolve));const collabPort=reserve.address().port;await new Promise(resolve=>reserve.close(resolve));
-const child=spawn(process.execPath,['dist/server.js'],{cwd:path.join(repo,'collaboration-service'),env:{...process.env,PORT:String(collabPort),PLAYSAY_API_BASE_URL:`http://127.0.0.1:${api.address().port}`,COLLABORATION_SERVICE_TOKEN:'synthetic',COLLABORATION_TOKEN_SECRET:secret,GAME_REALTIME_MODE:'off'},stdio:['ignore','pipe','pipe']});
+const child=spawn(process.execPath,['dist/server.js'],{cwd:path.join(repo,'collaboration-service'),env:{...process.env,PORT:String(collabPort),PLAYSAY_API_BASE_URL:`http://127.0.0.1:${api.address().port}`,COLLABORATION_SERVICE_TOKEN:'synthetic',COLLABORATION_TOKEN_SECRET:secret,GAME_REALTIME_MODE:process.env.GAME_REALTIME_MODE || 'off'},stdio:['ignore','pipe','pipe']});
 let vite,fixture;let stderr='';child.stderr.on('data',v=>stderr+=v);
 const results=[];
 const manifest={protocol:'playsay-game-sync/v1',gameId:'synthetic',stateVersion:'1',reducerVersion:'1',buildHash:'smoke'};
-const html=`<html><head><title>Library Race</title><script type="application/playsay-game+json">${JSON.stringify(manifest)}</script></head><body><button id="step" disabled>Step</button><output id="count">0</output><script>${sdk}</script><script>const game=PlaySayGameSync.defineGame({manifest:${JSON.stringify(manifest)},initialState:{count:0},onSession:session=>{document.body.dataset.runId=session.runId;document.getElementById("step").disabled=false;game.ready();},reduce:s=>({count:s.count+1}),onState:s=>document.getElementById('count').textContent=s.count});document.getElementById('step').onclick=()=>game.dispatch('STEP',{});</script></body></html>`;
+const html=`<html><head><title>Library Race</title><script type="application/playsay-game+json">${JSON.stringify(manifest)}</script></head><body><button id="step" disabled>Step</button><output id="count">0</output><script>${sdk}</script><script>const game=PlaySayGameSync.defineGame({manifest:${JSON.stringify(manifest)},initialState:{count:0},onSession:session=>{document.body.dataset.runId=session.runId;document.getElementById("step").disabled=false;game.ready();},reduce:s=>({count:s.count+1}),onState:s=>document.getElementById('count').textContent=s.count});document.getElementById('step').onclick=()=>{document.body.dataset.lastMove=game.dispatch('STEP',{});};</script></body></html>`;
 try {
  await new Promise((resolve,reject)=>{child.stdout.on('data',d=>{if(String(d).includes('listening'))resolve();});child.once('exit',code=>reject(new Error(`collaboration failed ${code} ${stderr}`)));setTimeout(()=>reject(new Error('startup timeout')),10000).unref();});
  fixture=fs.mkdtempSync(path.join(web,'.html-game-library-smoke-'));fs.cpSync(path.join(repo,'scripts/smoke/fixtures/html-game-library'),fixture,{recursive:true});
@@ -33,6 +33,27 @@ try {
  const browser=await engine.launch({headless:true});
  try {for(const [layout,viewport] of [['desktop',{width:1365,height:1000}],['mobile',{width:390,height:844}]]) {for(const dark of [false,true]) {
   const context=await browser.newContext({viewport,colorScheme:dark?'dark':'light'});const errors=[];const room=`${engineName}-${layout}-${dark}-${Date.now()}`;
+  if (process.env.GAME_REALTIME_MODE === 'shadow') {
+    await context.addInitScript(() => {
+      const gameSockets = new Set();
+      let disconnected = false;
+      window.WebSocket = class extends WebSocket {
+        constructor(url, protocols) {
+          const game = protocols === 'playsay-game-v1';
+          if (game && disconnected) throw new Error('Synthetic game socket outage');
+          super(url, protocols);
+          if (game) {
+            gameSockets.add(this);
+            this.addEventListener('close', () => gameSockets.delete(this), {once:true});
+          }
+        }
+      };
+      window.disconnectGameSocket = () => {
+        disconnected = true;
+        for (const socket of gameSockets) socket.close();
+      };
+    });
+  }
   const game={id:'game-synthetic',revisionId:'revision-synthetic',title:'Library Race',topic:'',cefrLevel:null,compatibility:'SDK_V1',status:'ACTIVE',canEdit:false,hasCover:false,version:1,createdAt:'',updatedAt:''};
   const material={id:'material-synthetic',title:'Pinned library game',description:null,language:'en',cefrLevel:'A2',visibility:'PRIVATE',status:'DRAFT',sourceMeta:{},scoringRubric:{},blockCount:1,createdAt:'',updatedAt:'',document:{schemaVersion:1,pages:[{id:'page',title:'Game',layout:'FLOW',blocks:[{id:'occurrence-one',type:'htmlGame',title:game.title,gameId:game.id,gameRevisionId:game.revisionId,height:640},{id:'occurrence-two',type:'htmlGame',title:game.title,gameId:game.id,gameRevisionId:game.revisionId,height:640}]}]}};
   let materialCreates=0;
@@ -54,7 +75,7 @@ try {
    return json([]);
   });
   const teacher=await context.newPage(),student=await context.newPage();pages.push(teacher,student);for(const page of pages)page.on('pageerror',e=>errors.push(e.message));
-  const url=`${origin}/${path.basename(fixture)}/index.html?room=${room}${dark?'&dark':''}`;
+  const url=`${origin}/${path.basename(fixture)}/index.html?gameSyncTrace=1&room=${room}${dark?'&dark':''}`;
   await teacher.goto(url);await student.goto(url+'&actor=Student');
   await teacher.getByRole('heading',{name:'Library Race'}).waitFor();
   const searched=teacher.waitForResponse(response=>new URL(response.url()).pathname==='/api/games'&&new URL(response.url()).searchParams.get('search')==='Library');
@@ -73,8 +94,37 @@ try {
   await teacher.frameLocator('iframe').locator('#step:enabled').waitFor();
   const acceptedRun=await teacher.frameLocator('iframe').locator('body').getAttribute('data-run-id');
   await student.frameLocator('iframe').locator(`body[data-run-id="${acceptedRun}"] #step:enabled`).waitFor();
-  for(let action=1;action<=20;action++) { await teacher.frameLocator('iframe').locator('#step').click(); await teacher.frameLocator('iframe').locator('#count').filter({hasText:new RegExp(`^${action}$`)}).waitFor(); if(action===1) await student.frameLocator('iframe').locator('#count').filter({hasText:'1'}).waitFor(); }
-  try { await student.frameLocator('iframe').locator('#count').filter({hasText:'20'}).waitFor(); } catch(error) { console.log('COUNT DIAGNOSTIC',engineName,layout,dark,await teacher.frameLocator('iframe').locator('#count').textContent(),await student.frameLocator('iframe').locator('#count').textContent(),errors);throw error; }
+  if (layout === 'desktop') {
+    for (const viewport of [{width:1366,height:768}, {width:1920,height:1080}]) {
+      await teacher.setViewportSize(viewport);
+      const bounds = await teacher.locator('iframe').evaluate(frame => {
+        const section = frame.closest('[data-game-connection]');
+        const slot = frame.parentElement.parentElement;
+        return {slot: slot.clientHeight, frame: frame.clientHeight, stage: section.clientHeight};
+      });
+      assert.ok(Math.abs(bounds.frame - bounds.slot) <= 1, JSON.stringify({viewport, bounds}));
+    }
+  }
+  for (let count = 1; count <= 20; count++) {
+    if (count === 11 && process.env.GAME_REALTIME_MODE === 'shadow') {
+      for (const side of [teacher, student]) {
+        await side.waitForFunction(() => window.__PLAY_SAY_GAME_REALTIME__?.mode === 'shadow');
+        await side.evaluate(() => window.disconnectGameSocket());
+        await side.waitForFunction(() => window.__PLAY_SAY_GAME_REALTIME__?.mode === 'fallback');
+      }
+    }
+    const actor = count % 2 ? student : teacher;
+    await actor.frameLocator('iframe').locator('#step').click();
+    const eventId = await actor.frameLocator('iframe').locator('body').getAttribute('data-last-move');
+    assert.ok(eventId);
+    for (const participant of [teacher, student]) {
+      await participant.waitForFunction(({eventId, count}) => window.__PLAY_SAY_GAME_SYNC_DIAGNOSTICS__?.some(
+        entry => entry.stage === 'ordered-confirmed' && entry.revision === count && entry.eventId === eventId
+      ), {eventId, count}, {timeout: 8000});
+      const actual = await participant.frameLocator('iframe').locator('#count').textContent();
+      assert.equal(actual, String(count), JSON.stringify({engineName, layout, dark, student: participant === student, count, actual}));
+    }
+  }
   const gameClock=await teacher.getByTestId('clock-resumes').textContent();
   const launchBeforeBoard=launch.id,framesBeforeBoard=await Promise.all(pages.map(page=>page.locator('iframe').elementHandle()));
   for(const page of pages)await page.evaluate(()=>window.smoke.setBoard(true));
@@ -94,7 +144,10 @@ try {
   for(const page of pages)await page.locator('iframe').waitFor({state:'detached'});
   await teacher.getByRole('button',{name:'Запустить на уроке',exact:true}).click();for(const page of pages) { try { await page.locator('iframe').waitFor(); } catch(error) { console.log('DIAGNOSTIC',await page.locator('body').innerText(),await page.evaluate(()=>({launch:window.smoke?.launch,stage:document.querySelector('[data-game-connection]')?.outerHTML.slice(0,1400)})),errors,stderr);throw error; } }
   await teacher.frameLocator('iframe').locator('#count').filter({hasText:'0'}).waitFor();
-  for(let action=1;action<=2;action++){await teacher.frameLocator('iframe').locator('#step:enabled').click();await student.frameLocator('iframe').locator('#count').filter({hasText:String(action)}).waitFor();}
+  for (let action = 1; action <= 2; action++) {
+    await teacher.frameLocator('iframe').locator('#step:enabled').click();
+    await student.frameLocator('iframe').locator('#count').filter({hasText:String(action)}).waitFor();
+  }
   await student.reload();await student.frameLocator('iframe').locator('#count').filter({hasText:'2'}).waitFor();
   await student.frameLocator('iframe').locator('#step:enabled').click();await teacher.frameLocator('iframe').locator('#count').filter({hasText:'3'}).waitFor();
   const shots=process.env.GAME_LIBRARY_SCREENSHOTS;if(shots){fs.mkdirSync(shots,{recursive:true});await teacher.screenshot({path:path.join(shots,`${engineName}-${layout}-${dark?'dark':'light'}.png`),fullPage:true});}

@@ -2068,11 +2068,15 @@
   gap: 0;
 }
 
+.playsay-task-board[data-presentation-mode="default"] .playsay-rendered-image img,
 .playsay-rendered-image-static img {
   width: 100%;
-  max-width: 100%;
   height: auto;
   max-height: none;
+}
+
+.playsay-rendered-image-static img {
+  max-width: 100%;
   object-fit: contain;
   border: 0;
   border-radius: 0;

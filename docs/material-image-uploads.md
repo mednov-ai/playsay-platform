@@ -25,7 +25,7 @@ checks remain in force.
 
 ## Classroom display
 
-An uploaded single-image page fills the available task width at its original aspect ratio. A tall worksheet scrolls vertically together with its drawing surface. On desktop, cameras occupy a compact left column. Multiple-page navigation sits below the cameras, and an individual lesson also shows the learner’s lesson vocabulary. The image can still be opened in the existing focused view.
+An uploaded single-image page fills the available task width at its original aspect ratio. In ordinary classroom view, images from saved materials also fill their assigned column at their intrinsic aspect ratio. The image and its drawing surface scroll together when the worksheet is taller than the task area. On desktop, cameras occupy a compact left column. Multiple-page navigation sits below the cameras, and an individual lesson also shows the learner’s lesson vocabulary. The image can still be opened in the existing focused view.
 
 ## Generating illustrations
 

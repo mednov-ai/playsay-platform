@@ -924,7 +924,7 @@ describe("yjs workspace runtime annotations", () => {
       const request = {
         actorId: "student",
         actorSequence: 1,
-        at: 10,
+        at: Date.now(),
         blockId: "game-a",
         eventId: "event-1",
         gameId: "quiz",
@@ -936,12 +936,8 @@ describe("yjs workspace runtime annotations", () => {
       };
       runtime.publishHtmlGameSdkControl({ kind: "resume", blockId: "game-a", runId: "run-a", requesterId: "student", lastRevision: 0 });
       runtime.publishHtmlGameSdkRequest(request);
-      runtime.publishHtmlGameSdkAction({
-        ...request,
-        authorityRevision: 1,
-        id: "event-1:ordered",
-        logicalTime: 1,
-      });
+      const action = { ...request, authorityRevision: 1, logicalTime: 1 };
+      runtime.publishHtmlGameSdkAction(action);
       runtime.setHtmlGameSdkCheckpoint("game-a", {
         checksum: "fnv1a-test",
         gameId: "quiz",
@@ -955,13 +951,34 @@ describe("yjs workspace runtime annotations", () => {
       });
 
       expect(requests.at(-1)?.at(-1)?.id).toBe("event-1");
-      expect(actions.at(-1)?.at(-1)?.id).toBe("event-1:ordered");
+      expect(actions.at(-1)?.at(-1)?.id).toBe("event-1");
       expect(directMessages.map((message) => message.kind)).toEqual([
         "resume",
         "action-request",
         "ordered-action",
       ]);
       expect(checkpoints.at(-1)?.["game-a"]?.revision).toBe(1);
+      // Resume can replay an action seen by the transport before SDK registration.
+      runtime.publishHtmlGameSdkAction(action);
+      expect(directMessages.at(-1)?.kind).toBe("ordered-action");
+      expect(actions.at(-1)).toHaveLength(1);
+
+      const replayed: string[] = [];
+      runtime.startSocketSync({
+        OPEN: 1, readyState: 1,
+        send(frame: Uint8Array) {
+          const decoder = decoding.createDecoder(frame);
+          if (decoding.readVarUint(decoder) === 2) {
+            const message = JSON.parse(new TextDecoder().decode(decoding.readVarUint8Array(decoder)));
+            if (message.payload.id === request.id) replayed.push(message.kind);
+          }
+        },
+      } as WebSocket);
+      expect(replayed).toEqual(["html-game-sdk-request", "html-game-sdk-action"]);
+      runtime.setSocket(null);
+      runtime.publishHtmlGameSdkAction({ ...action, runId: "another-run" });
+      expect(actions.at(-1)).toHaveLength(2);
+
       const snapshot = runtime.snapshot();
       runtime.destroy();
 

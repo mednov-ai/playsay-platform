@@ -14,6 +14,10 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${
 const image = params.has('delayed') ? '/delayed-image.svg' : `data:image/svg+xml,${encodeURIComponent(svg)}`;
 const room = params.get('room') ?? 'default';
 const material = { id:'fixture', title:'Image geometry', language:'en', cefrLevel:'B1', visibility:'PRIVATE', status:'PUBLISHED', blockCount:2, document:{schemaVersion:1,pages:[{id:'page',title:'Geometry',layout:params.get('layout') ?? 'FLOW',blocks:[{id:'image-a',type:'image',title:'A',url:image,imageSize:'FULL',objectFit:params.get('fit') ?? 'contain'},{id:'image-b',type:'generatedImage',title:'B',url:image,imageSize:'FULL',objectFit:'contain'}]}]}};
+if (params.has('single')) {
+  material.document.pages[0].blocks = material.document.pages[0].blocks.slice(0, 1);
+  material.blockCount = 1;
+}
 function Fixture() {
   const [elements, updateElements] = useState(() => JSON.parse(localStorage.getItem(room) ?? '[]'));
   const elementsRef = useRef(elements);

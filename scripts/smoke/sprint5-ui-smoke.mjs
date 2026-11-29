@@ -27,6 +27,8 @@ const runId = `sprint5-ui-${new Date().toISOString().replace(/[-:.TZ]/g, "").sli
 const tokenStorageKey = "playsay.auth.tokens";
 const scrollImageBlockId = "smoke-scroll-image";
 const scrollImageText = "Anchored scroll text";
+const materialSurfaceSelector = "[data-testid='lesson-material-surface']";
+const worksheetImageSelector = `${materialSurfaceSelector} .playsay-rendered-image img[data-playsay-annotation-anchor-id='${scrollImageBlockId}']`;
 
 const demoUsers = {
   teacher: {
@@ -168,8 +170,8 @@ try {
     await clearMaterialCursors(teacher.page, studentA.page, studentB.page);
     await verifyMaterialCursorAlignment(studentB.page, studentA.page, 0.62, 0.32, "student B cursor on student A");
     await clearMaterialCursors(teacher.page, studentA.page, studentB.page);
-    await verifyMaterialCursorAlignment(teacher.page, studentA.page, 0.49, 0.46, "teacher cursor on student A");
-    await verifyMaterialCursorAlignment(teacher.page, studentB.page, 0.49, 0.46, "teacher cursor on student B");
+    await verifyMaterialCursorAlignment(teacher.page, studentA.page, 0.49, 0.46, "teacher cursor on student A", worksheetImageSelector);
+    await verifyMaterialCursorAlignment(teacher.page, studentB.page, 0.49, 0.46, "teacher cursor on student B", worksheetImageSelector);
     addCheck("material-presence-cursors-are-aligned-and-clipped");
 
     await drawAnnotation(studentA.page);
@@ -825,17 +827,19 @@ async function verifyMaterialCursor(sourcePage, targetPage) {
   }, null, { timeout: timeoutMs });
 }
 
-async function verifyMaterialCursorAlignment(sourcePage, targetPage, xRatio, yRatio, label) {
-  await dispatchMaterialCursorMove(sourcePage, xRatio, yRatio, label);
-  await targetPage.waitForFunction(({ expectedXRatio, expectedYRatio, nextLabel }) => {
+async function verifyMaterialCursorAlignment(sourcePage, targetPage, xRatio, yRatio, label, referenceSelector = materialSurfaceSelector) {
+  await dispatchMaterialCursorMove(sourcePage, xRatio, yRatio, label, referenceSelector);
+  await targetPage.waitForFunction(({ expectedXRatio, expectedYRatio, nextLabel, referenceSelector }) => {
     const surface = document.querySelector("[data-testid='lesson-material-surface']");
     const cursor = surface?.querySelector(".playsay-presence-cursor");
     const cursorIcon = cursor?.querySelector("svg");
-    if (!surface || !cursor || !cursorIcon) {
+    const reference = document.querySelector(referenceSelector);
+    if (!reference || !cursor || !cursorIcon) {
       return false;
     }
 
-    const surfaceRect = surface.getBoundingClientRect();
+    // A cursor over a worksheet follows the same point on the image at each participant's own zoom.
+    const surfaceRect = reference.getBoundingClientRect();
     const iconRect = cursorIcon.getBoundingClientRect();
     const expectedX = surfaceRect.left + surfaceRect.width * expectedXRatio;
     const expectedY = surfaceRect.top + surfaceRect.height * expectedYRatio;
@@ -855,15 +859,15 @@ async function verifyMaterialCursorAlignment(sourcePage, targetPage, xRatio, yRa
       tipY,
     };
     return false;
-  }, { expectedXRatio: xRatio, expectedYRatio: yRatio, nextLabel: label }, { timeout: timeoutMs }).catch(async (error) => {
+  }, { expectedXRatio: xRatio, expectedYRatio: yRatio, nextLabel: label, referenceSelector }, { timeout: timeoutMs }).catch(async (error) => {
     const debug = await targetPage.evaluate(() => window.__playsayCursorAlignmentDebug ?? null).catch(() => null);
     throw new Error(`Timed out waiting for aligned ${label}; debug=${JSON.stringify(debug)}: ${error instanceof Error ? error.message : String(error)}`);
   });
 }
 
-async function dispatchMaterialCursorMove(sourcePage, xRatio, yRatio, label) {
-  const sourceSurface = sourcePage.locator("[data-testid='lesson-material-surface']").first();
-  const box = await sourceSurface.boundingBox();
+async function dispatchMaterialCursorMove(sourcePage, xRatio, yRatio, label, referenceSelector = materialSurfaceSelector) {
+  const sourceSurface = sourcePage.locator(materialSurfaceSelector).first();
+  const box = await sourcePage.locator(referenceSelector).first().boundingBox();
   if (!box) {
     throw new Error(`Source material surface is not visible for ${label}.`);
   }

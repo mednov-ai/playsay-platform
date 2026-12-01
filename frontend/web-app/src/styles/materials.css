@@ -1543,6 +1543,16 @@
   -webkit-user-drag: none;
 }
 
+/* Automatic fit: the hook sets the width; the sheet is centred and scrolls when taller than its area. */
+.playsay-rendered-image-static[data-image-fit] img,
+.playsay-material-focused-image[data-image-fit] img {
+  flex: 0 0 auto;
+  width: var(--playsay-image-fit-width);
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+
 .playsay-render-block {
   min-width: 0;
   border: 1px solid hsl(var(--border));

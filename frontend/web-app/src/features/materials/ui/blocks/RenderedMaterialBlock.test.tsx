@@ -198,3 +198,27 @@ describe("RenderedMaterialBlock video playback", () => {
     expect(markup).not.toContain("secret-answer");
   });
 });
+
+describe("RenderedMaterialBlock image expansion", () => {
+  const image: MaterialEditorBlock = { id: "image-1", type: "image", title: "Worksheet", url: "https://example.com/sheet.png", imageSize: "FULL" };
+  const render = (pageLayout: "STATIC_IMAGE" | "FLOW", staticImageFocus?: boolean) => renderToStaticMarkup(
+    <RenderedMaterialBlock
+      assetTags={{}}
+      assetUrls={{}}
+      block={image}
+      mode="classroom"
+      onRequestFocus={() => undefined}
+      pageLayout={pageLayout}
+      staticImageFocus={staticImageFocus}
+    />,
+  );
+
+  it("omits the expand button on an automatically fitted picture page", () => {
+    expect(render("STATIC_IMAGE", false)).not.toContain("material-image-focus-image-1");
+  });
+
+  it("keeps the expand button for picture pages outside the lesson and for images in a flow page", () => {
+    expect(render("STATIC_IMAGE")).toContain("material-image-focus-image-1");
+    expect(render("FLOW", false)).toContain("material-image-focus-image-1");
+  });
+});

@@ -25,7 +25,7 @@ checks remain in force.
 
 ## Classroom display
 
-An uploaded single-image page fills the available task width at its original aspect ratio. In ordinary classroom view, images from saved materials also fill their assigned column at their intrinsic aspect ratio. The image and its drawing surface scroll together when the worksheet is taller than the task area. On desktop, cameras occupy a compact left column. Multiple-page navigation sits below the cameras, and an individual lesson also shows the learner’s lesson vocabulary. The image can still be opened in the existing focused view.
+In a lesson, a single-image page is fitted automatically on each participant's screen. It fills the task width when the sheet is then at most two task-area heights tall; otherwise it is shown whole and centred. In a window at least twice as wide as tall, the sheet instead grows until each empty side band is at most 15% of the window width. The page has no expand button or manual zoom, and an expanded-image state published by an older client is ignored for it. Images in multi-block materials still expand, and the expanded image follows the same fit rule. In ordinary classroom view, images from saved materials also fill their assigned column at their intrinsic aspect ratio. The image and its drawing surface scroll together when the worksheet is taller than the task area. On desktop, cameras occupy a compact left column. Multiple-page navigation sits below the cameras, and an individual lesson also shows the learner’s lesson vocabulary.
 
 ## Generating illustrations
 
@@ -35,9 +35,9 @@ The additive `material_image_object_cleanup` table records staged keys before up
 
 ## Individual desktop lessons
 
-In ordinary view, a dedicated static page with one image or generated image fits
-the whole raster beside the remote camera and drawing tools. The available
-height accounts for navigation and controls. The camera shows the complete
+In ordinary view, a dedicated static page with one image or generated image uses
+the automatic fit described above, beside the remote camera and drawing tools.
+The available height accounts for navigation and controls. The camera shows the complete
 frame. Image-anchored marks and remote pointers use the original raster
 coordinates on each participant's screen. A tap paints a dot. If the drawn
 image moves or resizes during a stroke, the stroke ends at its last input in

@@ -72,7 +72,7 @@ async function focus(page, id='image-a') {
   const ratio=r.height/r.width, areaHeight=Math.min(area.height,viewport.height);
   const whole=Math.min(area.width,areaHeight/ratio);
   const expected=viewport.height>viewport.width || area.width*ratio<=2*viewport.height ? area.width
-    : viewport.width>=2*viewport.height ? Math.min(area.width,Math.max(whole,area.width-.3*viewport.width)) : whole;
+    : Math.min(area.width,Math.max(whole,area.width-.3*viewport.width));
   assert.ok(Math.abs(r.width-expected)<=2,`focused raster width ${r.width}, expected ${expected}: ${JSON.stringify({r,area})}`);
   assert.ok(r.left>=area.left-1 && r.left+r.width<=area.left+area.width+1 && Math.abs((r.left-area.left)-(area.left+area.width-r.left-r.width))<=2,'focused raster is centred inside its area');
   const close=await page.getByTestId('material-focus-close').boundingBox();
@@ -119,8 +119,7 @@ export async function runAssertions(browser, base, output) {
         const viewport = sheet.viewportSize();
         const areaHeight = Math.min(area.height, viewport.height);
         const expected = viewport.height > viewport.width || column * 2 <= 2 * viewport.height ? column
-          : viewport.width >= 2 * viewport.height ? Math.max(areaHeight / 2, column - .3 * viewport.width)
-          : Math.min(column, areaHeight / 2);
+          : Math.max(Math.min(column, areaHeight / 2), column - .3 * viewport.width);
         assert.ok(Math.abs(art.width - expected) <= 2, `fitted width ${art.width}, expected ${expected}, column ${column}`);
         const fittedLeft = await sheet.locator('.playsay-rendered-image-static').evaluate(figure => figure.getBoundingClientRect());
         assert.ok(Math.abs((art.left - fittedLeft.left) - (fittedLeft.left + fittedLeft.width - art.left - art.width)) <= 2, 'fitted sheet is centred');
@@ -137,7 +136,7 @@ export async function runAssertions(browser, base, output) {
       console.log('PNG', variant, height, Math.round(art.width), Math.round(art.height));
     }
   }
-  for (const [width, height, expectedMode] of [[3440,1440,'wide'],[844,390,'wide'],[390,844,'width'],[1920,1080,'page']]) {
+  for (const [width, height, expectedMode] of [[3440,1440,'wide'],[844,390,'wide'],[390,844,'width'],[1920,1080,'wide']]) {
     await sheet.setViewportSize({width, height});
     await sheet.goto(`${base}/?delayed&layout=STATIC_IMAGE&single&room=fit-${width}`);
     await sheet.locator('svg[data-anchor-id="image-a"]').waitFor();

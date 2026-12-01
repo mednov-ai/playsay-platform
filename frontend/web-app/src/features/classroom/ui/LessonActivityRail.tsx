@@ -1,6 +1,6 @@
 import { CategorizedMaterialSelect } from "../../materials/ui/CategorizedMaterialSelect";
-import { BookOpen, Check, ChevronRight, CircleHelp, Home, Pause, Play, Square, Users, Wifi, WifiOff, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { BookOpen, Check, ChevronRight, CircleHelp, Home, Layers, ListChecks, Pause, Play, Sparkles, Square, Users, Wifi, WifiOff, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../../components/ui/button";
 import {
   createVocabularyHomeworkAssignment,
@@ -14,7 +14,24 @@ import { useAppTranslation } from "../../../shared/i18n";
 import { PersonalPracticeComposer, type PersonalPracticeOwner } from "../../vocabulary/ui/PersonalPracticeComposer";
 import { TeacherAddMaterialMenu } from "./TeacherLessonToolbar";
 
+export type LessonPanelTab = "ANSWERS" | "PAGES" | "MATERIALS" | "PERSONAL";
+/**
+ * docked: beside the material; overlay: over the material with a dimmed backdrop (narrow
+ * windows and phones); tablet: over the material without dimming, a tap outside only closes it.
+ */
+export type LessonPanelLayout = "docked" | "overlay" | "tablet";
+
 export function LessonActivityRail({
+  answers,
+  layout = "docked",
+  materialsEnabled = true,
+  newAnswers = 0,
+  onOpenTab,
+  onTabChange,
+  pages,
+  personalEnabled = true,
+  showStrip = false,
+  tab: requestedTab,
   assignmentMessage,
   assigningMaterial,
   currentMaterialId,
@@ -37,6 +54,17 @@ export function LessonActivityRail({
   uploadingImagePage,
   uploadingDocumentPage,
 }: {
+  answers?: ReactNode;
+  layout?: LessonPanelLayout;
+  materialsEnabled?: boolean;
+  newAnswers?: number;
+  onOpenTab?: (tab: LessonPanelTab) => void;
+  onTabChange?: (tab: LessonPanelTab) => void;
+  pages?: ReactNode;
+  personalEnabled?: boolean;
+  /** Desktop: keep a narrow strip of section buttons while the panel is closed. */
+  showStrip?: boolean;
+  tab?: LessonPanelTab;
   assignmentMessage?: string | null;
   assigningMaterial: boolean;
   currentMaterialId: string | null;
@@ -60,30 +88,28 @@ export function LessonActivityRail({
   uploadingDocumentPage: boolean;
 }) {
   const { t } = useAppTranslation();
-  const [tab, setTab] = useState<"MATERIALS" | "PERSONAL">("PERSONAL");
+  const tabs: LessonPanelTab[] = [
+    ...(answers !== undefined ? ["ANSWERS" as const] : []),
+    ...(pages !== undefined ? ["PAGES" as const] : []),
+    ...(materialsEnabled ? ["MATERIALS" as const] : []),
+    ...(personalEnabled ? ["PERSONAL" as const] : []),
+  ];
+  const [localTab, setLocalTab] = useState<LessonPanelTab>(personalEnabled && answers === undefined ? "PERSONAL" : tabs[0] ?? "MATERIALS");
+  const wantedTab = requestedTab ?? localTab;
+  const tab = tabs.includes(wantedTab) ? wantedTab : tabs[0] ?? "MATERIALS";
+  const setTab = (next: LessonPanelTab) => {
+    setLocalTab(next);
+    onTabChange?.(next);
+  };
   const [saving, setSaving] = useState(false);
   const [continuedHome, setContinuedHome] = useState(false);
   const [closing, setClosing] = useState(false);
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
-  const [narrow, setNarrow] = useState(() => typeof window !== "undefined"
-    && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 64rem)").matches);
+  const narrow = layout !== "docked";
   const railRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-
-  useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia("(max-width: 64rem)");
-    const update = () => setNarrow(query.matches);
-    update();
-    if (typeof query.addEventListener === "function") {
-      query.addEventListener("change", update);
-      return () => query.removeEventListener("change", update);
-    }
-    query.addListener(update);
-    return () => query.removeListener(update);
-  }, []);
 
   useEffect(() => {
     if (!open || !narrow || !railRef.current) return;
@@ -214,8 +240,24 @@ export function LessonActivityRail({
 
   return (
     <>
-      {open ? <button aria-hidden="true" className="playsay-activity-rail-backdrop" onClick={onClose} tabIndex={-1} type="button" /> : null}
-      <aside aria-label={t("classroom.activityRail.aria")} aria-modal={narrow && open ? true : undefined} className="playsay-activity-rail" data-open={open ? "true" : "false"} ref={railRef} role={narrow && open ? "dialog" : undefined} tabIndex={narrow && open ? -1 : undefined}>
+      {open && narrow ? <button aria-hidden="true" className="playsay-activity-rail-backdrop" data-layout={layout} onClick={onClose} onPointerDown={(event) => event.preventDefault()} tabIndex={-1} type="button" /> : null}
+      {showStrip && !open ? (
+        <nav aria-label={t("classroom.activityRail.aria")} className="playsay-lesson-panel-strip">
+          {tabs.map((item) => {
+            const Icon = lessonPanelTabIcon[item];
+            const label = item === "ANSWERS" && newAnswers > 0
+              ? t("classroom.lessonPanel.newAnswers", { count: newAnswers })
+              : t(lessonPanelTabLabel[item]);
+            return (
+              <button aria-label={label} key={item} onClick={() => onOpenTab?.(item)} title={label} type="button">
+                <Icon aria-hidden="true" className="h-4 w-4" />
+                {item === "ANSWERS" && newAnswers > 0 ? <span className="playsay-lesson-panel-badge">{newAnswers}</span> : null}
+              </button>
+            );
+          })}
+        </nav>
+      ) : null}
+      <aside aria-label={t("classroom.activityRail.aria")} aria-modal={narrow && open ? true : undefined} className="playsay-activity-rail" data-layout={layout} data-open={open ? "true" : "false"} ref={railRef} role={narrow && open ? "dialog" : undefined} tabIndex={narrow && open ? -1 : undefined}>
         <header className="flex items-center justify-between gap-2 border-b border-border p-3">
           <strong>{practice ? t("vocabulary.live.supervision") : t("classroom.activityRail.title")}</strong>
           <Button aria-label={t("common.actions.close")} className="h-9 w-9 px-0" onClick={onClose} ref={closeRef} type="button" variant="outline"><X className="h-4 w-4" /></Button>
@@ -294,16 +336,22 @@ export function LessonActivityRail({
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-2 border-b border-border p-3" role="tablist">
-              <Button aria-selected={tab === "MATERIALS"} onClick={() => setTab("MATERIALS")} role="tab" type="button" variant={tab === "MATERIALS" ? "default" : "outline"}>
-                {t("classroom.activityRail.materials")}
-              </Button>
-              <Button aria-selected={tab === "PERSONAL"} onClick={() => setTab("PERSONAL")} role="tab" type="button" variant={tab === "PERSONAL" ? "default" : "outline"}>
-                {t("classroom.activityRail.personal")}
-              </Button>
-            </div>
+            {tabs.length > 1 ? (
+              <div className="playsay-lesson-panel-tabs" role="tablist">
+                {tabs.map((item) => (
+                  <Button aria-selected={tab === item} key={item} onClick={() => setTab(item)} role="tab" type="button" variant={tab === item ? "default" : "outline"}>
+                    {t(lessonPanelTabLabel[item])}
+                    {item === "ANSWERS" && newAnswers > 0 ? <span className="playsay-lesson-panel-badge">{newAnswers}</span> : null}
+                  </Button>
+                ))}
+              </div>
+            ) : null}
             <div className="overflow-y-auto p-3">
-              {tab === "MATERIALS" ? (
+              {tab === "ANSWERS" ? (
+                <div className="playsay-lesson-panel-answers">{answers ?? null}</div>
+              ) : tab === "PAGES" ? (
+                pages
+              ) : tab === "MATERIALS" ? (
                 <div className="grid gap-3">
                   <label className="grid gap-1 text-sm font-black">
                     {t("classroom.material.pickerLabel")}
@@ -348,6 +396,20 @@ export function LessonActivityRail({
     </>
   );
 }
+
+const lessonPanelTabLabel: Record<LessonPanelTab, string> = {
+  ANSWERS: "classroom.lessonPanel.answers",
+  MATERIALS: "classroom.activityRail.materials",
+  PAGES: "classroom.lessonPanel.pages",
+  PERSONAL: "classroom.activityRail.personal",
+};
+
+const lessonPanelTabIcon: Record<LessonPanelTab, typeof BookOpen> = {
+  ANSWERS: ListChecks,
+  MATERIALS: BookOpen,
+  PAGES: Layers,
+  PERSONAL: Sparkles,
+};
 
 function isRecentlyConnected(updatedAt: string): boolean {
   return Date.now() - new Date(updatedAt).getTime() < 90_000;

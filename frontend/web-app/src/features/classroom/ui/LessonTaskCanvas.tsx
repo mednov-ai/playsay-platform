@@ -198,6 +198,7 @@ export function LessonTaskCanvas({
   const previousPresentationModeRef = useRef<LessonPresentationMode>("default");
   const annotationToolBeforeGameRef = useRef<typeof annotationTool | null>(null);
   const applyingRemoteViewportRef = useRef(false);
+  const viewportCheckedRef = useRef(false);
   const appliedRemoteViewportRef = useRef<MaterialViewportState | null>(null);
   const appliedDocumentPresentationRef = useRef<string | null>(null);
   const mobileDocumentRevealRef = useRef<MaterialViewportState | null>(null);
@@ -550,11 +551,17 @@ export function LessonTaskCanvas({
 
   useEffect(() => {
     const viewport = viewportSync?.state;
+    // A sheet mounted again in the same session (for example after the material reloads) starts
+    // on the first page. It restores the page this client published itself; afterwards its own
+    // publications are ignored as before.
+    const firstViewportCheck = !viewportCheckedRef.current;
+    viewportCheckedRef.current = true;
+    const ownViewport = viewport?.sourceClientId === viewportSync?.clientId;
     if (
       !viewport
       || !material
       || viewport.materialId !== material.id
-      || viewport.sourceClientId === viewportSync?.clientId
+      || (ownViewport && !firstViewportCheck)
       || !isMaterialViewportNewer(viewport, appliedRemoteViewportRef.current)
     ) return;
     const samePresentation = viewport.pageId === activePageId

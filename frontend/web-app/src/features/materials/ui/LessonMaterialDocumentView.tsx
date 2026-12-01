@@ -1,6 +1,6 @@
 import { useContext } from "react";
 import { createPortal } from "react-dom";
-import { LessonPagePickerHost } from "../../classroom/model/lessonPagePickerHost";
+import { LessonChrome, LessonPagePickerHost, LessonPageSelectHost } from "../../classroom/model/lessonPagePickerHost";
 import { MobileLessonBarHostsContext } from "../../classroom/model/mobileLessonBar";
 import { MobilePagePicker } from "../../classroom/ui/MobileLessonBar";
 import { gameContent, gameCover } from "../../../shared/api/games";
@@ -151,6 +151,9 @@ export function LessonMaterialDocumentView({
   const numericScore = typeof score === "number" && Number.isFinite(score) ? score : null;
   const videoFullscreenAllowed = allowVideoFullscreen ?? mode === "teacherPreview";
   const pagePickerHost = useContext(LessonPagePickerHost);
+  const pageSelectHost = useContext(LessonPageSelectHost);
+  // In a lesson the single lesson row already names the material and the page.
+  const lessonChrome = useContext(LessonChrome) && mode === "classroom";
   const mobilePagesHost = useContext(MobileLessonBarHostsContext)?.pagesHost ?? null;
   const pagePickerVisible = document.pages.length > 1;
   const pagePickerEnabled = canControlPages || activePageId === undefined;
@@ -533,7 +536,7 @@ export function LessonMaterialDocumentView({
           <strong>{formatMaterialScore(numericScore)}</strong>
         </div>
       ) : null}
-      {!isStaticImagePage && !isHtmlGamePage && !(mobilePagesHost && mode === "classroom") ? (
+      {!isStaticImagePage && !isHtmlGamePage && !lessonChrome ? (
         <div className="playsay-task-kicker">
           <FileText className="h-4 w-4 text-primary" />
           {material.title}
@@ -549,7 +552,17 @@ export function LessonMaterialDocumentView({
           />,
           mobilePagesHost,
         ) : null
-        : pagePickerHost && isStaticImagePage && mode === "classroom" ? createPortal(pagePicker, pagePickerHost) : pagePicker}
+        : pageSelectHost && lessonChrome
+          ? pagePickerVisible ? createPortal(
+            <MobilePagePicker
+              activePageId={page.id}
+              disabled={!pagePickerEnabled}
+              onSelectPage={selectPage}
+              pages={document.pages}
+            />,
+            pageSelectHost,
+          ) : null
+          : pagePickerHost && lessonChrome ? createPortal(pagePicker, pagePickerHost) : pagePicker}
       {assetLoadState === "loading" ? (
         <div aria-live="polite" className="mb-3 inline-flex items-center gap-2 text-sm font-bold text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
@@ -574,8 +587,8 @@ export function LessonMaterialDocumentView({
           </button>
         </div>
       ) : null}
-      {!isStaticImagePage && !isHtmlGamePage ? <h3>{page.title}</h3> : null}
-      {!isStaticImagePage && !isHtmlGamePage && material.description ? <p className="playsay-task-subtitle">{material.description}</p> : null}
+      {!isStaticImagePage && !isHtmlGamePage && !(lessonChrome && pagePickerVisible) ? <h3>{page.title}</h3> : null}
+      {!isStaticImagePage && !isHtmlGamePage && !lessonChrome && material.description ? <p className="playsay-task-subtitle">{material.description}</p> : null}
       <div
         className={`playsay-material-blocks${isStaticImagePage ? " playsay-material-blocks-static-image" : ""}${isHtmlGamePage ? " playsay-material-blocks-html-game" : ""}`}
       >
@@ -735,24 +748,6 @@ export function LessonMaterialDocumentView({
   );
 }
 
-export function AssignmentStub({
-  active = false,
-  tag,
-  title,
-}: {
-  active?: boolean;
-  tag: string;
-  title: string;
-}) {
-  return (
-    <article className="playsay-assignment-card" data-active={active ? "true" : "false"}>
-      <div className="text-sm font-extrabold text-foreground">{title}</div>
-      <div className="mt-2 inline-flex rounded-full border border-primary/15 bg-white px-2 py-1 text-xs font-extrabold text-primary">
-        {tag}
-      </div>
-    </article>
-  );
-}
 
 export function AnnotationToolButton({
   active,

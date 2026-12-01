@@ -1632,7 +1632,8 @@ export const de = {
       },
     },
     collaborationRecovery: { leaveLessonWarning: "Einige Anmerkungen sind noch nicht gespeichert. Sie können sie senden, wenn Sie in diesem Tab zur Lektion zurückkehren. Lektion verlassen?", signOutWarning: "Einige Anmerkungen sind noch nicht gespeichert. Beim Abmelden gehen sie verloren. Fortfahren?", waitingForSave: "Das Speichern der Anmerkungen ist noch nicht bestätigt. Lassen Sie diesen Tab bis zur Bestätigung geöffnet.", unsaved: "Synchronisierung nicht verfügbar. Letzte Änderungen sind möglicherweise nicht gespeichert.", retry: "Neu verbinden" },
-    activityRail: { aria: "Materialien und Einzelaufgaben", title: "Unterrichtsaktivitäten", open: "Aufgaben öffnen", materials: "Materialien", personal: "Individuell" },
+    activityRail: { aria: "Unterrichtsleiste", title: "Unterrichtsleiste", open: "Unterrichtsleiste", materials: "Materialien", personal: "Individuell" },
+    lessonPanel: { answers: "Antworten", pages: "Blöcke", newAnswers: "Neue Antworten: {{count}}", toggle: "Unterrichtsleiste, neue Antworten: {{count}}", blocksOfPage: "Blöcke auf „{{page}}“", goToBlock: "Zu Block {{number}}: {{title}}", noAnswers: "Noch keine Antworten" },
     presence: {
       offline: "Noch nicht verbunden",
       online: "Online",

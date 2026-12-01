@@ -883,6 +883,38 @@ describe("LessonTaskCanvas", () => {
     expect(container.querySelector("[data-testid='annotation-tool-pen']")).toBeTruthy();
   });
 
+  it("returns a remounted sheet to the page this client published", async () => {
+    const own = {
+      materialId: twoPageMaterial.id, pageId: "page-2", presentationMode: "default" as const,
+      scrollContainer: "document" as const, x: 0, y: 0, revision: 5, presentationRevision: 5, sourceClientId: 7,
+    };
+    const props = {
+      lessonId: "lesson-1", material: twoPageMaterial, onSaveAnswers: () => undefined,
+      score: null, submission: null, submissionMessage: null, submissionSaving: false,
+      teacherName: "Teacher", viewportSync: { clientId: 7, publish: vi.fn(), ready: true, state: own },
+    };
+    const { container } = render(createElement(LessonTaskCanvas, props));
+    await waitFor(() => expect(container.querySelector(".playsay-rendered-material")?.getAttribute("data-playsay-page-id")).toBe("page-2"));
+  });
+
+  it("ignores its own later publications after the sheet is mounted", async () => {
+    const props = {
+      lessonId: "lesson-1", material: twoPageMaterial, onSaveAnswers: () => undefined,
+      score: null, submission: null, submissionMessage: null, submissionSaving: false,
+      teacherName: "Teacher", viewportSync: { clientId: 7, publish: vi.fn(), ready: true, state: null },
+    };
+    const view = render(createElement(LessonTaskCanvas, props));
+    view.rerender(createElement(LessonTaskCanvas, {
+      ...props,
+      viewportSync: { ...props.viewportSync, state: {
+        materialId: twoPageMaterial.id, pageId: "page-2", presentationMode: "default" as const,
+        scrollContainer: "document" as const, x: 0, y: 0, revision: 5, presentationRevision: 5, sourceClientId: 7,
+      } },
+    }));
+    await new Promise((resolve) => window.setTimeout(resolve, 50));
+    expect(view.container.querySelector(".playsay-rendered-material")?.getAttribute("data-playsay-page-id")).toBe("page-1");
+  });
+
   it("keeps the ordinary picture page when an older client publishes image focus", async () => {
     const publish = vi.fn();
     const { container } = render(createElement(LessonTaskCanvas, {

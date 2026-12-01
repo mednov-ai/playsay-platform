@@ -106,6 +106,11 @@ export function ClassroomFloatingWindow({ children, adaptive = false, participan
         const shift = node.closest(".playsay-workbench") ? rowOffset : 0;
         return {left: r.left, right: r.right, top: r.top - shift, bottom: r.bottom - shift};
       }).filter(r => r.right > r.left && r.bottom > r.top) : [];
+      // An open lesson panel over the material is never covered: the window keeps to the
+      // corners beside it and returns to the chosen corner when the panel closes.
+      const panel = shell?.querySelector('.playsay-activity-rail[data-open="true"]:not([data-layout="docked"])');
+      const panelRect = panel?.getBoundingClientRect();
+      if (panelRect && panelRect.width > 0) blockers.push({ left: panelRect.left, right: panelRect.right, top: panelRect.top, bottom: panelRect.bottom });
       const measuredWidth = floatingWidth(preferredWidth, usable, minimumWidth);
       const fits = (place: FloatingCorner) => {
         const pos = cornerPosition(place, measuredWidth, usable);
@@ -138,7 +143,7 @@ export function ClassroomFloatingWindow({ children, adaptive = false, participan
     const mutations = shell && typeof MutationObserver !== "undefined" ? new MutationObserver(measure) : null;
     if (shell && mutations) mutations.observe(shell, {
       subtree: true, childList: true, attributes: true,
-      attributeFilter: ["data-whiteboard-active", "data-expanded", "aria-expanded", "hidden", "open"],
+      attributeFilter: ["data-whiteboard-active", "data-expanded", "aria-expanded", "hidden", "open", "data-open"],
     });
     const workbench = shell?.querySelector(".playsay-workbench");
     if (workbench) observer?.observe(workbench);
@@ -159,7 +164,9 @@ export function ClassroomFloatingWindow({ children, adaptive = false, participan
     };
   }, [adaptive, minimumWidth, preferredWidth]);
 
-  const corner = allowedCorners.includes(preferredCorner) ? preferredCorner : (allowedCorners[0] ?? preferredCorner);
+  const corner = allowedCorners.includes(preferredCorner)
+    ? preferredCorner
+    : allowedCorners.find((place) => place.split("-")[0] === preferredCorner.split("-")[0]) ?? allowedCorners[0] ?? preferredCorner;
   const width = bounds ? floatingWidth(preferredWidth, bounds, minimumWidth) : FLOATING_DEFAULT_WIDTH;
   const position = bounds ? (dragPosition ? clampFloatingPosition(dragPosition, width, bounds) : cornerPosition(corner, width, bounds)) : { left: 12, top: 12 };
 

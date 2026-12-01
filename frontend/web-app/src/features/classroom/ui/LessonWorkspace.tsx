@@ -1,5 +1,5 @@
 import { BookOpen, Clock3, Eye, Loader2, PanelRight, Users } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "../../../components/ui/button";
 import { canAssignLessons } from "../../../entities/workspace/model";
@@ -25,9 +25,7 @@ import {
   type StudentHealthState,
 } from "../model/studentHealth";
 import {
-  AssignmentStub,
   averageSubmissionScore,
-  materialBlockLabel,
   materialDocumentBlocks,
 } from "../../materials";
 import { LessonTaskCanvas, type LessonPresentationMode } from "./LessonTaskCanvas";
@@ -41,7 +39,9 @@ import { VocabularyLiveStage } from "../../vocabulary/ui/VocabularyLiveStage";
 import type { useLiveVocabularyPractice } from "../../vocabulary/hooks/useLiveVocabularyPractice";
 import { vocabularyFeatures } from "../../../shared/config/vocabularyFeatures";
 import { documentMaterialsEnabled } from "../../../shared/config/documentMaterials";
-import { LessonActivityRail } from "./LessonActivityRail";
+import { LessonActivityRail, type LessonPanelLayout, type LessonPanelTab } from "./LessonActivityRail";
+import { LessonPanelBlocks } from "./LessonPanelBlocks";
+import { LessonChrome, LessonPagePickerHost, LessonPageSelectHost } from "../model/lessonPagePickerHost";
 import { useLessonWhiteboard } from "../hooks/useLessonWhiteboard";
 import { LessonWhiteboard } from "./LessonWhiteboard";
 import { CollaborationSuspensionContext } from "../model/collaborationSuspension";
@@ -60,9 +60,12 @@ export function LessonWorkspace({
   vocabularyHost,
   showVocabularyPreview = false,
   mobileMenuHost = null,
+  tabletLayout = false,
 }: {
   /** In phone classroom modes, the overflow menu of the compact lesson bar. */
   mobileMenuHost?: HTMLElement | null;
+  /** Tablet classroom mode: the lesson panel opens over the material only. */
+  tabletLayout?: boolean;
   coveredByLibraryGame?: boolean;
   vocabularyHost?: HTMLElement | null;
   showVocabularyPreview?: boolean;
@@ -111,13 +114,18 @@ export function LessonWorkspace({
   const [teacherTaskVisible, setTeacherTaskVisible] = useState(false);
   const [startingVocabularyPractice, setStartingVocabularyPractice] = useState(false);
   const [vocabularyStartError, setVocabularyStartError] = useState(false);
-  const [activityRailOpen, setActivityRailOpen] = useState(() => (
-    vocabularyFeatures.personalPracticeV2
-    && !session.materialId
-    && typeof window !== "undefined"
-    && typeof window.matchMedia === "function"
-    && !window.matchMedia("(max-width: 64rem)").matches
-  ));
+  const [activityRailOpen, setActivityRailOpenState] = useState(() => initialLessonPanelOpen(Boolean(session.materialId)));
+  const setActivityRailOpen = (next: boolean | ((current: boolean) => boolean)) => setActivityRailOpenState((current) => {
+    const value = typeof next === "function" ? next(current) : next;
+    rememberLessonPanelOpen(value);
+    return value;
+  });
+  const [lessonPanelTab, setLessonPanelTab] = useState<LessonPanelTab>("ANSWERS");
+  const workbenchRef = useRef<HTMLElement>(null);
+  const [workbenchWidth, setWorkbenchWidth] = useState(0);
+  const cameraPagesHost = useContext(LessonPagePickerHost);
+  const [pageSelectHost, setPageSelectHost] = useState<HTMLDivElement | null>(null);
+  const rowPageSelect = !mobileMenuHost && !cameraPagesHost;
 
   async function startVocabularyPractice() {
     if (!canMonitorSubmissions || startingVocabularyPractice || session.participants.length === 0) return;
@@ -180,7 +188,7 @@ export function LessonWorkspace({
   const whiteboard = useLessonWhiteboard(session.lessonId, canMonitorSubmissions && session.workMode === "PARALLEL" ? activeParticipant?.subject ?? null : null);
   const activityRailVisible = activityRailOpen && !whiteboard.active && !coveredByLibraryGame
     && presentationMode !== "external-activity-focus";
-  const messageInActivityRail = canMonitorSubmissions && vocabularyFeatures.personalPracticeV2 && activityRailVisible;
+  const messageInActivityRail = canMonitorSubmissions && activityRailVisible;
   useEffect(() => {
     onWhiteboardActiveChange?.(whiteboard.active);
     return () => onWhiteboardActiveChange?.(false);
@@ -321,26 +329,80 @@ export function LessonWorkspace({
       triggerLabelClassName={vocabularyHost ? undefined : canMonitorSubmissions ? "playsay-teacher-toolbar-action-label" : "playsay-vocabulary-trigger-label"}
     />
   );
+  const whiteboardTabs = whiteboard.enabled || whiteboard.error ? <nav className="playsay-whiteboard-tabs" aria-label={t("whiteboard.surfaces")}>
+        <button type="button" aria-pressed={!whiteboard.active} disabled={!whiteboard.enabled || !whiteboard.board || !canMonitorSubmissions || whiteboard.pending} onClick={() => void whiteboard.update({ activeSurface: "MATERIAL" })}>{t("whiteboard.material")}</button>
+        <button type="button" aria-pressed={whiteboard.active} disabled={!whiteboard.enabled || !canMonitorSubmissions || whiteboard.pending || (session.workMode === "PARALLEL" && !activeParticipant)} onClick={() => void whiteboard.present()}>{t("whiteboard.title")}</button>
+        {whiteboard.error ? <span role="alert">{t("whiteboard.failed")} <button type="button" onClick={() => void whiteboard.refresh()}>{t("whiteboard.retry")}</button></span> : null}
+      </nav> : null;
+  const submissionsMonitor = (
+    <MaterialSubmissionsMonitor
+      activeStudentSubject={activeParticipant?.subject ?? null}
+      error={submissionMonitorError}
+      health={isParallelWork ? studentHealthViews(studentHealthState) : undefined}
+      onSelectStudent={isParallelWork ? selectStudentWork : undefined}
+      participants={isParallelWork ? assignedParticipants : undefined}
+      submissions={submissionSnapshots}
+    />
+  );
+  const submissionsMonitorOrEmpty = submissionSnapshots.length || submissionMonitorError || isParallelWork
+    ? submissionsMonitor
+    : <p className="playsay-lesson-panel-empty">{t("classroom.lessonPanel.noAnswers")}</p>;
+  const answerKeys = submissionSnapshots.map((item) => `${item.id}:${item.updatedAt}`);
+  const answerKeysJoined = answerKeys.join("|");
+  const [seenAnswerKeys, setSeenAnswerKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const newAnswers = canMonitorSubmissions ? answerKeys.filter((key) => !seenAnswerKeys.has(key)).length : 0;
+  const answersInView = activityRailVisible && lessonPanelTab === "ANSWERS";
+  useEffect(() => {
+    if (answersInView) setSeenAnswerKeys(new Set(answerKeysJoined ? answerKeysJoined.split("|") : []));
+  }, [answerKeysJoined, answersInView]);
+  useEffect(() => {
+    const node = workbenchRef.current;
+    if (!node) return;
+    const measure = () => setWorkbenchWidth(node.getBoundingClientRect().width);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  const lessonPanelLayout: LessonPanelLayout = mobileMenuHost
+    ? "overlay"
+    : tabletLayout
+      ? "tablet"
+      : lessonPanelDocks(workbenchWidth) ? "docked" : "overlay";
+  function openLessonPanel(tab: LessonPanelTab) {
+    setLessonPanelTab(tab);
+    setActivityRailOpen(true);
+  }
+  // Outside the phone menu the switch shares the single lesson row; while a library game covers
+  // the workbench it keeps its own row, the only part of the workbench that stays visible.
+  const rowSurfaceSwitch = !mobileMenuHost && !coveredByLibraryGame ? whiteboardTabs : null;
+  const lessonPanelAction = (
+    <Button
+      aria-expanded={activityRailVisible}
+      aria-label={newAnswers > 0 ? t("classroom.lessonPanel.toggle", { count: newAnswers }) : t("classroom.activityRail.open")}
+      className="playsay-lesson-panel-toggle"
+      onClick={() => setActivityRailOpen((current) => !current)}
+      type="button"
+      variant="outline"
+    >
+      <PanelRight className="h-4 w-4" />
+      <span className="playsay-teacher-toolbar-action-label">{t("classroom.activityRail.open")}</span>
+      {newAnswers > 0 ? <span aria-hidden="true" className="playsay-lesson-panel-badge">{newAnswers}</span> : null}
+    </Button>
+  );
   const lessonHeader = canMonitorSubmissions ? (
         <TeacherLessonToolbar
-          activityRailAction={vocabularyFeatures.personalPracticeV2 ? (
-            <Button
-              aria-expanded={activityRailVisible}
-              aria-label={t("classroom.activityRail.open")}
-              onClick={() => setActivityRailOpen((current) => !current)}
-              type="button"
-              variant="outline"
-            >
-              <PanelRight className="h-4 w-4" />
-              <span className="playsay-teacher-toolbar-action-label">{t("classroom.activityRail.open")}</span>
-            </Button>
-          ) : undefined}
+          activityRailAction={lessonPanelAction}
+          pageSelectRef={rowPageSelect ? setPageSelectHost : undefined}
+          surfaceSwitch={rowSurfaceSwitch}
+          title={visibleMaterial?.title ?? null}
           activeStudentSubject={activeParticipant?.subject ?? null}
           assigningMaterial={assigningMaterial}
           canManageMaterial={canManageMaterial}
           canUploadDocument={canAssignLessons(profile) && documentMaterialsEnabled()}
           currentMaterialId={session.materialId}
-          compact={vocabularyFeatures.personalPracticeV2}
+          compact
           materials={selectableMaterials}
           onAssignMaterial={() => void assignMaterial()}
           onSelectMaterial={setSelectedMaterialId}
@@ -358,11 +420,11 @@ export function LessonWorkspace({
       ) : (
         <header className="playsay-workbench-topbar">
           {mobileMenuHost ? null : (
-            <nav className="playsay-lesson-tabs" aria-label={t("classroom.tabs.aria")}>
-              <button className="playsay-lesson-tab" data-active="true" type="button">
-                {t("classroom.tabs.lesson")}
-              </button>
-            </nav>
+            <div className="playsay-lesson-row-context">
+              {rowSurfaceSwitch}
+              {visibleMaterial ? <span className="playsay-lesson-row-title" title={visibleMaterial.title}>{visibleMaterial.title}</span> : null}
+              {rowPageSelect ? <div className="playsay-lesson-row-pages" ref={setPageSelectHost} /> : null}
+            </div>
           )}
 
           <div className="playsay-workbench-tools">
@@ -380,13 +442,10 @@ export function LessonWorkspace({
           </div>
         </header>
       );
-  const whiteboardTabs = whiteboard.enabled || whiteboard.error ? <nav className="playsay-whiteboard-tabs" aria-label={t("whiteboard.surfaces")}>
-        <button type="button" aria-pressed={!whiteboard.active} disabled={!whiteboard.enabled || !whiteboard.board || !canMonitorSubmissions || whiteboard.pending} onClick={() => void whiteboard.update({ activeSurface: "MATERIAL" })}>{t("whiteboard.material")}</button>
-        <button type="button" aria-pressed={whiteboard.active} disabled={!whiteboard.enabled || !canMonitorSubmissions || whiteboard.pending || (session.workMode === "PARALLEL" && !activeParticipant)} onClick={() => void whiteboard.present()}>{t("whiteboard.title")}</button>
-        {whiteboard.error ? <span role="alert">{t("whiteboard.failed")} <button type="button" onClick={() => void whiteboard.refresh()}>{t("whiteboard.retry")}</button></span> : null}
-      </nav> : null;
   return (
-    <section className="playsay-workbench" data-vocabulary-practice={liveVocabulary.practice ? true : undefined} data-work-mode={session.workMode} data-presentation-mode={presentationMode} data-whiteboard-active={whiteboard.active} data-library-game-covered={coveredByLibraryGame} style={coveredByLibraryGame && !whiteboard.enabled ? { display: "none" } : undefined}>
+    <LessonChrome.Provider value>
+    <LessonPageSelectHost.Provider value={rowPageSelect ? pageSelectHost : null}>
+    <section ref={workbenchRef} className="playsay-workbench" data-lesson-panel={lessonPanelLayout} data-vocabulary-practice={liveVocabulary.practice ? true : undefined} data-work-mode={session.workMode} data-presentation-mode={presentationMode} data-whiteboard-active={whiteboard.active} data-library-game-covered={coveredByLibraryGame} style={coveredByLibraryGame && !whiteboard.enabled ? { display: "none" } : undefined}>
       {vocabularyHost && createPortal(vocabulary, vocabularyHost)}
       {mobileMenuHost ? createPortal(
         <>
@@ -398,7 +457,7 @@ export function LessonWorkspace({
       ) : (
         <>
           {lessonHeader}
-          {whiteboardTabs}
+          {rowSurfaceSwitch ? null : whiteboardTabs}
         </>
       )}
       {whiteboard.board ? <div hidden={!whiteboard.active}>
@@ -413,24 +472,6 @@ export function LessonWorkspace({
             {assignmentMessage}
           </div>
         ) : null}
-
-        {visibleMaterial && !mobileMenuHost && <span className="playsay-image-lesson-title" title={visibleMaterial.title}>{visibleMaterial.title}</span>}
-        {mobileMenuHost ? null : visibleMaterial ? (
-          <div className="playsay-assignment-strip" aria-label={t("classroom.material.assignedAria")}>
-            {materialDocumentBlocks(visibleMaterial).slice(0, 6).map((block, index) => (
-              <AssignmentStub
-                active={index === 0}
-                key={block.id}
-                tag={materialBlockLabel(block.type)}
-                title={block.title}
-              />
-            ))}
-          </div>
-        ) : (
-          <div className="playsay-assignment-strip" aria-label={t("classroom.material.assignedAria")}>
-            <AssignmentStub active title={t("classroom.material.unassignedTitle")} tag={t("classroom.tabs.lesson")} />
-          </div>
-        )}
 
         {vocabularyFeatures.live && (liveVocabulary.error || vocabularyStartError) ? (
           <div role="alert"><p>{t(vocabularyStartError ? "vocabulary.practice.errors.start" : "vocabulary.practice.errors.save")}</p><Button onClick={() => void (vocabularyStartError ? startVocabularyPractice() : liveVocabulary.refresh())}>{t("vocabulary.practice.actions.retry")}</Button></div>
@@ -452,20 +493,7 @@ export function LessonWorkspace({
           aria-hidden={liveVocabulary.practice ? "true" : undefined}
           className={liveVocabulary.practice ? "hidden" : "contents"}
         >
-        {canMonitorSubmissions && visibleMaterial ? (() => {
-          const monitor = (
-            <MaterialSubmissionsMonitor
-              activeStudentSubject={activeParticipant?.subject ?? null}
-              error={submissionMonitorError}
-              health={isParallelWork ? studentHealthViews(studentHealthState) : undefined}
-              onSelectStudent={isParallelWork ? selectStudentWork : undefined}
-              participants={isParallelWork ? assignedParticipants : undefined}
-              submissions={submissionSnapshots}
-            />
-          );
-          // On phones the answers summary is a teacher action in the compact bar menu.
-          return mobileMenuHost ? createPortal(monitor, mobileMenuHost) : monitor;
-        })() : null}
+        {canMonitorSubmissions && visibleMaterial && mobileMenuHost ? createPortal(submissionsMonitor, mobileMenuHost) : null}
 
         {isParallelWork && externalActivityBlocks.some((block) => block.type === "externalActivity") ? (
           <div className="playsay-lesson-inline-message" role="status">{t("materials.externalActivity.parallelUnsupported")}</div>
@@ -575,8 +603,18 @@ export function LessonWorkspace({
         )}
         </div>
       </div>
-      {canMonitorSubmissions && vocabularyFeatures.personalPracticeV2 ? (
+      {canMonitorSubmissions ? (
         <LessonActivityRail
+          answers={mobileMenuHost ? undefined : visibleMaterial ? submissionsMonitorOrEmpty : undefined}
+          layout={lessonPanelLayout}
+          materialsEnabled={canManageMaterial || (canAssignLessons(profile) && documentMaterialsEnabled())}
+          newAnswers={newAnswers}
+          onOpenTab={openLessonPanel}
+          onTabChange={setLessonPanelTab}
+          pages={!mobileMenuHost && visibleMaterial ? <LessonPanelBlocks material={visibleMaterial} workbench={workbenchRef} /> : undefined}
+          personalEnabled={vocabularyFeatures.personalPracticeV2}
+          showStrip={!mobileMenuHost && !tabletLayout && !whiteboard.active && !coveredByLibraryGame}
+          tab={lessonPanelTab}
           assignmentMessage={assignmentMessage}
           assigningMaterial={assigningMaterial}
           currentMaterialId={session.materialId}
@@ -611,6 +649,8 @@ export function LessonWorkspace({
       </div>
       </CollaborationSuspensionContext.Provider>
     </section>
+    </LessonPageSelectHost.Provider>
+    </LessonChrome.Provider>
   );
 }
 
@@ -640,4 +680,33 @@ export function shouldEnableSharedMaterialPresence({
   workMode: ScheduledLesson["workMode"];
 }): boolean {
   return !canMonitorSubmissions && !isParallelWork && workMode === "SHARED";
+}
+
+/** Panel width (22rem) plus the narrowest material area that still reads well beside it. */
+const LESSON_PANEL_WIDTH = 352;
+const LESSON_PANEL_MIN_MATERIAL_WIDTH = 900;
+const LESSON_PANEL_STORAGE_KEY = "playsay.lessonPanel.open";
+
+export function lessonPanelDocks(workbenchWidth: number): boolean {
+  return workbenchWidth - LESSON_PANEL_WIDTH >= LESSON_PANEL_MIN_MATERIAL_WIDTH;
+}
+
+function initialLessonPanelOpen(hasMaterial: boolean): boolean {
+  try {
+    const stored = window.localStorage.getItem(LESSON_PANEL_STORAGE_KEY);
+    if (stored === "true" || stored === "false") return stored === "true";
+  } catch {
+    // Storage can be unavailable in private modes; fall back to the default below.
+  }
+  // Without material the teacher's first step is choosing one, so the panel starts open on
+  // wide screens.
+  return !hasMaterial && typeof window.matchMedia === "function" && !window.matchMedia("(max-width: 64rem)").matches;
+}
+
+function rememberLessonPanelOpen(open: boolean) {
+  try {
+    window.localStorage.setItem(LESSON_PANEL_STORAGE_KEY, String(open));
+  } catch {
+    // Remembering the panel is a convenience only.
+  }
 }

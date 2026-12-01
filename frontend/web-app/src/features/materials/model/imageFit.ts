@@ -1,4 +1,4 @@
-/** Width-fit is kept while the sheet is at most this many area heights tall. */
+/** Width-fit is kept while the sheet is at most this many window (screen) heights tall. */
 export const IMAGE_FIT_MAX_SCREENS = 2;
 /** Relative band around the screen limit that prevents flapping during resize. */
 export const IMAGE_FIT_HYSTERESIS = 0.05;
@@ -26,13 +26,17 @@ function positive(value: number) {
 }
 
 /**
- * Chooses the displayed image width without user zoom: fit the area width unless the sheet
- * would exceed two area heights, otherwise show it whole, and in very wide windows limit
+ * Chooses the displayed image width without user zoom. A portrait window always fits the
+ * area width. A landscape window fits the width unless the sheet would exceed about two
+ * screen heights; then it shows the sheet whole in the area, and in very wide windows limits
  * the empty side bands instead of shrinking the sheet to a narrow strip.
  */
 export function computeImageFit(input: ImageFitInput): ImageFitResult | null {
   const { naturalWidth, naturalHeight, areaWidth, areaHeight, windowWidth, windowHeight, previousMode } = input;
   if (![naturalWidth, naturalHeight, areaWidth, areaHeight].every(positive)) return null;
+
+  const portrait = !(positive(windowWidth) && positive(windowHeight)) || windowHeight > windowWidth;
+  if (portrait) return { mode: "width", width: areaWidth };
 
   const widthFitHeight = areaWidth * naturalHeight / naturalWidth;
   const limitFactor = previousMode === "width"
@@ -40,12 +44,12 @@ export function computeImageFit(input: ImageFitInput): ImageFitResult | null {
     : previousMode === "page" || previousMode === "wide"
       ? 1 - IMAGE_FIT_HYSTERESIS
       : 1;
-  if (widthFitHeight <= IMAGE_FIT_MAX_SCREENS * areaHeight * limitFactor) {
+  if (widthFitHeight <= IMAGE_FIT_MAX_SCREENS * windowHeight * limitFactor) {
     return { mode: "width", width: areaWidth };
   }
 
   const pageWidth = Math.min(areaWidth, areaHeight * naturalWidth / naturalHeight);
-  if (positive(windowWidth) && positive(windowHeight) && windowWidth >= IMAGE_FIT_WIDE_WINDOW_ASPECT * windowHeight) {
+  if (windowWidth >= IMAGE_FIT_WIDE_WINDOW_ASPECT * windowHeight) {
     const maxMargin = IMAGE_FIT_MAX_SIDE_MARGIN * windowWidth;
     if ((areaWidth - pageWidth) / 2 > maxMargin) {
       return { mode: "wide", width: Math.min(areaWidth, Math.max(pageWidth, areaWidth - 2 * maxMargin)) };

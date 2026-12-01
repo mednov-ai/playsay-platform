@@ -32,7 +32,7 @@ describe("useImageFit", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("shows a very tall sheet whole on an ordinary desktop", () => {
-    const view = setup(1920, 1080, 1540, 900);
+    const view = setup(1920, 1080, 1700, 900);
     const figure = view.container.querySelector<HTMLElement>(".sheet")!;
     expect(figure.dataset.imageFit).toBe("page");
     expect(figure.style.getPropertyValue(IMAGE_FIT_WIDTH_PROPERTY)).toBe(`${Math.floor(900 * 1055 / 1491)}px`);

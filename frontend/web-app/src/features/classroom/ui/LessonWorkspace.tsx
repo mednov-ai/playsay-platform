@@ -59,7 +59,10 @@ export function LessonWorkspace({
   coveredByLibraryGame = false,
   vocabularyHost,
   showVocabularyPreview = false,
+  mobileMenuHost = null,
 }: {
+  /** In phone classroom modes, the overflow menu of the compact lesson bar. */
+  mobileMenuHost?: HTMLElement | null;
   coveredByLibraryGame?: boolean;
   vocabularyHost?: HTMLElement | null;
   showVocabularyPreview?: boolean;
@@ -318,10 +321,7 @@ export function LessonWorkspace({
       triggerLabelClassName={vocabularyHost ? undefined : canMonitorSubmissions ? "playsay-teacher-toolbar-action-label" : "playsay-vocabulary-trigger-label"}
     />
   );
-  return (
-    <section className="playsay-workbench" data-vocabulary-practice={liveVocabulary.practice ? true : undefined} data-work-mode={session.workMode} data-presentation-mode={presentationMode} data-whiteboard-active={whiteboard.active} data-library-game-covered={coveredByLibraryGame} style={coveredByLibraryGame && !whiteboard.enabled ? { display: "none" } : undefined}>
-      {vocabularyHost && createPortal(vocabulary, vocabularyHost)}
-      {canMonitorSubmissions ? (
+  const lessonHeader = canMonitorSubmissions ? (
         <TeacherLessonToolbar
           activityRailAction={vocabularyFeatures.personalPracticeV2 ? (
             <Button
@@ -357,11 +357,13 @@ export function LessonWorkspace({
         />
       ) : (
         <header className="playsay-workbench-topbar">
-          <nav className="playsay-lesson-tabs" aria-label={t("classroom.tabs.aria")}>
-            <button className="playsay-lesson-tab" data-active="true" type="button">
-              {t("classroom.tabs.lesson")}
-            </button>
-          </nav>
+          {mobileMenuHost ? null : (
+            <nav className="playsay-lesson-tabs" aria-label={t("classroom.tabs.aria")}>
+              <button className="playsay-lesson-tab" data-active="true" type="button">
+                {t("classroom.tabs.lesson")}
+              </button>
+            </nav>
+          )}
 
           <div className="playsay-workbench-tools">
             {!vocabularyHost && session.lessonType === "INDIVIDUAL" ? vocabulary : null}
@@ -377,13 +379,28 @@ export function LessonWorkspace({
             </div>
           </div>
         </header>
-      )}
-
-      {whiteboard.enabled || whiteboard.error ? <nav className="playsay-whiteboard-tabs" aria-label={t("whiteboard.surfaces")}>
+      );
+  const whiteboardTabs = whiteboard.enabled || whiteboard.error ? <nav className="playsay-whiteboard-tabs" aria-label={t("whiteboard.surfaces")}>
         <button type="button" aria-pressed={!whiteboard.active} disabled={!whiteboard.enabled || !whiteboard.board || !canMonitorSubmissions || whiteboard.pending} onClick={() => void whiteboard.update({ activeSurface: "MATERIAL" })}>{t("whiteboard.material")}</button>
         <button type="button" aria-pressed={whiteboard.active} disabled={!whiteboard.enabled || !canMonitorSubmissions || whiteboard.pending || (session.workMode === "PARALLEL" && !activeParticipant)} onClick={() => void whiteboard.present()}>{t("whiteboard.title")}</button>
         {whiteboard.error ? <span role="alert">{t("whiteboard.failed")} <button type="button" onClick={() => void whiteboard.refresh()}>{t("whiteboard.retry")}</button></span> : null}
-      </nav> : null}
+      </nav> : null;
+  return (
+    <section className="playsay-workbench" data-vocabulary-practice={liveVocabulary.practice ? true : undefined} data-work-mode={session.workMode} data-presentation-mode={presentationMode} data-whiteboard-active={whiteboard.active} data-library-game-covered={coveredByLibraryGame} style={coveredByLibraryGame && !whiteboard.enabled ? { display: "none" } : undefined}>
+      {vocabularyHost && createPortal(vocabulary, vocabularyHost)}
+      {mobileMenuHost ? createPortal(
+        <>
+          {visibleMaterial ? <h2 className="playsay-mobile-lesson-menu-title">{visibleMaterial.title}</h2> : null}
+          {whiteboardTabs}
+          {lessonHeader}
+        </>,
+        mobileMenuHost,
+      ) : (
+        <>
+          {lessonHeader}
+          {whiteboardTabs}
+        </>
+      )}
       {whiteboard.board ? <div hidden={!whiteboard.active}>
         <LessonWhiteboard key={whiteboard.board.document.id} board={whiteboard.board} actor={profile?.subject ?? session.identity} name={displayName} active={whiteboard.active} pending={whiteboard.pending} onUpdate={command => void whiteboard.update(command)} targetLabel={session.workMode === "PARALLEL" ? activeParticipantLabel || displayName : t("whiteboard.group")}/>
       </div> : null}
@@ -397,7 +414,7 @@ export function LessonWorkspace({
           </div>
         ) : null}
 
-        {visibleMaterial && <span className="playsay-image-lesson-title" title={visibleMaterial.title}>{visibleMaterial.title}</span>}
+        {visibleMaterial && !mobileMenuHost && <span className="playsay-image-lesson-title" title={visibleMaterial.title}>{visibleMaterial.title}</span>}
         {visibleMaterial ? (
           <div className="playsay-assignment-strip" aria-label={t("classroom.material.assignedAria")}>
             {materialDocumentBlocks(visibleMaterial).slice(0, 6).map((block, index) => (

@@ -71,8 +71,8 @@ vi.mock("./ClassroomMediaConnectionObserver", () => ({
 }));
 
 vi.mock("./LessonWorkspace", () => ({
-  LessonWorkspace: ({ onPresentationModeChange, onWhiteboardActiveChange }: { onPresentationModeChange: (mode: string) => void; onWhiteboardActiveChange: (active:boolean)=>void }) => (
-    <div data-testid="lesson-workspace">
+  LessonWorkspace: ({ mobileMenuHost, onPresentationModeChange, onWhiteboardActiveChange }: { mobileMenuHost?: HTMLElement | null; onPresentationModeChange: (mode: string) => void; onWhiteboardActiveChange: (active:boolean)=>void }) => (
+    <div data-mobile-menu={mobileMenuHost ? "host" : "none"} data-testid="lesson-workspace">
       <button type="button" onClick={()=>onWhiteboardActiveChange(true)}>present board</button>
       <button type="button" onClick={()=>onWhiteboardActiveChange(false)}>return material</button>
       <button onClick={() => onPresentationModeChange("external-activity-focus")} type="button">focus external activity</button>
@@ -83,6 +83,32 @@ vi.mock("./LessonWorkspace", () => ({
 afterEach(() => { cleanup(); liveState.practice = null; liveState.teacher = true; liveState.remoteBoard = false; liveState.launch = null; liveState.stop.mockClear(); vi.unstubAllGlobals(); });
 
 describe("LiveLessonExperience room context", () => {
+  it("moves the controls above the material into the compact bar only on phones", () => {
+    liveState.teacher = false;
+    const props = {
+      materials: [], onAssignMaterial: vi.fn(), onComplete: vi.fn(), onLeave: vi.fn(),
+      onMediaLifecycleChange: vi.fn(), onRetryMedia: vi.fn(),
+      profile: { subject: "student-1" } as never,
+      session: { ...classroomSession(), identity: "student-1", lessonType: "INDIVIDUAL" as const },
+    };
+    vi.stubGlobal("matchMedia", (query: string) => ({ addEventListener: vi.fn(), matches: query.includes("portrait") || query.includes("pointer: coarse"), removeEventListener: vi.fn() }));
+    vi.stubGlobal("innerWidth", 390);
+    vi.stubGlobal("innerHeight", 844);
+    const view = render(<LiveLessonExperience {...props} recoveryPhase="idle" />);
+    expect(view.container.querySelector(".playsay-classroom-shell")).toHaveAttribute("data-viewport-mode", "mobilePortrait");
+    expect(screen.getByTestId("mobile-lesson-bar")).toBeInTheDocument();
+    expect(screen.getByTestId("lesson-workspace")).toHaveAttribute("data-mobile-menu", "host");
+    expect(view.container.querySelector(".playsay-camera-vocabulary")).toBeNull();
+    cleanup();
+
+    vi.stubGlobal("matchMedia", () => ({ addEventListener: vi.fn(), matches: false, removeEventListener: vi.fn() }));
+    vi.stubGlobal("innerWidth", 1920);
+    vi.stubGlobal("innerHeight", 1080);
+    const desktop = render(<LiveLessonExperience {...props} recoveryPhase="idle" />);
+    expect(desktop.container.querySelector(".playsay-classroom-shell")).toHaveAttribute("data-viewport-mode", "desktop");
+    expect(screen.queryByTestId("mobile-lesson-bar")).toBeNull();
+    expect(screen.getByTestId("lesson-workspace")).toHaveAttribute("data-mobile-menu", "none");
+  });
   it("suspends and restores a library game around board presentation without a shared stop or media remount", () => {
     vi.stubGlobal("matchMedia", () => ({ addEventListener: vi.fn(), matches: false, removeEventListener: vi.fn() }));
     liveState.launch = { id: "launch-one" };

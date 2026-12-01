@@ -11,7 +11,10 @@ import {
   StickyNote,
   Type as TypeIcon,
   Undo2,
+  type LucideIcon,
 } from "lucide-react";
+import type { ComponentProps } from "react";
+import { MobileBarPopover } from "./MobileLessonBar";
 import { AnnotationColorSelect } from "./AnnotationColorSelect";
 import { AnnotationToolButton } from "../../materials";
 import { useAppTranslation } from "../../../shared/i18n";
@@ -157,5 +160,56 @@ export function AnnotationToolbar({
         }}
       />
     </aside>
+  );
+}
+
+const annotationToolIcons: Record<AnnotationTool, LucideIcon> = {
+  arrow: ArrowRight,
+  ellipse: Circle,
+  eraser: Eraser,
+  line: Minus,
+  mindMap: Network,
+  pen: PenLine,
+  pointer: MousePointer2,
+  rectangle: RectangleHorizontal,
+  stickyNote: StickyNote,
+  text: TypeIcon,
+};
+
+/**
+ * Phone form of the annotation toolbar: one button that shows the current tool and color
+ * and opens the full toolbar as a palette. Choosing a tool closes the palette; line width,
+ * color, font size, undo and redo keep it open.
+ */
+export function CompactAnnotationToolbar(props: ComponentProps<typeof AnnotationToolbar>) {
+  const { t } = useAppTranslation();
+  const ToolIcon = annotationToolIcons[props.annotationTool];
+  const toolLabel = t(`classroom.annotation.${props.annotationTool}`);
+
+  return (
+    <MobileBarPopover
+      className="playsay-mobile-tool-picker"
+      label={t("classroom.annotation.toolbar")}
+      panelClassName="playsay-mobile-tool-palette"
+      trigger={(
+        <>
+          <ToolIcon aria-hidden="true" className="h-5 w-5" />
+          <span aria-hidden="true" className="playsay-mobile-tool-color" style={{ background: props.annotationColor }} />
+        </>
+      )}
+      triggerClassName="playsay-mobile-tool-trigger"
+      triggerLabel={t("classroom.mobileBar.tool", { tool: toolLabel })}
+      triggerTestId="mobile-tool-picker"
+    >
+      {(close) => (
+        <AnnotationToolbar
+          {...props}
+          onSelectTool={(tool) => {
+            props.onSelectTool(tool);
+            close();
+          }}
+        />
+      )}
+    </MobileBarPopover>
   );
 }

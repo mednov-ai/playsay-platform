@@ -63,7 +63,7 @@ async function focus(page, id='image-a') {
   await settle(page);
   const r=await raster(page,true,id);
   const viewport=page.viewportSize();
-  // Expanded images use the automatic fit: width while at most two area heights tall, otherwise whole.
+  // Expanded images use the automatic fit: width in portrait or while at most two screen heights tall, otherwise whole.
   const area=await page.locator('.playsay-material-focused-image').evaluate(node => {
     const css=getComputedStyle(node), n=v=>parseFloat(v)||0, box=node.getBoundingClientRect();
     return {left:box.left+n(css.paddingLeft),top:box.top+n(css.paddingTop),
@@ -71,7 +71,7 @@ async function focus(page, id='image-a') {
   });
   const ratio=r.height/r.width, areaHeight=Math.min(area.height,viewport.height);
   const whole=Math.min(area.width,areaHeight/ratio);
-  const expected=area.width*ratio<=2*areaHeight ? area.width
+  const expected=viewport.height>viewport.width || area.width*ratio<=2*viewport.height ? area.width
     : viewport.width>=2*viewport.height ? Math.min(area.width,Math.max(whole,area.width-.3*viewport.width)) : whole;
   assert.ok(Math.abs(r.width-expected)<=2,`focused raster width ${r.width}, expected ${expected}: ${JSON.stringify({r,area})}`);
   assert.ok(r.left>=area.left-1 && r.left+r.width<=area.left+area.width+1 && Math.abs((r.left-area.left)-(area.left+area.width-r.left-r.width))<=2,'focused raster is centred inside its area');
@@ -118,7 +118,7 @@ export async function runAssertions(browser, base, output) {
         });
         const viewport = sheet.viewportSize();
         const areaHeight = Math.min(area.height, viewport.height);
-        const expected = column * 2 <= 2 * areaHeight ? column
+        const expected = viewport.height > viewport.width || column * 2 <= 2 * viewport.height ? column
           : viewport.width >= 2 * viewport.height ? Math.max(areaHeight / 2, column - .3 * viewport.width)
           : Math.min(column, areaHeight / 2);
         assert.ok(Math.abs(art.width - expected) <= 2, `fitted width ${art.width}, expected ${expected}, column ${column}`);

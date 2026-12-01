@@ -14,16 +14,25 @@ describe("computeImageFit", () => {
       .toEqual({ mode: "width", width: 680 });
   });
 
-  it("shows a very tall sheet whole on an ordinary desktop", () => {
-    const result = computeImageFit({ ...portrait, areaWidth: 1540, areaHeight: 900, windowWidth: 1920, windowHeight: 1080 });
-    expect(result?.mode).toBe("page");
-    expect(result?.width).toBeCloseTo(900 * 1055 / 1491);
+  it("fits the width of a tall sheet in a portrait window", () => {
+    expect(computeImageFit({ naturalWidth: 800, naturalHeight: 2400, areaWidth: 312, areaHeight: 282, windowWidth: 390, windowHeight: 844 }))
+      .toEqual({ mode: "width", width: 312 });
   });
 
-  it("shows a very tall sheet whole on a short laptop window", () => {
-    const result = computeImageFit({ ...portrait, areaWidth: 1000, areaHeight: 560, windowWidth: 1366, windowHeight: 768 });
+  it("fits the width of an A4 sheet within two screens on a desktop", () => {
+    expect(computeImageFit({ ...portrait, areaWidth: 1432, areaHeight: 816, windowWidth: 1920, windowHeight: 1080 }))
+      .toEqual({ mode: "width", width: 1432 });
+  });
+
+  it("fits the width of an A4 sheet on a laptop", () => {
+    expect(computeImageFit({ ...portrait, areaWidth: 950, areaHeight: 434, windowWidth: 1366, windowHeight: 768 }))
+      .toEqual({ mode: "width", width: 950 });
+  });
+
+  it("shows a sheet taller than two screens whole on an ordinary desktop", () => {
+    const result = computeImageFit({ naturalWidth: 800, naturalHeight: 2400, areaWidth: 1432, areaHeight: 816, windowWidth: 1920, windowHeight: 1080 });
     expect(result?.mode).toBe("page");
-    expect(result?.width).toBeCloseTo(560 * 1055 / 1491);
+    expect(result?.width).toBeCloseTo(816 / 3);
   });
 
   it("limits the side bands on an ultrawide monitor", () => {
@@ -44,8 +53,8 @@ describe("computeImageFit", () => {
       .toEqual({ mode: "width", width: 1540 });
   });
 
-  it("switches at two area heights without flapping inside the hysteresis band", () => {
-    const base = { naturalWidth: 1000, naturalHeight: 2000, areaHeight: 500, windowWidth: 1920, windowHeight: 1080 };
+  it("switches at two screen heights without flapping inside the hysteresis band", () => {
+    const base = { naturalWidth: 1000, naturalHeight: 2000, areaHeight: 400, windowWidth: 1920, windowHeight: 500 };
     expect(computeImageFit({ ...base, areaWidth: 500 })?.mode).toBe("width");
     expect(computeImageFit({ ...base, areaWidth: 510 })?.mode).toBe("page");
     expect(computeImageFit({ ...base, areaWidth: 510, previousMode: "width" })?.mode).toBe("width");

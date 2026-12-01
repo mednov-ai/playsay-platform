@@ -29,10 +29,22 @@ describe("computeImageFit", () => {
       .toEqual({ mode: "width", width: 950 });
   });
 
-  it("shows a sheet taller than two screens whole on an ordinary desktop", () => {
+  it("limits the side bands of a sheet taller than two screens on an ordinary desktop", () => {
     const result = computeImageFit({ naturalWidth: 800, naturalHeight: 2400, areaWidth: 1432, areaHeight: 816, windowWidth: 1920, windowHeight: 1080 });
+    expect(result?.mode).toBe("wide");
+    expect(result?.width).toBeCloseTo(1432 - 2 * 0.15 * 1920);
+  });
+
+  it("limits the side bands on a landscape tablet", () => {
+    const result = computeImageFit({ naturalWidth: 800, naturalHeight: 2400, areaWidth: 772, areaHeight: 555, windowWidth: 1180, windowHeight: 820 });
+    expect(result?.mode).toBe("wide");
+    expect((772 - result!.width) / 2).toBeLessThanOrEqual(0.15 * 1180 + 1e-6);
+  });
+
+  it("shows the sheet whole when its side bands stay within the limit", () => {
+    const result = computeImageFit({ naturalWidth: 1000, naturalHeight: 2000, areaWidth: 600, areaHeight: 480, windowWidth: 1600, windowHeight: 500 });
     expect(result?.mode).toBe("page");
-    expect(result?.width).toBeCloseTo(816 / 3);
+    expect(result?.width).toBeCloseTo(240);
   });
 
   it("limits the side bands on an ultrawide monitor", () => {

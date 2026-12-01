@@ -31,11 +31,11 @@ function setup(windowWidth: number, windowHeight: number, areaWidth: number, are
 describe("useImageFit", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("shows a very tall sheet whole on an ordinary desktop", () => {
+  it("limits the side bands of a tall sheet on an ordinary desktop", () => {
     const view = setup(1920, 1080, 1700, 900);
     const figure = view.container.querySelector<HTMLElement>(".sheet")!;
-    expect(figure.dataset.imageFit).toBe("page");
-    expect(figure.style.getPropertyValue(IMAGE_FIT_WIDTH_PROPERTY)).toBe(`${Math.floor(900 * 1055 / 1491)}px`);
+    expect(figure.dataset.imageFit).toBe("wide");
+    expect(figure.style.getPropertyValue(IMAGE_FIT_WIDTH_PROPERTY)).toBe(`${Math.floor(1700 - 2 * 0.15 * 1920)}px`);
   });
 
   it("fits the width of a portrait phone", () => {

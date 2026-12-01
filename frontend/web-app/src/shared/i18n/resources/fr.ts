@@ -1773,6 +1773,14 @@ export const fr = {
     video: {
       emptyParticipants: "Les participants apparaîtront ici",
     },
+    mobileBar: {
+      aria: "Commandes du cours",
+      tool: "Outil de dessin : {{tool}}. Ouvrir les outils",
+      page: "Page {{number}} sur {{total}} : {{title}}. Choisir une page",
+      more: "Autres actions du cours",
+      menu: "Actions du cours",
+      whiteboardOpen: "Tableau blanc",
+    },
     tabs: {
       aria: "Sections du cours",
       lesson: "Cours",

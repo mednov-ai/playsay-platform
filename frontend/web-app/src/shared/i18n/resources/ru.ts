@@ -1801,6 +1801,14 @@ export const ru = {
     video: {
       emptyParticipants: "Участники появятся здесь",
     },
+    mobileBar: {
+      aria: "Управление уроком",
+      tool: "Инструмент: {{tool}}. Открыть инструменты",
+      page: "Страница {{number}} из {{total}}: {{title}}. Выбрать страницу",
+      more: "Другие действия урока",
+      menu: "Действия урока",
+      whiteboardOpen: "Доска",
+    },
     tabs: {
       aria: "Разделы урока",
       lesson: "Урок",

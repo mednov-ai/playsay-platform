@@ -3544,3 +3544,147 @@ body.playsay-classroom-external-activity-focus .playsay-classroom-shell[data-pre
 .playsay-external-activity-video-overlay > .playsay-group-camera-panel {
   inset: 4rem .5rem auto auto;
 }
+
+/* Compact phone lesson bar: the only row of controls above the material on phones. */
+.playsay-mobile-lesson-bar {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: .375rem;
+  min-width: 0;
+  height: 3rem;
+  padding: .125rem .25rem;
+  border-bottom: 1px solid hsl(var(--border));
+  background: hsl(var(--surface));
+}
+.playsay-mobile-lesson-bar-tool { flex: 0 0 auto; }
+.playsay-mobile-lesson-bar-tool:empty { display: none; }
+.playsay-mobile-lesson-bar-pages { display: flex; flex: 1 1 auto; min-width: 0; }
+.playsay-mobile-lesson-bar-pages > .playsay-mobile-bar-popover { flex: 1 1 auto; min-width: 0; }
+.playsay-mobile-lesson-bar-more { margin-inline-start: auto; flex: 0 0 auto; }
+.playsay-mobile-lesson-bar[data-whiteboard="true"] .playsay-mobile-lesson-bar-tool,
+.playsay-mobile-lesson-bar[data-whiteboard="true"] .playsay-mobile-lesson-bar-pages { display: none; }
+.playsay-mobile-lesson-bar-marker {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: .375rem;
+  padding: .25rem .625rem;
+  border-radius: 999px;
+  background: hsl(var(--primary) / .12);
+  color: hsl(var(--primary));
+  font-size: .875rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.playsay-mobile-bar-popover { position: static; display: flex; min-width: 0; }
+.playsay-mobile-bar-button {
+  display: inline-flex;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+  padding-inline: .5rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: .75rem;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font-size: .875rem;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+.playsay-mobile-bar-button[aria-expanded="true"] { border-color: hsl(var(--primary)); background: hsl(var(--primary) / .1); }
+.playsay-mobile-bar-button:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.playsay-mobile-tool-trigger { position: relative; }
+.playsay-mobile-tool-color {
+  position: absolute;
+  inset: auto .3rem .3rem auto;
+  width: .625rem;
+  height: .625rem;
+  border: 1px solid hsl(var(--background));
+  border-radius: 999px;
+}
+.playsay-mobile-page-trigger { width: 100%; min-width: 0; justify-content: flex-start; padding-inline: .625rem; }
+.playsay-mobile-page-count { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.playsay-mobile-page-title { min-width: 0; flex: 1 1 auto; overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; color: hsl(var(--muted-foreground)); }
+.playsay-mobile-bar-backdrop { position: fixed; inset: 0; z-index: 1; background: transparent; touch-action: none; }
+.playsay-mobile-bar-panel {
+  position: absolute;
+  inset: calc(100% + .25rem) .25rem auto;
+  z-index: 2;
+  display: flex;
+  max-height: var(--playsay-mobile-panel-max-height, 55dvh);
+  flex-direction: column;
+  gap: .5rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: .5rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 1rem;
+  background: hsl(var(--background));
+  box-shadow: 0 12px 32px rgb(0 0 0 / .18);
+}
+.playsay-mobile-bar-panel[hidden] { display: none; }
+.playsay-mobile-tool-palette .playsay-annotation-toolbar {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .375rem;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.playsay-mobile-tool-palette .playsay-annotation-button,
+.playsay-mobile-tool-palette .playsay-line-width,
+.playsay-mobile-tool-palette .playsay-font-size-button { width: 2.75rem; height: 2.75rem; }
+.playsay-mobile-tool-palette .playsay-line-widths { display: flex; align-items: center; gap: .25rem; }
+.playsay-mobile-page-option {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: .625rem;
+  padding: .375rem .625rem;
+  border-radius: .75rem;
+  text-align: start;
+}
+.playsay-mobile-page-option > span {
+  display: inline-grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 999px;
+  background: hsl(var(--muted));
+  font-weight: 800;
+}
+.playsay-mobile-page-option > strong { min-width: 0; overflow-wrap: anywhere; }
+.playsay-mobile-page-option[data-active="true"] { background: hsl(var(--primary) / .12); color: hsl(var(--primary)); }
+.playsay-mobile-page-option:disabled { opacity: .6; }
+.playsay-mobile-lesson-menu-content { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
+.playsay-mobile-lesson-menu-title { margin: 0; font-size: 1rem; font-weight: 800; overflow-wrap: anywhere; }
+.playsay-mobile-lesson-menu-content > .playsay-whiteboard-tabs { display: flex; gap: .375rem; margin: 0; padding: 0; border: 0; }
+.playsay-mobile-lesson-menu-content > .playsay-whiteboard-tabs button { min-height: 2.75rem; flex: 1 1 0; }
+.playsay-mobile-lesson-menu-content > .playsay-workbench-topbar {
+  position: static;
+  display: flex;
+  height: auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: .5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.playsay-mobile-lesson-menu-content .playsay-workbench-tools,
+.playsay-mobile-lesson-menu-content .playsay-lesson-statusline,
+.playsay-mobile-lesson-menu-content .playsay-teacher-toolbar-actions,
+.playsay-mobile-lesson-menu-content .playsay-teacher-toolbar-material { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.playsay-mobile-lesson-menu-content .playsay-lesson-statusline { color: hsl(var(--muted-foreground)); font-size: .875rem; font-weight: 700; }
+.playsay-mobile-lesson-menu-content button { min-height: 2.75rem; }
+.playsay-task-board[data-mobile-tools="true"] { grid-template-columns: minmax(0, 1fr); }

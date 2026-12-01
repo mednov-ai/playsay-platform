@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -10,6 +11,7 @@ import {
   type RefObject,
 } from "react";
 import { FileText, Loader2, Send } from "lucide-react";
+import { createPortal } from "react-dom";
 import { Button } from "../../../components/ui/button";
 import {
   type LessonMaterial,
@@ -38,7 +40,8 @@ import { useAppTranslation } from "../../../shared/i18n";
 import { useImageFit } from "../../materials/hooks/useImageFit";
 import { PresenceCursorLayer } from "./PresenceCursorLayer";
 import { AnnotationLayer, type AnnotationLayerBounds } from "./AnnotationLayer";
-import { AnnotationToolbar } from "./AnnotationToolbar";
+import { AnnotationToolbar, CompactAnnotationToolbar } from "./AnnotationToolbar";
+import { MobileLessonBarHostsContext } from "../model/mobileLessonBar";
 import {
   isMaterialViewportNewer,
   type MaterialViewportPublishOptions,
@@ -133,6 +136,7 @@ export function LessonTaskCanvas({
   teacherName: string;
 }) {
   const { t } = useAppTranslation();
+  const mobileToolHost = useContext(MobileLessonBarHostsContext)?.toolHost ?? null;
   const document = useMemo(
     () => (material ? editorDocumentFromJson(material.document, material.title) : null),
     [material],
@@ -721,9 +725,26 @@ export function LessonTaskCanvas({
   }
 
   return (
-    <div className="playsay-task-board" data-presentation-mode={presentationMode} data-single-image={singleImagePage && !readOnlyAnnotation || undefined} data-read-only={readOnlyAnnotation ? "true" : undefined}>
+    <div className="playsay-task-board" data-presentation-mode={presentationMode} data-single-image={singleImagePage && !readOnlyAnnotation || undefined} data-read-only={readOnlyAnnotation ? "true" : undefined} data-mobile-tools={mobileToolHost ? "true" : undefined}>
       {!readOnlyAnnotation && presentationMode !== "external-activity-focus" && presentationMode !== "html-game-focus" ? (
-        <AnnotationToolbar
+        mobileToolHost
+          ? createPortal(<CompactAnnotationToolbar
+          annotationColor={annotationColor}
+          annotationFontSize={annotationFontSize}
+          annotationStrokeWidth={annotationStrokeWidth}
+          annotationTool={annotationTool}
+          canRedo={canRedo}
+          canUndo={canUndo}
+          onClearSelection={() => setSelectedElementId(null)}
+          onRedo={redo}
+          onSelectColor={updateSelectedColor}
+          onSelectFontSize={updateSelectedFontSize}
+          onSelectStrokeWidth={updateSelectedStrokeWidth}
+          onSelectTool={setAnnotationTool}
+          onUndo={undo}
+          selectedElement={selectedAnnotationElement}
+        />, mobileToolHost)
+          : <AnnotationToolbar
           annotationColor={annotationColor}
           annotationFontSize={annotationFontSize}
           annotationStrokeWidth={annotationStrokeWidth}

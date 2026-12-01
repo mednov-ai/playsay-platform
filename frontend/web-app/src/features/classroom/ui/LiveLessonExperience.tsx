@@ -22,6 +22,8 @@ import {
 } from "./ClassroomMediaConnectionObserver";
 import { LessonPagePickerHost } from "../model/lessonPagePickerHost";
 import { LessonWorkspace } from "./LessonWorkspace";
+import { MobileLessonBar } from "./MobileLessonBar";
+import { MobileLessonBarHostsContext, type MobileLessonBarHosts } from "../model/mobileLessonBar";
 import type { LessonPresentationMode } from "./LessonTaskCanvas";
 import { useAppTranslation } from "../../../shared/i18n";
 import type { MediaTransportEvidence } from "../model/mediaTransportEvidence";
@@ -152,6 +154,21 @@ export function LiveLessonExperience({
   const individualTools = materialView && session.lessonType === "INDIVIDUAL" && (cameraColumn || tabletFloating);
   const [vocabularyHost, setVocabularyHost] = useState<HTMLDivElement | null>(null);
   const [pagePickerHost, setPagePickerHost] = useState<HTMLDivElement | null>(null);
+  const phoneLayout = viewportMode === "mobilePortrait" || viewportMode === "mobileLandscape";
+  const [mobileBarHosts, setMobileBarHosts] = useState<MobileLessonBarHosts | null>(null);
+  const updateMobileBarHosts = useCallback((hosts: MobileLessonBarHosts) => {
+    setMobileBarHosts((current) => (
+      current?.menuHost === hosts.menuHost && current.pagesHost === hosts.pagesHost && current.toolHost === hosts.toolHost
+        ? current
+        : hosts
+    ));
+  }, []);
+  const activeMobileBarHosts = phoneLayout ? mobileBarHosts : null;
+  // Vocabulary leaves the row under the portrait cameras for the overflow menu. The
+  // landscape camera column keeps it beside the video, where it does not cover the sheet.
+  const workspaceVocabularyHost = individualTools
+    ? viewportMode === "mobilePortrait" ? activeMobileBarHosts?.menuHost ?? null : vocabularyHost
+    : null;
   const liveKitRoomOptions = useMemo(
     () => lessonLiveKitRoomOptions(session.mediaChoices.audioOutputDeviceId),
     [session.mediaChoices.audioOutputDeviceId],
@@ -318,7 +335,7 @@ export function LiveLessonExperience({
               translationRole={translationRole}
             />
           </div>
-          {individualTools && !tabletFloating && <div className="playsay-camera-vocabulary" ref={setVocabularyHost} />}
+          {individualTools && !tabletFloating && viewportMode !== "mobilePortrait" && <div className="playsay-camera-vocabulary" ref={setVocabularyHost} />}
           {cameraColumn && viewportMode === "desktop" && <div className="playsay-camera-pages" ref={setPagePickerHost} />}
         </section>
 
@@ -328,9 +345,18 @@ export function LiveLessonExperience({
         {libraryGame.launch ? <LessonLibraryGameStage key={libraryGame.launch.id} launch={libraryGame.launch} name={displayName} authority={libraryGame.canControl} protocolReady={libraryGame.protocolReady} minimized={gameMinimized} suspended={whiteboardPresented} onMinimize={setGameMinimized} onStop={() => libraryGame.stop(libraryGame.launch!.id)} /> : null}
         {showWorkspace || libraryGame.launch ? (
           <div className="contents">
+          {phoneLayout ? (
+            <MobileLessonBar
+              onHostsChange={updateMobileBarHosts}
+              showTools={viewportMode === "mobilePortrait"}
+              whiteboardActive={whiteboardPresented}
+            />
+          ) : null}
+          <MobileLessonBarHostsContext.Provider value={activeMobileBarHosts}>
           <LessonPagePickerHost.Provider value={pagePickerHost}>
             <LessonWorkspace
-              vocabularyHost={individualTools ? vocabularyHost : null}
+              mobileMenuHost={activeMobileBarHosts?.menuHost ?? null}
+              vocabularyHost={workspaceVocabularyHost}
               showVocabularyPreview={viewportMode === "desktop"}
               coveredByLibraryGame={Boolean(libraryGame.launch && !gameMinimized && !whiteboardPresented)}
               onWhiteboardActiveChange={setTeacherBoardPresented}
@@ -344,6 +370,7 @@ export function LiveLessonExperience({
               session={session}
             />
           </LessonPagePickerHost.Provider>
+          </MobileLessonBarHostsContext.Provider>
           </div>
         ) : null}
         </div> : null}

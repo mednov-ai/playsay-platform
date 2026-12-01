@@ -55,8 +55,11 @@ import org.springframework.web.server.ResponseStatusException
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import org.springframework.web.context.WebApplicationContext
 
 class ScheduledLessonLiveKitControllerTest : ScheduledLessonControllerTestFixture() {
+    @Autowired private lateinit var webApplicationContext: WebApplicationContext
+
     @Test
     fun `teacher and participant receive LiveKit room token inside access window`() {
         val teacher = authentication(subject = "teacher-1", username = "teacher.one", role = "ROLE_TEACHER")
@@ -339,18 +342,61 @@ class ScheduledLessonLiveKitControllerTest : ScheduledLessonControllerTestFixtur
     }
 
     @Test
-    fun `LiveKit webhook accepts JSON object bodies through MVC byte conversion`() {
-        val body = webhookBody("participant_joined", "unknown-room", "student-1", Instant.parse("2026-05-25T10:05:00Z"))
-        val mockMvc = MockMvcBuilders.standaloneSetup(liveKitWebhookController).build()
+    fun `LiveKit webhook reads signed JSON bodies through the gateway MVC configuration`() {
+        val teacher = authentication(subject = "teacher-1", username = "teacher.one", role = "ROLE_TEACHER")
+        val student = authentication(subject = "student-1", username = "student.one", role = "ROLE_STUDENT")
+        userProfileStore.currentUserId(student)
+        val lesson = scheduleController.create(
+            teacher,
+            ScheduledLessonRequest(
+                scheduledStart = Instant.parse("2026-05-25T10:00:00Z"),
+                scheduledEnd = Instant.parse("2026-05-25T10:45:00Z"),
+                participantSubjects = listOf("student-1"),
+            ),
+        ).body!!
+        val joinedAt = Instant.parse("2026-05-25T10:05:00Z")
+        // The application context applies JacksonConfig, which puts its JSON converter first.
+        val mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext).build()
 
-        listOf(MediaType.APPLICATION_JSON, MediaType.parseMediaType("application/webhook+json")).forEach { contentType ->
+        listOf(MediaType.parseMediaType("application/webhook+json"), MediaType.APPLICATION_JSON).forEach { contentType ->
+            val body = webhookBody("participant_joined", lesson.livekitRoomName!!, "student-1", joinedAt)
             mockMvc.perform(
                 post("/livekit/webhook")
                     .contentType(contentType)
                     .header("Authorization", webhookAuthorization(body))
-                    .content(body.toByteArray()),
+                    .content(body.toByteArray(StandardCharsets.UTF_8)),
             ).andExpect(status().isNoContent)
         }
+
+        val attendance = attendanceRow(lesson.id)
+        assertEquals("IN_PROGRESS", attendance.status)
+        assertEquals(joinedAt, attendance.joinedAt)
+        assertEquals("PRESENT", attendance.attendanceStatus)
+
+        val unknownRoom = webhookBody("participant_joined", "unknown-room", "student-1", joinedAt)
+        mockMvc.perform(
+            post("/livekit/webhook")
+                .contentType(MediaType.parseMediaType("application/webhook+json"))
+                .header("Authorization", webhookAuthorization(unknownRoom))
+                .content(unknownRoom.toByteArray(StandardCharsets.UTF_8)),
+        ).andExpect(status().isNoContent)
+
+        val tampered = webhookBody("participant_left", lesson.livekitRoomName!!, "student-1", joinedAt)
+        mockMvc.perform(
+            post("/livekit/webhook")
+                .contentType(MediaType.parseMediaType("application/webhook+json"))
+                .header("Authorization", webhookAuthorization(unknownRoom))
+                .content(tampered.toByteArray(StandardCharsets.UTF_8)),
+        ).andExpect(status().isUnauthorized)
+        assertNull(attendanceRow(lesson.id).leftAt)
+
+        val oversized = ByteArray(1_048_577) { ' '.code.toByte() }
+        mockMvc.perform(
+            post("/livekit/webhook")
+                .contentType(MediaType.parseMediaType("application/webhook+json"))
+                .header("Authorization", webhookAuthorization(String(oversized, StandardCharsets.UTF_8)))
+                .content(oversized),
+        ).andExpect(status().isPayloadTooLarge)
     }
 
 }

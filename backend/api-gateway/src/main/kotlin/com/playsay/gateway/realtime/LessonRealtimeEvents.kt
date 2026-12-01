@@ -18,3 +18,6 @@ data class AssignmentChangedEvent(
 )
 
 data class LessonGameChangedEvent(val lessonId: UUID)
+
+/** Lobby requests or decisions changed; managers are notified after the transaction commits. */
+data class LessonLobbyChangedEvent(val lessonId: UUID)

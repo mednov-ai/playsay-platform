@@ -17,6 +17,11 @@ class LessonRealtimeEventListener(
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    fun onLobbyChanged(event: LessonLobbyChangedEvent) {
+        hub.publishLobbyChanged(event.lessonId)
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     fun onLessonDeleted(event: LessonDeletedEvent) {
         hub.publishLessonDeleted(event.lessonId)
     }

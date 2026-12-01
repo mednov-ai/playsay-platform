@@ -8,7 +8,6 @@ import com.playsay.gateway.dto.ChatReadReceiptResponse
 import com.playsay.gateway.dto.ChatUnreadStateResponse
 import java.util.concurrent.ConcurrentHashMap
 import org.springframework.stereotype.Component
-import org.springframework.web.socket.TextMessage
 import org.springframework.web.socket.WebSocketSession
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -23,23 +22,22 @@ data class ChatRealtimeOutboundMessage(
 @Component
 class ChatRealtimeHub(
     private val objectMapper: ObjectMapper,
+    private val sender: RealtimeSessionSender,
 ) {
     private val sessions = ConcurrentHashMap<String, WebSocketSession>()
     private val subjectSessions = ConcurrentHashMap<String, MutableSet<String>>()
     private val sessionSubjects = ConcurrentHashMap<String, String>()
-    private val sessionLocks = ConcurrentHashMap<String, Any>()
 
     fun register(session: WebSocketSession, subject: String) {
         sessions[session.id] = session
         sessionSubjects[session.id] = subject
         subjectSessions.computeIfAbsent(subject) { ConcurrentHashMap.newKeySet() }.add(session.id)
-        sessionLocks.computeIfAbsent(session.id) { Any() }
         send(session, ChatRealtimeOutboundMessage(type = "connected"))
     }
 
     fun unregister(session: WebSocketSession) {
         sessions.remove(session.id)
-        sessionLocks.remove(session.id)
+        sender.forget(session.id)
         sessionSubjects.remove(session.id)?.let { subject ->
             subjectSessions[subject]?.let { ids ->
                 ids.remove(session.id)
@@ -86,19 +84,13 @@ class ChatRealtimeHub(
             .mapNotNull(sessions::get)
             .count { session -> send(session, payload) }
 
+    /** Queues the message; true when it was accepted for an open session. */
     private fun send(session: WebSocketSession, payload: ChatRealtimeOutboundMessage): Boolean {
         if (!session.isOpen) return false
-        val text = TextMessage(objectMapper.writeValueAsString(payload))
-        val lock = sessionLocks.computeIfAbsent(session.id) { Any() }
-        return try {
-            synchronized(lock) {
-                if (session.isOpen) session.sendMessage(text)
-            }
-            session.isOpen
-        } catch (_: Exception) {
-            runCatching { session.close() }
-            unregister(session)
-            false
-        }
+        return sender.send(session, objectMapper.writeValueAsString(payload), CHANNEL) { failed -> unregister(failed) }
+    }
+
+    private companion object {
+        const val CHANNEL = "chat"
     }
 }

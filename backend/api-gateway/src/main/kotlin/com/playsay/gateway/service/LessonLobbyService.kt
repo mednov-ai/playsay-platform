@@ -11,6 +11,7 @@ import com.playsay.gateway.error.ProjectResponseException
 import com.playsay.gateway.repo.LessonEntryAttemptRepo
 import com.playsay.gateway.repo.schedule.LessonParticipantRepo
 import com.playsay.gateway.repo.schedule.LessonRepo
+import com.playsay.gateway.realtime.LessonLobbyChangedEvent
 import com.playsay.gateway.realtime.LessonRealtimeHub
 import com.playsay.gateway.utils.MetaData
 import com.playsay.gateway.utils.requireSubject
@@ -19,6 +20,7 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.http.HttpStatus
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 import org.springframework.stereotype.Service
@@ -35,6 +37,7 @@ class LessonLobbyService(
     private val admissionService: LessonAdmissionService,
     private val handoffService: LessonAssertionHandoffService,
     private val realtimeHub: LessonRealtimeHub,
+    private val events: ApplicationEventPublisher,
     private val liveKitRemovalClient: LiveKitParticipantRemovalClient,
     private val collaborationDisconnectClient: CollaborationDisconnectClient,
     private val auditService: LessonAccessAuditService,
@@ -55,7 +58,7 @@ class LessonLobbyService(
         attempt.updatedAt = now
         attemptRepo.save(attempt)
         auditService.record(lessonId, LessonAccessAuditEvent.LOBBY_REQUESTED, LessonAccessAuditOutcome.ACCEPTED, LessonAccessActorKind.ANONYMOUS)
-        realtimeHub.publishLobbyChanged(lessonId)
+        events.publishEvent(LessonLobbyChangedEvent(lessonId))
         return LessonAccessStatusResponse("WAITING_FOR_TEACHER")
     }
 
@@ -101,7 +104,7 @@ class LessonLobbyService(
         attempt.updatedAt = now
         attemptRepo.save(attempt)
         auditService.record(lessonId, LessonAccessAuditEvent.LOBBY_APPROVED, LessonAccessAuditOutcome.ACCEPTED, authentication.auditActorKind())
-        realtimeHub.publishLobbyChanged(lessonId)
+        events.publishEvent(LessonLobbyChangedEvent(lessonId))
         return LessonAccessStatusResponse("APPROVED")
     }
 
@@ -119,7 +122,7 @@ class LessonLobbyService(
         attempt.updatedAt = Instant.now(clock)
         attemptRepo.save(attempt)
         auditService.record(lessonId, LessonAccessAuditEvent.LOBBY_DENIED, LessonAccessAuditOutcome.ACCEPTED, authentication.auditActorKind())
-        realtimeHub.publishLobbyChanged(lessonId)
+        events.publishEvent(LessonLobbyChangedEvent(lessonId))
         return LessonAccessStatusResponse("DENIED")
     }
 

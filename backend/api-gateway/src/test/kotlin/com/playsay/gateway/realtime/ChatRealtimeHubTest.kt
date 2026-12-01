@@ -24,7 +24,7 @@ class ChatRealtimeHubTest {
 
     @Test
     fun `message is delivered to every participant tab and nobody else`() {
-        val hub = ChatRealtimeHub(objectMapper)
+        val hub = ChatRealtimeHub(objectMapper, inlineRealtimeSender())
         val teacherOne = ChatRecordingSession()
         val teacherTwo = ChatRecordingSession()
         val student = ChatRecordingSession()
@@ -61,7 +61,7 @@ class ChatRealtimeHubTest {
 
     @Test
     fun `delivery receipt is sent only to sender sessions`() {
-        val hub = ChatRealtimeHub(objectMapper)
+        val hub = ChatRealtimeHub(objectMapper, inlineRealtimeSender())
         val teacher = ChatRecordingSession()
         val student = ChatRecordingSession()
         hub.register(teacher, "teacher")
@@ -88,7 +88,7 @@ class ChatRealtimeHubTest {
 
     @Test
     fun `unread state is sent only to recipient sessions`() {
-        val hub = ChatRealtimeHub(objectMapper)
+        val hub = ChatRealtimeHub(objectMapper, inlineRealtimeSender())
         val teacher = ChatRecordingSession()
         val student = ChatRecordingSession()
         hub.register(teacher, "teacher")

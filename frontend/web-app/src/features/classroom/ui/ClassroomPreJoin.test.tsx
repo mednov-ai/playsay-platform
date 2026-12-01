@@ -76,6 +76,32 @@ describe("normalizedMicrophoneLevel", () => {
 });
 
 describe("ClassroomPreJoin", () => {
+  it("puts the camera preview first on a phone and folds the camera choice into device settings", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ addEventListener: vi.fn(), matches: query.includes("max-width: 640px"), media: query, removeEventListener: vi.fn() }));
+    livekitState.devices.videoinput = [{ deviceId: "cam-1", kind: "videoinput", label: "Front camera" } as MediaDeviceInfo];
+    const lesson = { courseTitle: "Starter", id: "lesson-1", lessonTitle: "Speaking", participants: [], status: "IN_PROGRESS", type: "INDIVIDUAL", workMode: "SHARED" } as unknown as ScheduledLesson;
+    const view = render(<AppProviders><ClassroomPreJoin joining={false} lesson={lesson} message={null} onBack={vi.fn()} onJoin={vi.fn()} /></AppProviders>);
+
+    expect(view.container.querySelector(".playsay-prejoin")).toHaveAttribute("data-compact", "true");
+    expect(screen.queryByText("Видео")).not.toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: "Выключить камеру" });
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "Включить камеру" })).toHaveAttribute("aria-pressed", "false");
+    const settings = view.container.querySelector(".playsay-prejoin-device-settings")!;
+    expect(settings).not.toHaveAttribute("open");
+    expect(settings.querySelector("select option[value='cam-1']")).not.toBeNull();
+  });
+
+  it("keeps the separate camera card on wide screens", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ addEventListener: vi.fn(), matches: false, media: query, removeEventListener: vi.fn() }));
+    const lesson = { courseTitle: "Starter", id: "lesson-1", lessonTitle: "Speaking", participants: [], status: "IN_PROGRESS", type: "INDIVIDUAL", workMode: "SHARED" } as unknown as ScheduledLesson;
+    const view = render(<AppProviders><ClassroomPreJoin joining={false} lesson={lesson} message={null} onBack={vi.fn()} onJoin={vi.fn()} /></AppProviders>);
+    expect(view.container.querySelector(".playsay-prejoin")).not.toHaveAttribute("data-compact");
+    expect(screen.queryByTestId("classroom-prejoin-camera-toggle")).toBeNull();
+    expect(screen.getByRole("button", { name: "Выключить" })).toBeInTheDocument();
+  });
+
   it("keeps lesson entry unavailable until the sound check is complete", () => {
     const onJoin = vi.fn().mockResolvedValue(undefined);
     render(

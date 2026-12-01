@@ -99,6 +99,11 @@ describe("LiveLessonExperience room context", () => {
     expect(screen.getByTestId("mobile-lesson-bar")).toBeInTheDocument();
     expect(screen.getByTestId("lesson-workspace")).toHaveAttribute("data-mobile-menu", "host");
     expect(view.container.querySelector(".playsay-camera-vocabulary")).toBeNull();
+    liveState.remoteBoard = true;
+    view.rerender(<LiveLessonExperience {...props} recoveryPhase="idle" />);
+    expect(view.container.querySelector(".playsay-classroom-shell")).toHaveAttribute("data-camera-column", "true");
+    expect(screen.getByTestId("mobile-lesson-bar-whiteboard")).toBeInTheDocument();
+    liveState.remoteBoard = false;
     cleanup();
 
     vi.stubGlobal("matchMedia", () => ({ addEventListener: vi.fn(), matches: false, removeEventListener: vi.fn() }));

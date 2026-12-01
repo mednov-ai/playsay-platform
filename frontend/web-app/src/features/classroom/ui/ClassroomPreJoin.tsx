@@ -11,6 +11,8 @@ import {
   CheckCircle2,
   CircleAlert,
   Loader2,
+  VideoOff,
+  Video as VideoIcon,
   Mic,
   MicOff,
 } from "lucide-react";
@@ -38,6 +40,22 @@ import type { ClassroomMediaChoices } from "../model/session";
 
 type AudioCheckState = "idle" | "recording" | "playing" | "confirm" | "passed" | "failed" | "tooShort";
 
+// Phones and short landscape windows: the camera preview comes first and device choices fold away.
+const compactPreJoinQuery = "(max-width: 640px), (orientation: landscape) and (max-height: 540px)";
+
+function useCompactPreJoin(): boolean {
+  const [compact, setCompact] = useState(() => typeof window.matchMedia === "function" && window.matchMedia(compactPreJoinQuery).matches);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return undefined;
+    const query = window.matchMedia(compactPreJoinQuery);
+    const update = () => setCompact(query.matches);
+    update();
+    query.addEventListener?.("change", update);
+    return () => query.removeEventListener?.("change", update);
+  }, []);
+  return compact;
+}
+
 const speakerDeviceStorageKey = "playsay.classroom.audio-output.v1";
 const minimumRecordingDurationMs = 300;
 const maximumRecordingDurationMs = 5_000;
@@ -56,6 +74,7 @@ export function ClassroomPreJoin({
   onJoin: (choices: ClassroomMediaChoices) => Promise<void>;
 }) {
   const { t } = useAppTranslation();
+  const compact = useCompactPreJoin();
   const {
     userChoices,
     saveAudioInputDeviceId,
@@ -348,7 +367,7 @@ export function ClassroomPreJoin({
   }
 
   return (
-    <section className="playsay-prejoin" aria-labelledby="playsay-prejoin-title">
+    <section className="playsay-prejoin" aria-labelledby="playsay-prejoin-title" data-compact={compact ? "true" : undefined}>
       <header className="playsay-prejoin-header">
         <BrandMark />
         <Button aria-label={t("classroom.preJoin.back")} onClick={onBack} type="button" variant="outline">
@@ -377,6 +396,19 @@ export function ClassroomPreJoin({
             <Camera className="h-4 w-4" />
             {videoTrack ? t("classroom.preJoin.cameraReady") : t("classroom.preJoin.cameraCheck")}
           </div>
+          {compact ? (
+            <button
+              aria-label={videoEnabled ? t("classroom.preJoin.cameraTurnOff") : t("classroom.preJoin.cameraTurnOn")}
+              aria-pressed={videoEnabled}
+              className="playsay-prejoin-camera-toggle"
+              data-testid="classroom-prejoin-camera-toggle"
+              onClick={() => changeVideoEnabled(!videoEnabled)}
+              title={videoEnabled ? t("classroom.preJoin.cameraTurnOff") : t("classroom.preJoin.cameraTurnOn")}
+              type="button"
+            >
+              {videoEnabled ? <VideoIcon aria-hidden="true" className="h-5 w-5" /> : <VideoOff aria-hidden="true" className="h-5 w-5" />}
+            </button>
+          ) : null}
         </div>
 
         <div className="playsay-prejoin-checks">
@@ -476,11 +508,20 @@ export function ClassroomPreJoin({
                     <strong>{t("classroom.preJoin.speakerSystemDefaultShort")}</strong>
                   </div>
                 )}
+                {compact ? (
+                  <DeviceSelect
+                    devices={videoDevices}
+                    fallbackLabel={t("classroom.preJoin.cameraFallback")}
+                    label={t("classroom.preJoin.cameraSelect")}
+                    onChange={changeVideoDevice}
+                    value={videoDeviceId}
+                  />
+                ) : null}
               </div>
             </details>
           </DeviceCheckCard>
 
-          <DeviceCheckCard
+          {compact ? null : <DeviceCheckCard
             icon={<Camera className="h-5 w-5" />}
             ready={!videoEnabled || Boolean(videoTrack)}
             status={t("classroom.preJoin.statusOptional")}
@@ -499,7 +540,7 @@ export function ClassroomPreJoin({
             <Button onClick={() => changeVideoEnabled(!videoEnabled)} type="button" variant="outline">
               {videoEnabled ? t("classroom.preJoin.turnOff") : t("classroom.preJoin.turnOn")}
             </Button>
-          </DeviceCheckCard>
+          </DeviceCheckCard>}
 
         </div>
       </div>

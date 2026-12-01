@@ -1728,6 +1728,8 @@ export const en = {
       joinWithoutSound: "Join without sound",
       turnOn: "Turn on",
       turnOff: "Turn off",
+      cameraTurnOff: "Turn camera off",
+      cameraTurnOn: "Turn camera on",
       statusReady: "Ready",
       statusCheck: "Check",
       statusOptional: "Optional",

@@ -415,7 +415,7 @@ export function LessonWorkspace({
         ) : null}
 
         {visibleMaterial && !mobileMenuHost && <span className="playsay-image-lesson-title" title={visibleMaterial.title}>{visibleMaterial.title}</span>}
-        {visibleMaterial ? (
+        {mobileMenuHost ? null : visibleMaterial ? (
           <div className="playsay-assignment-strip" aria-label={t("classroom.material.assignedAria")}>
             {materialDocumentBlocks(visibleMaterial).slice(0, 6).map((block, index) => (
               <AssignmentStub

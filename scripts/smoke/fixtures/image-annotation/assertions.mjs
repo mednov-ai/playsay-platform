@@ -20,9 +20,9 @@ async function raster(page, focused, id='image-a') {
     return {left:left+(boxWidth-width)/2,top:top+(boxHeight-height)/2,width,height};
   });
 }
-async function scrollToPoint(page, id, fraction) {
-  const bounds = await raster(page, false, id);
-  await page.locator('.playsay-task-document').evaluate((area, y) => {
+async function scrollToPoint(page, id, fraction, focused=false) {
+  const bounds = await raster(page, focused, id);
+  await page.locator(focused ? '.playsay-material-focused-image' : '.playsay-task-document').evaluate((area, y) => {
     area.scrollTop += y - area.getBoundingClientRect().top - area.clientHeight / 2;
   }, bounds.top + bounds.height * fraction);
   await settle(page);
@@ -30,7 +30,7 @@ async function scrollToPoint(page, id, fraction) {
 
 async function draw(page, focused, point=[.25,.25], id='image-a') {
   await page.getByTestId('annotation-tool-pen').click();
-  if (!focused) await scrollToPoint(page, id, point[1]);
+  await scrollToPoint(page, id, point[1], focused);
   await settle(page);
   const r=await raster(page,focused,id);
   const count=await page.evaluate(()=>window.fixtureElements.length);
@@ -62,9 +62,19 @@ async function focus(page, id='image-a') {
   await page.locator('.playsay-task-board[data-presentation-mode="image-focus"]').waitFor();
   await settle(page);
   const r=await raster(page,true,id);
-  const area=await page.locator('.playsay-task-document').boundingBox();
   const viewport=page.viewportSize();
-  assert.ok(r.left>=area.x-1 && r.top>=area.y-1 && r.left+r.width<=area.x+area.width+1 && r.top+r.height<=Math.min(viewport.height,area.y+area.height)+1,`focused raster must fit: ${JSON.stringify({r,area})}`);
+  // Expanded images use the automatic fit: width while at most two area heights tall, otherwise whole.
+  const area=await page.locator('.playsay-material-focused-image').evaluate(node => {
+    const css=getComputedStyle(node), n=v=>parseFloat(v)||0, box=node.getBoundingClientRect();
+    return {left:box.left+n(css.paddingLeft),top:box.top+n(css.paddingTop),
+      width:node.clientWidth-n(css.paddingLeft)-n(css.paddingRight),height:node.clientHeight-n(css.paddingTop)-n(css.paddingBottom)};
+  });
+  const ratio=r.height/r.width, areaHeight=Math.min(area.height,viewport.height);
+  const whole=Math.min(area.width,areaHeight/ratio);
+  const expected=area.width*ratio<=2*areaHeight ? area.width
+    : viewport.width>=2*viewport.height ? Math.min(area.width,Math.max(whole,area.width-.3*viewport.width)) : whole;
+  assert.ok(Math.abs(r.width-expected)<=2,`focused raster width ${r.width}, expected ${expected}: ${JSON.stringify({r,area})}`);
+  assert.ok(r.left>=area.left-1 && r.left+r.width<=area.left+area.width+1 && Math.abs((r.left-area.left)-(area.left+area.width-r.left-r.width))<=2,'focused raster is centred inside its area');
   const close=await page.getByTestId('material-focus-close').boundingBox();
   assert.ok(close && close.y>=0 && close.y+close.height<=viewport.height && close.y+close.height<=r.top+1,'close control must not cover the image');
 }
@@ -98,10 +108,27 @@ export async function runAssertions(browser, base, output) {
       const image = sheet.locator(imageSelector(false));
       const column = await image.evaluate(img => img.parentElement.clientWidth);
       const art = await raster(sheet,false);
-      assert.ok(Math.abs(art.width - column) <= 2, `sheet width ${art.width}, column ${column}`);
       assert.ok(Math.abs(art.height - art.width * 2) <= 2);
-      if (previous) assert.ok(Math.abs(art.width - previous) <= 1);
-      previous = art.width;
+      if (variant.startsWith('layout=STATIC_IMAGE')) {
+        // Lesson picture page: independent oracle for the automatic fit and no expand control.
+        assert.equal(await sheet.locator('[data-testid="material-image-focus-image-a"]').count(), 0, 'picture page has no expand button');
+        const area = await sheet.locator('.playsay-task-document').evaluate(node => {
+          const css = getComputedStyle(node), n = v => parseFloat(v) || 0;
+          return { height: node.clientHeight - n(css.paddingTop) - n(css.paddingBottom) };
+        });
+        const viewport = sheet.viewportSize();
+        const areaHeight = Math.min(area.height, viewport.height);
+        const expected = column * 2 <= 2 * areaHeight ? column
+          : viewport.width >= 2 * viewport.height ? Math.max(areaHeight / 2, column - .3 * viewport.width)
+          : Math.min(column, areaHeight / 2);
+        assert.ok(Math.abs(art.width - expected) <= 2, `fitted width ${art.width}, expected ${expected}, column ${column}`);
+        const fittedLeft = await sheet.locator('.playsay-rendered-image-static').evaluate(figure => figure.getBoundingClientRect());
+        assert.ok(Math.abs((art.left - fittedLeft.left) - (fittedLeft.left + fittedLeft.width - art.left - art.width)) <= 2, 'fitted sheet is centred');
+      } else {
+        assert.ok(Math.abs(art.width - column) <= 2, `sheet width ${art.width}, column ${column}`);
+        if (previous) assert.ok(Math.abs(art.width - previous) <= 1);
+        previous = art.width;
+      }
       await scrollToPoint(sheet, 'image-a', .96);
       const bottom = await raster(sheet,false);
       const region = await sheet.locator('.playsay-task-document').boundingBox();
@@ -109,6 +136,23 @@ export async function runAssertions(browser, base, output) {
       assert.ok(markY >= region.y && markY < region.y + region.height);
       console.log('PNG', variant, height, Math.round(art.width), Math.round(art.height));
     }
+  }
+  for (const [width, height, expectedMode] of [[3440,1440,'wide'],[844,390,'wide'],[390,844,'width'],[1920,1080,'page']]) {
+    await sheet.setViewportSize({width, height});
+    await sheet.goto(`${base}/?delayed&layout=STATIC_IMAGE&single&room=fit-${width}`);
+    await sheet.locator('svg[data-anchor-id="image-a"]').waitFor();
+    await settle(sheet);
+    const figure = sheet.locator('.playsay-rendered-image-static');
+    assert.equal(await figure.getAttribute('data-image-fit'), expectedMode, `${width}x${height} fit mode`);
+    const art = await raster(sheet,false);
+    const box = await figure.evaluate(node => node.getBoundingClientRect().toJSON());
+    const band = Math.max(art.left - box.left, box.left + box.width - art.left - art.width);
+    if (expectedMode === 'wide') assert.ok(band <= .15 * width + 2, `${width}x${height} side band ${band}`);
+    if (expectedMode === 'width') assert.ok(band <= 2, `${width}x${height} has no side band`);
+    const drawing = await draw(sheet,false,[.5,.95]);
+    await aligned(sheet,false,[drawing]);
+    await sheet.screenshot({path:`${output}/picture-page-${width}x${height}.png`});
+    console.log('FIT', width, height, expectedMode, Math.round(art.width), Math.round(band));
   }
   await sheet.close();
   let cases=0;

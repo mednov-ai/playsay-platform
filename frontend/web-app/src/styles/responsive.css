@@ -1238,8 +1238,7 @@ main > section:has(.playsay-classroom-shell[data-tablet-floating="true"]) {
     font-weight: 700;
   }
   & .playsay-task-document { padding: .375rem; }
-  & .playsay-rendered-image-static img { width: 100%; }
-  & .playsay-rendered-image-static .playsay-material-focus-trigger { position: absolute; }
+  & .playsay-rendered-image-static img { width: var(--playsay-image-fit-width, 100%); max-width: 100%; margin-inline: auto; }
 }
 
 .playsay-classroom-shell[data-camera-column="true"][data-viewport-mode="desktop"] {

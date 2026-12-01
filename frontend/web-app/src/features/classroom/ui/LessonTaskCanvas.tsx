@@ -35,6 +35,7 @@ import { pptxAnnotationBaseline, pptxAnnotationGeometry, pptxSlideAnnotationGeom
 import { annotationElementsForPage, isPptxSlideAnnotationId, type AnnotationElement } from "../model/annotation";
 import type { CollaborationCursor, CollaborationParticipant } from "../hooks/useYjsWorkspace";
 import { useAppTranslation } from "../../../shared/i18n";
+import { useImageFit } from "../../materials/hooks/useImageFit";
 import { PresenceCursorLayer } from "./PresenceCursorLayer";
 import { AnnotationLayer, type AnnotationLayerBounds } from "./AnnotationLayer";
 import { AnnotationToolbar } from "./AnnotationToolbar";
@@ -189,6 +190,7 @@ export function LessonTaskCanvas({
   const materialSurfaceRef = useRef<HTMLDivElement>(null);
   const taskDocumentRef = useRef<HTMLDivElement>(null);
   const documentScrollBeforeImageFocusRef = useRef<{ left: number; top: number } | null>(null);
+  useImageFit(taskDocumentRef, ".playsay-rendered-image-static", singleImagePage && !readOnlyAnnotation && presentationMode === "default");
   const previousPresentationModeRef = useRef<LessonPresentationMode>("default");
   const annotationToolBeforeGameRef = useRef<typeof annotationTool | null>(null);
   const applyingRemoteViewportRef = useRef(false);
@@ -843,6 +845,7 @@ export function LessonTaskCanvas({
                     : null
                   : undefined}
                 score={displayScore}
+                staticImageAutoFit={!readOnlyAnnotation}
               />
             ) : (
               <UnassignedLessonMaterial />

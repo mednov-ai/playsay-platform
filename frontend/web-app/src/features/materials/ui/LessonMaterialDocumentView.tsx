@@ -28,6 +28,7 @@ import { HtmlGameFrame } from "./blocks/HtmlGameFrame";
 import { ExternalActivityFrame } from "./blocks/ExternalActivityFrame";
 import { DocumentMaterialViewer, defaultDocumentViewerState, type DocumentViewerState } from "./document/DocumentMaterialViewer";
 import { useAppTranslation } from "../../../shared/i18n";
+import { useImageFit } from "../hooks/useImageFit";
 
 export const MATERIAL_ASSET_LOAD_TIMEOUT_MS = 30_000;
 
@@ -69,6 +70,7 @@ export function LessonMaterialDocumentView({
   externalActivitySync,
   onPresentationModeChange,
   sharedImageFocusBlockId,
+  staticImageAutoFit = false,
   canControlDocuments = false,
   onDocumentPresentationChange,
   sharedDocumentPresentation,
@@ -98,6 +100,8 @@ export function LessonMaterialDocumentView({
     blockId?: string,
   ) => void;
   sharedImageFocusBlockId?: string | null;
+  /** The lesson fits picture pages automatically, so their images have no expanded view. */
+  staticImageAutoFit?: boolean;
   canControlDocuments?: boolean;
   onDocumentPresentationChange?: (state: {
     blockId: string;
@@ -131,6 +135,8 @@ export function LessonMaterialDocumentView({
   const [assetLoadState, setAssetLoadState] = useState<"idle" | "loading" | "ready" | "partial-error" | "error">("idle");
   const [assetReloadVersion, setAssetReloadVersion] = useState(0);
   const [focusedBlock, setFocusedBlock] = useState<{ kind: "htmlGame" | "image" | "externalActivity" | "document"; blockId: string } | null>(null);
+  const focusedImageRef = useRef<HTMLElement>(null);
+  useImageFit(focusedImageRef, ".playsay-material-focused-image", focusedBlock?.kind === "image");
   const [documentViewerStates, setDocumentViewerStates] = useState<Record<string, DocumentViewerState>>({});
   const onPresentationModeChangeRef = useRef(onPresentationModeChange);
   const [launchedGameIds, setLaunchedGameIds] = useState<Set<string>>(() => new Set());
@@ -148,6 +154,12 @@ export function LessonMaterialDocumentView({
   const isStaticImagePage = page.layout === "STATIC_IMAGE";
   const isHtmlGamePage = page.layout === "HTML_GAME";
   const allBlocks = useMemo(() => document.pages.flatMap((item) => item.blocks), [document.pages]);
+  const autoFitImageBlockIds = useMemo(() => new Set(staticImageAutoFit
+    ? document.pages
+      .filter((item) => item.layout === "STATIC_IMAGE" && item.blocks.length === 1
+        && (item.blocks[0].type === "image" || item.blocks[0].type === "generatedImage"))
+      .map((item) => item.blocks[0].id)
+    : []), [document.pages, staticImageAutoFit]);
   const libraryReferences = useMemo(() => allBlocks.filter((block) => block.type === "htmlGame" && block.gameId && block.gameRevisionId), [allBlocks]);
   const libraryKey = JSON.stringify(libraryReferences.map((block) => [block.gameId, block.gameRevisionId]));
   const [libraryHtml, setLibraryHtml] = useState<Record<string, string>>({});
@@ -261,12 +273,14 @@ export function LessonMaterialDocumentView({
       setFocusedBlock((current) => current?.kind === "image" ? null : current);
       return;
     }
+    // An older client may still publish an expanded picture page; this lesson keeps its ordinary view.
+    if (autoFitImageBlockIds.has(sharedImageFocusBlockId)) return;
     const block = allBlocks.find((candidate) => (
       candidate.id === sharedImageFocusBlockId
       && (candidate.type === "image" || candidate.type === "generatedImage")
     ));
     if (block) setFocusedBlock({ kind: "image", blockId: block.id });
-  }, [allBlocks, sharedImageFocusBlockId]);
+  }, [allBlocks, autoFitImageBlockIds, sharedImageFocusBlockId]);
 
   useEffect(() => {
     if (sharedDocumentFocusBlockId === undefined) return;
@@ -406,6 +420,7 @@ export function LessonMaterialDocumentView({
   }, [assetKey, assetReloadVersion, material.id, material.updatedAt]);
 
   function requestBlockFocus(kind: "htmlGame" | "image" | "externalActivity" | "document", blockId: string) {
+    if (kind === "image" && autoFitImageBlockIds.has(blockId)) return;
     if (kind === "htmlGame") {
       const block = allBlocks.find((candidate) => candidate.id === blockId && candidate.type === "htmlGame");
       if (!block || !htmlForGame(block)) return;
@@ -585,6 +600,7 @@ export function LessonMaterialDocumentView({
             onBlockPatch={onBlockPatch}
             onRequestFocus={requestBlockFocus}
             pageLayout={page.layout}
+            staticImageFocus={!autoFitImageBlockIds.has(block.id)}
             documentExpanded={focusedBlock?.kind === "document" && focusedBlock.blockId === block.id}
             canControlDocumentPage={canControlDocuments}
             documentState={block.type === "document"
@@ -676,7 +692,7 @@ export function LessonMaterialDocumentView({
           <ExternalActivityFrame block={focusedBlockValue} sync={externalActivitySync} />
         ) : null}
         {focusedBlock?.kind === "image" && focusedBlockValue && (focusedBlockValue.type === "image" || focusedBlockValue.type === "generatedImage") ? (
-          <figure className="playsay-material-focused-image" data-playsay-annotation-anchor="true">
+          <figure className="playsay-material-focused-image" data-playsay-annotation-anchor="true" ref={focusedImageRef}>
             {resolveMaterialImageUrl(focusedBlockValue.url, assetUrls) ? (
               <img
                 alt={focusedBlockValue.alt || focusedBlockValue.caption || focusedBlockValue.prompt || focusedBlockValue.title}

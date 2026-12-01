@@ -866,7 +866,25 @@ describe("LessonTaskCanvas", () => {
     expect(container.querySelector("[data-testid='html-game-launch-game-1']")).toBeTruthy();
   });
 
-  it("expands a static image only after the user presses the focus button", () => {
+  it("offers no expanded view on a lesson picture page", () => {
+    const { container } = render(createElement(LessonTaskCanvas, {
+      lessonId: "lesson-1",
+      material: staticImageMaterial,
+      onSaveAnswers: () => undefined,
+      score: null,
+      submission: null,
+      submissionSaving: false,
+      submissionMessage: null,
+      teacherName: "Teacher Demo",
+    }));
+
+    expect(container.querySelector(".playsay-task-board")?.getAttribute("data-presentation-mode")).toBe("default");
+    expect(container.querySelector("[data-testid='material-image-focus-image-1']")).toBeNull();
+    expect(container.querySelector("[data-testid='annotation-tool-pen']")).toBeTruthy();
+  });
+
+  it("keeps the ordinary picture page when an older client publishes image focus", async () => {
+    const publish = vi.fn();
     const { container } = render(createElement(LessonTaskCanvas, {
       lessonId: "lesson-1",
       material: staticImageMaterial,
@@ -876,14 +894,29 @@ describe("LessonTaskCanvas", () => {
       submissionMessage: null,
       submissionSaving: false,
       teacherName: "Teacher Demo",
+      viewportSync: {
+        clientId: 7,
+        publish,
+        ready: true,
+        state: {
+          focusedBlockId: "image-1",
+          materialId: staticImageMaterial.id,
+          pageId: "page-static",
+          presentationRevision: 10,
+          presentationMode: "image-focus",
+          revision: 10,
+          scrollContainer: "image",
+          sourceClientId: 9,
+          x: 0,
+          y: 0.5,
+        },
+      },
     }));
 
+    await new Promise((resolve) => window.setTimeout(resolve, 70));
     expect(container.querySelector(".playsay-task-board")?.getAttribute("data-presentation-mode")).toBe("default");
-    fireEvent.click(container.querySelector<HTMLButtonElement>("[data-testid='material-image-focus-image-1']")!);
-    expect(container.querySelector(".playsay-task-board")?.getAttribute("data-presentation-mode")).toBe("image-focus");
-    expect(container.querySelector("[data-testid='annotation-tool-pen']")).toBeTruthy();
-    fireEvent.click(container.querySelector<HTMLButtonElement>("[data-testid='material-focus-close']")!);
-    expect(container.querySelector(".playsay-task-board")?.getAttribute("data-presentation-mode")).toBe("default");
+    expect(container.querySelector("[data-testid='material-focus-close']")).toBeNull();
+    expect(publish.mock.calls.some(([viewport]) => viewport.presentationMode === "image-focus")).toBe(false);
   });
 
   it("does not publish a stale default viewport while entering image focus", async () => {
@@ -891,7 +924,7 @@ describe("LessonTaskCanvas", () => {
     const publish = vi.fn();
     const { container } = render(createElement(LessonTaskCanvas, {
       lessonId: "lesson-1",
-      material: staticImageMaterial,
+      material: flowImageMaterial,
       onSaveAnswers: () => undefined,
       score: null,
       submission: null,
@@ -911,10 +944,10 @@ describe("LessonTaskCanvas", () => {
     publish.mockClear();
 
     fireEvent.scroll(taskDocument);
-    fireEvent.click(container.querySelector<HTMLButtonElement>("[data-testid='material-image-focus-image-1']")!);
+    fireEvent.click(container.querySelector<HTMLButtonElement>("[data-testid='material-image-focus-image-a']")!);
 
     await waitFor(() => expect(publish).toHaveBeenCalledWith(expect.objectContaining({
-      focusedBlockId: "image-1",
+      focusedBlockId: "image-a",
       presentationMode: "image-focus",
       scrollContainer: "image",
     }), { presentationChanged: true }));
@@ -1194,7 +1227,7 @@ describe("LessonTaskCanvas", () => {
     const publish = vi.fn();
     const { container } = render(createElement(LessonTaskCanvas, {
       lessonId: "lesson-1",
-      material: staticImageMaterial,
+      material: flowImageMaterial,
       onSaveAnswers: () => undefined,
       score: null,
       submission: null,
@@ -1206,9 +1239,9 @@ describe("LessonTaskCanvas", () => {
         publish,
         ready: true,
         state: {
-          focusedBlockId: "image-1",
-          materialId: staticImageMaterial.id,
-          pageId: "page-static",
+          focusedBlockId: "image-a",
+          materialId: flowImageMaterial.id,
+          pageId: "page-1",
           presentationRevision: 10,
           presentationMode: "image-focus",
           revision: 10,

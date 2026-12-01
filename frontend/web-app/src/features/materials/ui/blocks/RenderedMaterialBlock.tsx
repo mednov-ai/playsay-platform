@@ -49,6 +49,7 @@ export function RenderedMaterialBlock({
   onBlockPatch,
   onRequestFocus,
   pageLayout,
+  staticImageFocus = true,
   materialId,
   videoSync,
   documentExpanded = false,
@@ -75,6 +76,8 @@ export function RenderedMaterialBlock({
   onBlockPatch?: (blockId: string, patch: Partial<MaterialEditorBlock>) => void;
   onRequestFocus?: (kind: "htmlGame" | "image" | "externalActivity" | "document", blockId: string) => void;
   pageLayout?: MaterialEditorPage["layout"];
+  /** False when the lesson fits a picture page automatically and offers no expanded view. */
+  staticImageFocus?: boolean;
   documentExpanded?: boolean;
   canControlDocumentPage?: boolean;
   documentState?: DocumentViewerState;
@@ -334,10 +337,12 @@ export function RenderedMaterialBlock({
         const imageHeight = block.height ? `${block.height}px` : undefined;
         const imageSize = block.imageSize ?? "MEDIUM";
         const objectFit = block.objectFit ?? (pageLayout === "STATIC_IMAGE" ? "contain" : undefined);
-        const canFocusImage = Boolean(onRequestFocus)
-          || pageLayout === "STATIC_IMAGE"
-          || imageSize === "LARGE"
-          || imageSize === "FULL";
+        const canFocusImage = pageLayout === "STATIC_IMAGE" && !staticImageFocus
+          ? false
+          : Boolean(onRequestFocus)
+            || pageLayout === "STATIC_IMAGE"
+            || imageSize === "LARGE"
+            || imageSize === "FULL";
         return blockSection(
           <>
             {pageLayout === "STATIC_IMAGE" ? null : <h4>{block.title}</h4>}

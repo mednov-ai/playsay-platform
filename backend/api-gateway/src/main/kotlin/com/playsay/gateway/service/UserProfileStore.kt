@@ -26,6 +26,8 @@ import org.springframework.http.HttpStatus
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.context.request.RequestAttributes
+import org.springframework.web.context.request.RequestContextHolder
 
 @Component
 class UserProfileStore(
@@ -200,7 +202,12 @@ class UserProfileStore(
     fun currentUserId(authentication: JwtAuthenticationToken): UUID {
         // The isolated upsert checks deletion intent atomically. Do not acquire an
         // outer transaction's connection here before its REQUIRES_NEW transaction.
+        // One check per HTTP request: later calls in the same request, often inside an
+        // outer transaction, reuse it instead of taking a second pool connection.
         val identity = authentication.toIdentity()
+        val request = RequestContextHolder.getRequestAttributes()
+        val memoKey = CURRENT_USER_ID_ATTRIBUTE + identity.subject
+        (request?.getAttribute(memoKey, RequestAttributes.SCOPE_REQUEST) as? UUID)?.let { return it }
         return identityRepository.upsert(
             id = UUID.randomUUID(),
             subject = identity.subject,
@@ -211,7 +218,7 @@ class UserProfileStore(
             displayName = identity.defaultDisplayName(),
             issuedAt = identity.issuedAt,
             now = Instant.now(clock),
-        )
+        ).also { request?.setAttribute(memoKey, it, RequestAttributes.SCOPE_REQUEST) }
     }
 
     private fun clean(value: String?, maxLength: Int): String? {
@@ -362,3 +369,5 @@ private fun CurrentIdentity.defaultDisplayName(): String? =
 
 private const val defaultCountryCode = "RU"
 private val countryCodePattern = Regex("^[A-Z]{2}$")
+
+private const val CURRENT_USER_ID_ATTRIBUTE = "playsay.currentUserId:"

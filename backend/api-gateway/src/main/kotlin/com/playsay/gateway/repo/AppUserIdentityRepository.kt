@@ -7,6 +7,7 @@ import java.time.Instant
 import java.util.UUID
 import org.springframework.dao.EmptyResultDataAccessException
 import org.springframework.http.HttpStatus
+import org.springframework.jdbc.core.ConnectionCallback
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Propagation
@@ -95,9 +96,16 @@ class AppUserIdentityRepository(
         return id
     }
 
-    private fun isH2(): Boolean = jdbcTemplate.dataSource?.connection?.use { connection ->
-        connection.metaData.databaseProductName.equals("H2", ignoreCase = true)
-    } ?: false
+    @Volatile
+    private var h2: Boolean? = null
+
+    // Reads the product name through the connection this transaction already holds. Taking a
+    // second pool connection here deadlocked the pool once every connection was inside upsert.
+    private fun isH2(): Boolean = h2 ?: (
+        jdbcTemplate.execute(ConnectionCallback { connection ->
+            connection.metaData.databaseProductName.equals("H2", ignoreCase = true)
+        }) == true
+    ).also { h2 = it }
 
     private companion object {
         val UPSERT_SQL = """

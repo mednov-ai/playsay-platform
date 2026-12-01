@@ -9,6 +9,7 @@ import com.playsay.gateway.dto.MaterialSubmissionRequest
 import com.playsay.gateway.dto.MaterialSubmissionResponse
 import com.playsay.gateway.service.LessonMaterialStore
 import com.playsay.gateway.service.ScheduledMaterialAnnotationService
+import com.playsay.gateway.service.UserProfileStore
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.media.Content
@@ -34,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController
 class ScheduledMaterialController(
     private val store: LessonMaterialStore,
     private val annotations: ScheduledMaterialAnnotationService,
+    private val userProfileStore: UserProfileStore,
 ) {
     @GetMapping("/schedule/lessons/{lessonId}/material", produces = [MediaType.APPLICATION_JSON_VALUE])
     @Operation(
@@ -199,8 +201,11 @@ class ScheduledMaterialController(
     fun scheduledLessonMaterialAnnotation(
         authentication: JwtAuthenticationToken,
         @PathVariable lessonId: UUID,
-    ): MaterialAnnotationResponse =
-        annotations.getAnnotationForScheduledLesson(authentication, lessonId)
+    ): MaterialAnnotationResponse {
+        // Resolve the caller before the transaction locks the lesson row (see UserProfileStore.currentUserId).
+        userProfileStore.currentUserId(authentication)
+        return annotations.getAnnotationForScheduledLesson(authentication, lessonId)
+    }
 
     @PutMapping(
         "/schedule/lessons/{lessonId}/material-annotation",
@@ -226,8 +231,10 @@ class ScheduledMaterialController(
         authentication: JwtAuthenticationToken,
         @PathVariable lessonId: UUID,
         @RequestBody request: MaterialAnnotationRequest,
-    ): MaterialAnnotationResponse =
-        annotations.saveAnnotationForScheduledLesson(authentication, lessonId, request)
+    ): MaterialAnnotationResponse {
+        userProfileStore.currentUserId(authentication)
+        return annotations.saveAnnotationForScheduledLesson(authentication, lessonId, request)
+    }
 
     @PutMapping(
         "/schedule/lessons/{lessonId}/material-submission",

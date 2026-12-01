@@ -155,7 +155,7 @@ describe("useLessonRealtime dice delivery", () => {
 
   it("shows and repeats the offer from the live room and server clock after a neutral realtime snapshot", async () => {
     const props = diceHookProps();
-    const now = Date.parse("2026-11-05T07:52:59Z");
+    const now = Date.parse("2026-11-05T07:44:59Z");
     const monotonic = vi.spyOn(performance, "now").mockReturnValue(0);
     observeServerTime({ serverNow: new Date(now).toISOString() });
     const initial = { ...props.roomSession, lessonStatus: "IN_PROGRESS", accessEndsAt: "2026-11-05T07:55:00Z", accessRevision: 1, canExtend: true };

@@ -45,6 +45,23 @@ class LessonAccessExtensionControllerTest : ScheduledLessonControllerTestFixture
         assertFailsWith<ProjectResponseException> { scheduleController.extendAccess(teacher(), initial.id, LessonAccessExtensionRequest(second.accessRevision)) }
     }
 
+    @Test
+    fun `extension opens when the lesson ends on schedule and reopens ten minutes before each new deadline`() {
+        org.mockito.Mockito.doReturn(Instant.parse("2026-10-04T07:00:00Z")).`when`(clock).instant()
+        val initial = scheduleController.create(teacher(), ScheduledLessonRequest(
+            scheduledStart = Instant.parse("2026-10-04T06:30:00Z"), scheduledEnd = Instant.parse("2026-10-04T07:15:00Z"),
+            participantSubjects = listOf("student-1"),
+        )).body!!.let { scheduleController.start(teacher(), it.id) }
+        org.mockito.Mockito.doReturn(Instant.parse("2026-10-04T07:14:59Z")).`when`(clock).instant()
+        assertFailsWith<ProjectResponseException> { scheduleController.extendAccess(teacher(), initial.id, LessonAccessExtensionRequest(initial.accessRevision)) }
+        org.mockito.Mockito.doReturn(Instant.parse("2026-10-04T07:15:00Z")).`when`(clock).instant()
+        val first = scheduleController.extendAccess(teacher(), initial.id, LessonAccessExtensionRequest(initial.accessRevision))
+        assertEquals(Instant.parse("2026-10-04T07:35:00Z"), first.accessEndsAt)
+        assertFailsWith<ProjectResponseException> { scheduleController.extendAccess(teacher(), initial.id, LessonAccessExtensionRequest(first.accessRevision)) }
+        org.mockito.Mockito.doReturn(Instant.parse("2026-10-04T07:25:00Z")).`when`(clock).instant()
+        assertEquals(Instant.parse("2026-10-04T07:45:00Z"), scheduleController.extendAccess(teacher(), initial.id, LessonAccessExtensionRequest(first.accessRevision)).accessEndsAt)
+    }
+
     private fun teacher() = authentication("teacher-1", "teacher.one", "ROLE_TEACHER")
     private fun student() = authentication("student-1", "student.one", "ROLE_STUDENT")
     private fun activeLesson(materialId: java.util.UUID? = null): com.playsay.gateway.dto.ScheduledLessonResponse {

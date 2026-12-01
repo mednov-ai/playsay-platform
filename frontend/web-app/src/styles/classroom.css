@@ -1560,12 +1560,6 @@ body.playsay-classroom-external-activity-focus .playsay-classroom-shell[data-pre
   container-type: inline-size;
 }
 
-.playsay-workbench[data-presentation-mode="html-game-focus"] .playsay-workbench-topbar,
-.playsay-workbench[data-presentation-mode="image-focus"] .playsay-workbench-topbar,
-.playsay-workbench[data-presentation-mode="external-activity-focus"] .playsay-workbench-topbar,
-.playsay-workbench[data-presentation-mode="html-game-focus"] .playsay-assignment-strip,
-.playsay-workbench[data-presentation-mode="image-focus"] .playsay-assignment-strip,
-.playsay-workbench[data-presentation-mode="external-activity-focus"] .playsay-assignment-strip,
 .playsay-workbench[data-presentation-mode="html-game-focus"] .playsay-submission-monitor,
 .playsay-workbench[data-presentation-mode="image-focus"] .playsay-submission-monitor,
 .playsay-workbench[data-presentation-mode="external-activity-focus"] .playsay-submission-monitor,
@@ -2177,47 +2171,53 @@ body.playsay-classroom-external-activity-focus .playsay-classroom-shell[data-pre
   background: hsl(var(--primary) / 0.055);
 }
 
-.playsay-activity-rail-backdrop {
-  display: none;
+/* The panel opens over the material when docking would leave the sheet too narrow
+   (data-layout is chosen by the workbench from its own width), on tablets and on phones. */
+.playsay-classroom-shell:has(.playsay-activity-rail[data-open="true"]:not([data-layout="docked"])),
+.playsay-classroom-primary:has(.playsay-activity-rail[data-open="true"]:not([data-layout="docked"])),
+.playsay-workbench:has(.playsay-activity-rail[data-open="true"]:not([data-layout="docked"])) {
+  overflow: visible;
 }
 
-@media (max-width: 64rem) {
-  /* The fixed activity sheet must not be clipped by the lesson workbench. */
-  .playsay-classroom-shell:has(.playsay-activity-rail[data-open="true"]),
-  .playsay-classroom-primary:has(.playsay-activity-rail[data-open="true"]),
-  .playsay-workbench:has(.playsay-activity-rail[data-open="true"]) {
-    overflow: visible;
-  }
+.playsay-activity-rail-backdrop {
+  position: fixed;
+  z-index: 79;
+  inset: 0;
+  display: block;
+  border: 0;
+  background: rgb(17 17 17 / 0.34);
+}
 
-  .playsay-activity-rail-backdrop {
-    position: fixed;
-    z-index: 79;
-    inset: 0;
-    display: block;
-    border: 0;
-    background: rgb(17 17 17 / 0.34);
-  }
+/* On a tablet the teacher compares answers with the sheet: no dimming, a tap outside only closes. */
+.playsay-activity-rail-backdrop[data-layout="tablet"] {
+  background: transparent;
+}
 
-  .playsay-activity-rail {
-    position: fixed;
-    z-index: 80;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: min(28rem, 100vw);
-    min-width: 0;
-    transform: translateX(100%);
-    transition: transform 180ms ease;
-  }
+.playsay-activity-rail:not([data-layout="docked"]) {
+  position: fixed;
+  z-index: 80;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(28rem, 100vw);
+  min-width: 0;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  transform: translateX(100%);
+  transition: transform 180ms ease;
+}
 
-  .playsay-activity-rail[data-open="true"] {
-    display: flex;
-    transform: translateX(0);
-  }
+.playsay-activity-rail[data-layout="tablet"] {
+  width: min(22rem, 45vw);
+}
+
+.playsay-activity-rail:not([data-layout="docked"])[data-open="true"] {
+  display: flex;
+  transform: translateX(0);
 }
 
 @media (max-width: 40rem) {
-  .playsay-activity-rail {
+  .playsay-activity-rail:not([data-layout="docked"]) {
     top: auto;
     width: 100vw;
     height: min(88dvh, 48rem);
@@ -2228,7 +2228,7 @@ body.playsay-classroom-external-activity-focus .playsay-classroom-shell[data-pre
     transform: translateY(100%);
   }
 
-  .playsay-activity-rail[data-open="true"] {
+  .playsay-activity-rail:not([data-layout="docked"])[data-open="true"] {
     transform: translateY(0);
   }
 }
@@ -2245,49 +2245,6 @@ body.playsay-classroom-external-activity-focus .playsay-classroom-shell[data-pre
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
-}
-
-.playsay-assignment-strip {
-  display: grid;
-  flex: 0 0 auto;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(8rem, 10.5rem);
-  gap: 0.5rem;
-  overflow-x: auto;
-  padding-bottom: 0.125rem;
-  scrollbar-width: none;
-}
-
-.playsay-assignment-strip::-webkit-scrollbar {
-  display: none;
-}
-
-.playsay-assignment-card {
-  min-width: 0;
-  border: 1px solid hsl(var(--border));
-  border-radius: 0.75rem;
-  background: hsl(var(--muted) / 0.55);
-  padding: 0.5rem 0.625rem;
-}
-
-.playsay-assignment-card[data-active="true"] {
-  border-color: rgb(255 92 0 / 0.45);
-  background: #fff7f1;
-  box-shadow: inset 0 0 0 1px rgb(255 92 0 / 0.08);
-}
-
-.playsay-assignment-card > div:first-child {
-  overflow: hidden;
-  font-size: 0.8125rem;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.playsay-assignment-card > div + div {
-  margin-top: 0.375rem;
-  padding: 0.1875rem 0.5rem;
-  font-size: 0.6875rem;
 }
 
 .playsay-student-homework-card {
@@ -3325,7 +3282,6 @@ body.playsay-classroom-external-activity-focus .playsay-classroom-shell[data-pre
     linear-gradient(180deg, hsl(var(--surface-muted)) 0%, hsl(var(--surface)) 100%);
 }
 
-.dark .playsay-assignment-card[data-active="true"],
 .dark .playsay-submission-monitor,
 .dark .playsay-collaboration-doc-status[data-active="true"],
 .dark .playsay-material-list-item[data-active="true"] {
@@ -3691,3 +3647,259 @@ body.playsay-classroom-external-activity-focus .playsay-classroom-shell[data-pre
 .playsay-mobile-lesson-menu-content .playsay-lesson-statusline { color: hsl(var(--muted-foreground)); font-size: .875rem; font-weight: 700; }
 .playsay-mobile-lesson-menu-content button { min-height: 2.75rem; }
 .playsay-task-board[data-mobile-tools="true"] { grid-template-columns: minmax(0, 1fr); }
+
+/* Single lesson row above the material on desktop and tablet (phones use the compact lesson
+   bar). It holds the Material / Whiteboard switch, the material title, the page select when
+   there is no camera column, and the lesson actions. */
+.playsay-workbench > .playsay-workbench-topbar,
+.playsay-workbench > .playsay-workbench-topbar.playsay-teacher-toolbar {
+  display: flex;
+  height: 3rem;
+  min-height: 0;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+  overflow: visible;
+  padding: 0.25rem 0.5rem 0.25rem 0.75rem;
+}
+
+.playsay-lesson-row-context {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.playsay-lesson-row-title {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.playsay-lesson-row-pages {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.playsay-lesson-row-pages:empty {
+  display: none;
+}
+
+.playsay-lesson-row-context > .playsay-whiteboard-tabs {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+  border: 0;
+  padding: 0;
+}
+
+.playsay-workbench > .playsay-workbench-topbar .playsay-whiteboard-tabs button,
+.playsay-workbench > .playsay-workbench-topbar .playsay-teacher-toolbar-actions > button,
+.playsay-workbench > .playsay-workbench-topbar .playsay-teacher-toolbar-actions > * > button,
+.playsay-workbench > .playsay-workbench-topbar .playsay-mobile-page-trigger {
+  height: 2.25rem;
+  min-height: 2.25rem;
+  min-width: 2.25rem;
+  padding-block: 0.25rem;
+}
+
+.playsay-workbench > .playsay-workbench-topbar .playsay-teacher-toolbar-target {
+  height: 2.25rem;
+  flex: 0 1 12rem;
+}
+
+.playsay-workbench > .playsay-workbench-topbar .playsay-teacher-toolbar-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.playsay-workbench > .playsay-workbench-topbar .playsay-workbench-tools {
+  flex: 0 1 auto;
+}
+
+.playsay-workbench > .playsay-workbench-topbar .playsay-lesson-statusline {
+  flex-wrap: nowrap;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* Tablet: touch targets of at least 44 px inside the same 48 px row. */
+.playsay-workbench[data-lesson-panel="tablet"] > .playsay-workbench-topbar {
+  padding-block: 0.125rem;
+}
+
+.playsay-workbench[data-lesson-panel="tablet"] > .playsay-workbench-topbar .playsay-whiteboard-tabs button,
+.playsay-workbench[data-lesson-panel="tablet"] > .playsay-workbench-topbar .playsay-teacher-toolbar-actions > button,
+.playsay-workbench[data-lesson-panel="tablet"] > .playsay-workbench-topbar .playsay-teacher-toolbar-actions > * > button,
+.playsay-workbench[data-lesson-panel="tablet"] > .playsay-workbench-topbar .playsay-mobile-page-trigger,
+.playsay-workbench[data-lesson-panel="tablet"] > .playsay-workbench-topbar .playsay-teacher-toolbar-target {
+  height: 2.75rem;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+}
+
+.playsay-lesson-panel-toggle {
+  position: relative;
+}
+
+.playsay-lesson-panel-badge {
+  display: inline-flex;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font-size: 0.6875rem;
+  font-weight: 900;
+  line-height: 1;
+  padding: 0 0.3rem;
+}
+
+.playsay-lesson-panel-strip .playsay-lesson-panel-badge {
+  position: absolute;
+  top: 0.125rem;
+  right: 0.125rem;
+  min-width: 1rem;
+  height: 1rem;
+  font-size: 0.625rem;
+}
+
+/* Desktop: a closed panel keeps a 48 px strip of section buttons beside the material. */
+.playsay-lesson-panel-strip {
+  display: flex;
+  width: 3rem;
+  flex: 0 0 3rem;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  border-left: 1px solid hsl(var(--border));
+  background: #fffdfa;
+  padding: 0.5rem 0;
+}
+
+.playsay-lesson-panel-strip button {
+  position: relative;
+  display: inline-flex;
+  width: 2.25rem;
+  height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.6rem;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+
+.playsay-lesson-panel-strip button:focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 2px;
+}
+
+.playsay-lesson-panel-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  border-bottom: 1px solid hsl(var(--border));
+  padding: 0.75rem;
+}
+
+.playsay-lesson-panel-tabs > button {
+  flex: 1 1 auto;
+  gap: 0.375rem;
+}
+
+.playsay-activity-rail[data-layout="tablet"] .playsay-lesson-panel-tabs > button,
+.playsay-activity-rail[data-layout="tablet"] header button {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+}
+
+.playsay-lesson-panel-answers > .playsay-submission-monitor {
+  margin: 0;
+}
+
+.playsay-lesson-panel-empty {
+  color: hsl(var(--muted-foreground));
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.playsay-lesson-panel-blocks {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.playsay-lesson-panel-blocks > strong {
+  font-size: 0.875rem;
+}
+
+.playsay-lesson-panel-blocks ol {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.playsay-lesson-panel-blocks button {
+  display: grid;
+  width: 100%;
+  min-height: 2.75rem;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.75rem;
+  background: hsl(var(--background));
+  padding: 0.375rem 0.625rem;
+  text-align: left;
+}
+
+.playsay-lesson-panel-blocks button strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+}
+
+.playsay-lesson-panel-blocks button small {
+  color: hsl(var(--muted-foreground));
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.dark .playsay-lesson-panel-strip {
+  background: hsl(var(--card));
+}
+
+.playsay-workbench > .playsay-workbench-topbar {
+  position: relative;
+  z-index: 20;
+}
+
+.playsay-lesson-row-pages {
+  position: relative;
+}
+
+.playsay-lesson-row-pages .playsay-mobile-page-trigger {
+  width: auto;
+  max-width: 16rem;
+}
+
+.playsay-lesson-row-pages .playsay-mobile-bar-panel {
+  inset: calc(100% + 0.25rem) auto auto 0;
+  width: max-content;
+  min-width: 14rem;
+  max-width: 22rem;
+}

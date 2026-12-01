@@ -40,6 +40,11 @@ export function useLessonMaterial({
   const [assignmentMessage, setAssignmentMessage] = useState<string | null>(null);
   const htmlGameUploadAttemptRef = useRef(0);
   const mountedRef = useRef(true);
+  const currentMaterialRef = useRef(material);
+
+  useEffect(() => {
+    currentMaterialRef.current = material;
+  }, [material]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -77,11 +82,14 @@ export function useLessonMaterial({
       return undefined;
     }
 
+    // A lesson update for the same material (for example a participant joining) refreshes it in
+    // the background. Showing the loader would remount the sheet and lose its page and scroll.
+    const refreshing = currentMaterialRef.current?.id === session.materialId;
     setMaterial((current) => current?.id === session.materialId ? current : null);
     let cancelled = false;
 
     async function loadMaterial() {
-      setMaterialLoading(true);
+      if (!refreshing) setMaterialLoading(true);
       setMaterialError(null);
       try {
         const lessonMaterial = await fetchScheduledLessonMaterial(session.lessonId);
@@ -89,6 +97,7 @@ export function useLessonMaterial({
           setMaterial(lessonMaterial);
         }
       } catch (caught) {
+        if (!cancelled && refreshing) return;
         if (!cancelled) {
           setMaterial(null);
           setMaterialError(caught instanceof Error ? caught.message : t("classroom.messages.materialLoadFailed"));

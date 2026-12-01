@@ -171,6 +171,55 @@ describe("useLessonMaterial live uploads", () => {
     expect(apiMocks.fetchMaterial).toHaveBeenCalledTimes(2);
   });
 
+  it("refreshes the same material in the background without showing the loader", async () => {
+    let resolveRefresh: ((value: LessonMaterial) => void) | undefined;
+    const first = material("copy-live", "page-1");
+    apiMocks.fetchMaterial
+      .mockResolvedValueOnce(first)
+      .mockImplementationOnce(() => new Promise<LessonMaterial>((resolve) => {
+        resolveRefresh = resolve;
+      }));
+    const { result, rerender } = renderHook(
+      ({ lessonUpdatedAt }) => useLessonMaterial({
+        onAssignMaterial: vi.fn(),
+        session: { ...session, lessonUpdatedAt, materialId: "copy-live" },
+      }),
+      { initialProps: { lessonUpdatedAt: "2026-07-17T09:00:00Z" } },
+    );
+    await waitFor(() => expect(result.current.material).toBe(first));
+
+    // A participant joining updates the lesson; the sheet must stay mounted meanwhile.
+    rerender({ lessonUpdatedAt: "2026-07-17T09:01:00Z" });
+    await waitFor(() => expect(apiMocks.fetchMaterial).toHaveBeenCalledTimes(2));
+    expect(result.current.materialLoading).toBe(false);
+    expect(result.current.material).toBe(first);
+
+    const refreshed = material("copy-live", "page-1");
+    await act(async () => resolveRefresh?.(refreshed));
+    await waitFor(() => expect(result.current.material).toBe(refreshed));
+    expect(result.current.materialLoading).toBe(false);
+  });
+
+  it("keeps the material when a background refresh fails", async () => {
+    const first = material("copy-live", "page-1");
+    apiMocks.fetchMaterial
+      .mockResolvedValueOnce(first)
+      .mockRejectedValueOnce(new Error("offline"));
+    const { result, rerender } = renderHook(
+      ({ lessonUpdatedAt }) => useLessonMaterial({
+        onAssignMaterial: vi.fn(),
+        session: { ...session, lessonUpdatedAt, materialId: "copy-live" },
+      }),
+      { initialProps: { lessonUpdatedAt: "2026-07-17T09:00:00Z" } },
+    );
+    await waitFor(() => expect(result.current.material).toBe(first));
+    rerender({ lessonUpdatedAt: "2026-07-17T09:01:00Z" });
+    await waitFor(() => expect(apiMocks.fetchMaterial).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    expect(result.current.material).toBe(first);
+    expect(result.current.materialError).toBeNull();
+  });
+
   it("applies an uploaded image and its active page as soon as the endpoint resolves", async () => {
     const uploadedMaterial = material("copy-1", "page-image");
     apiMocks.appendImage.mockResolvedValue({

@@ -44,6 +44,9 @@ export function TeacherLessonToolbar({
   vocabularyAction,
   activityRailAction,
   compact = false,
+  title,
+  pageSelectRef,
+  surfaceSwitch,
 }: {
   activeStudentSubject: string | null;
   assigningMaterial: boolean;
@@ -65,6 +68,12 @@ export function TeacherLessonToolbar({
   vocabularyAction: ReactNode;
   activityRailAction?: ReactNode;
   compact?: boolean;
+  /** The material title, shown in the single lesson row. */
+  title?: string | null;
+  /** Receives the slot for the compact page select when there is no camera column. */
+  pageSelectRef?: (node: HTMLDivElement | null) => void;
+  /** Material / Whiteboard switch, kept in the same row. */
+  surfaceSwitch?: ReactNode;
 }) {
   const { t } = useAppTranslation();
   const activeParticipant = participants.find(({ subject }) => subject === activeStudentSubject) ?? participants[0] ?? null;
@@ -130,6 +139,13 @@ export function TeacherLessonToolbar({
         </div>
       ) : null}
 
+      {compact && (title || pageSelectRef || surfaceSwitch) ? (
+        <div className="playsay-lesson-row-context">
+          {surfaceSwitch}
+          {title ? <span className="playsay-lesson-row-title" title={title}>{title}</span> : null}
+          {pageSelectRef ? <div className="playsay-lesson-row-pages" ref={pageSelectRef} /> : null}
+        </div>
+      ) : null}
       <div className="playsay-teacher-toolbar-actions">
         {vocabularyAction}
         {activityRailAction}

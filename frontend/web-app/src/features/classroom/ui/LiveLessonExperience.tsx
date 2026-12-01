@@ -365,6 +365,7 @@ export function LiveLessonExperience({
           <LessonPagePickerHost.Provider value={pagePickerHost}>
             <LessonWorkspace
               mobileMenuHost={activeMobileBarHosts?.menuHost ?? null}
+              tabletLayout={viewportMode === "tablet"}
               vocabularyHost={workspaceVocabularyHost}
               showVocabularyPreview={viewportMode === "desktop"}
               coveredByLibraryGame={Boolean(libraryGame.launch && !gameMinimized && !whiteboardPresented)}

@@ -301,35 +301,6 @@
     display: none;
   }
 
-  .playsay-assignment-strip {
-    grid-auto-columns: minmax(7.25rem, 46%);
-    gap: 0.45rem;
-  }
-
-  .playsay-assignment-card {
-    display: flex;
-    min-height: 2.35rem;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.45rem;
-    padding: 0.425rem 0.55rem;
-  }
-
-  .playsay-assignment-card > div:first-child {
-    overflow: hidden;
-    font-size: 0.8125rem;
-    line-height: 1.2;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .playsay-assignment-card > div + div {
-    margin-top: 0;
-    padding: 0.1875rem 0.5rem;
-    font-size: 0.6875rem;
-    white-space: nowrap;
-  }
-
   .playsay-submission-monitor {
     align-items: center;
     flex-direction: row;
@@ -1216,10 +1187,6 @@ body.playsay-classroom-video-expanded main > section > .lesson-extension-offer +
   }
 }
 
-.playsay-image-lesson-title {
-  display: none;
-}
-
 /* A picture worksheet uses the available width and scrolls with its annotation surface. */
 main > section:has(.playsay-classroom-shell[data-camera-column="true"]),
 main > section:has(.playsay-classroom-shell[data-tablet-floating="true"]) {
@@ -1227,16 +1194,6 @@ main > section:has(.playsay-classroom-shell[data-tablet-floating="true"]) {
 }
 
 .playsay-workbench:not([data-vocabulary-practice], [data-whiteboard-active="true"], [data-library-game-covered="true"]):has(.playsay-task-board[data-single-image="true"][data-presentation-mode="default"]) {
-  & .playsay-assignment-strip { display: none; }
-  & .playsay-image-lesson-title {
-    display: block;
-    flex: none;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: .875rem;
-    font-weight: 700;
-  }
   & .playsay-task-document { padding: .375rem; }
   & .playsay-rendered-image-static img { width: var(--playsay-image-fit-width, 100%); max-width: 100%; margin-inline: auto; }
 }

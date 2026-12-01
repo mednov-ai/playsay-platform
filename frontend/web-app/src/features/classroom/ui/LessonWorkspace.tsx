@@ -452,16 +452,20 @@ export function LessonWorkspace({
           aria-hidden={liveVocabulary.practice ? "true" : undefined}
           className={liveVocabulary.practice ? "hidden" : "contents"}
         >
-        {canMonitorSubmissions && visibleMaterial ? (
-          <MaterialSubmissionsMonitor
-            activeStudentSubject={activeParticipant?.subject ?? null}
-            error={submissionMonitorError}
-            health={isParallelWork ? studentHealthViews(studentHealthState) : undefined}
-            onSelectStudent={isParallelWork ? selectStudentWork : undefined}
-            participants={isParallelWork ? assignedParticipants : undefined}
-            submissions={submissionSnapshots}
-          />
-        ) : null}
+        {canMonitorSubmissions && visibleMaterial ? (() => {
+          const monitor = (
+            <MaterialSubmissionsMonitor
+              activeStudentSubject={activeParticipant?.subject ?? null}
+              error={submissionMonitorError}
+              health={isParallelWork ? studentHealthViews(studentHealthState) : undefined}
+              onSelectStudent={isParallelWork ? selectStudentWork : undefined}
+              participants={isParallelWork ? assignedParticipants : undefined}
+              submissions={submissionSnapshots}
+            />
+          );
+          // On phones the answers summary is a teacher action in the compact bar menu.
+          return mobileMenuHost ? createPortal(monitor, mobileMenuHost) : monitor;
+        })() : null}
 
         {isParallelWork && externalActivityBlocks.some((block) => block.type === "externalActivity") ? (
           <div className="playsay-lesson-inline-message" role="status">{t("materials.externalActivity.parallelUnsupported")}</div>

@@ -27,7 +27,7 @@ class LessonRealtimeHubTest {
 
     @Test
     fun `individual whiteboard event reaches only its subscribed learner and managers`() {
-        val hub = LessonRealtimeHub(objectMapper)
+        val hub = LessonRealtimeHub(objectMapper, inlineRealtimeSender())
         val current = lesson(id = UUID.randomUUID(), status = "IN_PROGRESS", participantSubjects = listOf("student-a", "student-b"))
         val teacher = RecordingWebSocketSession(); val a = RecordingWebSocketSession(); val b = RecordingWebSocketSession(); val elsewhere = RecordingWebSocketSession()
         listOf(teacher to LessonRealtimePrincipal("teacher-1", setOf("TEACHER")), a to LessonRealtimePrincipal("student-a", setOf("STUDENT")), b to LessonRealtimePrincipal("student-b", setOf("STUDENT")), elsewhere to LessonRealtimePrincipal("student-a", setOf("STUDENT"))).forEach { (socket, principal) -> hub.register(socket, principal) }
@@ -41,7 +41,7 @@ class LessonRealtimeHubTest {
 
     @Test
     fun `extension is delivered to both subscribed participants without managing actor capability`() {
-        val hub = LessonRealtimeHub(objectMapper)
+        val hub = LessonRealtimeHub(objectMapper, inlineRealtimeSender())
         val active = lesson(id = UUID.randomUUID(), status = "IN_PROGRESS", participantSubjects = listOf("student-1"))
             .copy(accessEndsAt = Instant.now().plusSeconds(600), accessRevision = 1, accessAllowed = true, canExtend = true)
         val teacherSession = RecordingWebSocketSession()
@@ -63,7 +63,7 @@ class LessonRealtimeHubTest {
 
     @Test
     fun `completed lesson update closes subscribed student session`() {
-        val hub = LessonRealtimeHub(objectMapper)
+        val hub = LessonRealtimeHub(objectMapper, inlineRealtimeSender())
         val lessonId = UUID.randomUUID()
         val studentSession = RecordingWebSocketSession()
 
@@ -79,7 +79,7 @@ class LessonRealtimeHubTest {
 
     @Test
     fun `teacher receives offline online and checking device presence snapshots`() {
-        val hub = LessonRealtimeHub(objectMapper)
+        val hub = LessonRealtimeHub(objectMapper, inlineRealtimeSender())
         val activeLesson = lesson(id = UUID.randomUUID(), status = "IN_PROGRESS", participantSubjects = listOf("student-1"))
         val teacherSession = RecordingWebSocketSession()
         val firstStudentSession = RecordingWebSocketSession()
@@ -113,7 +113,7 @@ class LessonRealtimeHubTest {
 
     @Test
     fun `student subscribers never receive participant presence`() {
-        val hub = LessonRealtimeHub(objectMapper)
+        val hub = LessonRealtimeHub(objectMapper, inlineRealtimeSender())
         val activeLesson = lesson(id = UUID.randomUUID(), status = "IN_PROGRESS", participantSubjects = listOf("student-1"))
         val studentSession = RecordingWebSocketSession()
 
@@ -127,7 +127,7 @@ class LessonRealtimeHubTest {
 
     @Test
     fun `assignment changes reach recipients and teachers but not unrelated students`() {
-        val hub = LessonRealtimeHub(objectMapper)
+        val hub = LessonRealtimeHub(objectMapper, inlineRealtimeSender())
         val assignmentId = UUID.randomUUID()
         val teacherSession = RecordingWebSocketSession()
         val recipientSession = RecordingWebSocketSession()
@@ -154,7 +154,7 @@ class LessonRealtimeHubTest {
 
     @Test
     fun `student dice roll is server generated and broadcast to every lesson subscriber`() {
-        val hub = LessonRealtimeHub(objectMapper)
+        val hub = LessonRealtimeHub(objectMapper, inlineRealtimeSender())
         val activeLesson = lesson(id = UUID.randomUUID(), status = "IN_PROGRESS", participantSubjects = listOf("student-1"))
         val teacherSession = RecordingWebSocketSession()
         val studentSession = RecordingWebSocketSession()
@@ -181,7 +181,7 @@ class LessonRealtimeHubTest {
 
     @Test
     fun `lesson dice cooldown accepts only the first concurrent window roll`() {
-        val hub = LessonRealtimeHub(objectMapper)
+        val hub = LessonRealtimeHub(objectMapper, inlineRealtimeSender())
         val activeLesson = lesson(
             id = UUID.randomUUID(),
             status = "IN_PROGRESS",
@@ -206,7 +206,7 @@ class LessonRealtimeHubTest {
 
     @Test
     fun `dice snapshot restores the icon without replaying a roll`() {
-        val hub = LessonRealtimeHub(objectMapper)
+        val hub = LessonRealtimeHub(objectMapper, inlineRealtimeSender())
         val activeLesson = lesson(id = UUID.randomUUID(), status = "IN_PROGRESS", participantSubjects = listOf("student-1"))
         val teacherSession = RecordingWebSocketSession()
         val reconnectedStudent = RecordingWebSocketSession()
@@ -224,7 +224,7 @@ class LessonRealtimeHubTest {
 
     @Test
     fun `dice rejects non participants and inactive lessons`() {
-        val hub = LessonRealtimeHub(objectMapper)
+        val hub = LessonRealtimeHub(objectMapper, inlineRealtimeSender())
         val lessonId = UUID.randomUUID()
         val activeLesson = lesson(id = lessonId, status = "IN_PROGRESS", participantSubjects = listOf("student-1"))
         val outsider = RecordingWebSocketSession()
@@ -267,7 +267,7 @@ class LessonRealtimeHubTest {
 
     @Test
     fun `last dice result is cleared when the final lesson subscriber leaves`() {
-        val hub = LessonRealtimeHub(objectMapper)
+        val hub = LessonRealtimeHub(objectMapper, inlineRealtimeSender())
         val activeLesson = lesson(id = UUID.randomUUID(), status = "IN_PROGRESS", participantSubjects = listOf("student-1"))
         val teacher = RecordingWebSocketSession()
         val student = RecordingWebSocketSession()

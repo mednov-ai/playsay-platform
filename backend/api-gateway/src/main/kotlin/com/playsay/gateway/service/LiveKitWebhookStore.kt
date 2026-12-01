@@ -10,6 +10,7 @@ import com.playsay.gateway.error.ProjectResponseException
 import com.playsay.gateway.repo.schedule.LessonParticipantRepo
 import com.playsay.gateway.repo.schedule.LessonRepo
 import com.playsay.gateway.utils.MetaData
+import java.io.InputStream
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.time.Instant
@@ -25,6 +26,14 @@ class LiveKitWebhookVerifier(
     @param:Value("\${playsay.livekit.api-key:}") private val apiKey: String,
     @param:Value("\${playsay.livekit.api-secret:}") private val apiSecret: String,
 ) {
+    /** Reads the exact request bytes the signature covers, up to [MAX_WEBHOOK_BODY_BYTES]. */
+    fun readBody(input: InputStream, declaredLength: Long): ByteArray {
+        if (declaredLength > MAX_WEBHOOK_BODY_BYTES) throw webhookTooLarge()
+        val body = input.readNBytes(MAX_WEBHOOK_BODY_BYTES + 1)
+        if (body.size > MAX_WEBHOOK_BODY_BYTES) throw webhookTooLarge()
+        return body
+    }
+
     fun verify(rawBody: ByteArray, authorizationHeader: String?) {
         val cleanApiKey = apiKey.trim()
         val secretBytes = apiSecret.trim().toByteArray(StandardCharsets.UTF_8)
@@ -132,3 +141,10 @@ private fun LiveKitWebhookEvent.participantIdentity(): String? =
 
 private fun LiveKitWebhookEvent.seenAt(): Instant =
     createdAt?.let { value -> Instant.ofEpochSecond(value) } ?: Instant.now()
+
+private const val MAX_WEBHOOK_BODY_BYTES = 1_048_576
+
+private fun webhookTooLarge() = ProjectResponseException.localized(
+    HttpStatus.CONTENT_TOO_LARGE,
+    MetaData.ErrorCodes.LIVEKIT_WEBHOOK_PAYLOAD_TOO_LARGE,
+)

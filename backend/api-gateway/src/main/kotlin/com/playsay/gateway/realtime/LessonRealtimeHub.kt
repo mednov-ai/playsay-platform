@@ -9,12 +9,12 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import org.springframework.stereotype.Component
-import org.springframework.web.socket.TextMessage
 import org.springframework.web.socket.WebSocketSession
 
 @Component
 class LessonRealtimeHub(
     private val objectMapper: ObjectMapper,
+    private val sender: RealtimeSessionSender,
 ) {
     private val sessions = ConcurrentHashMap<String, WebSocketSession>()
     private val principals = ConcurrentHashMap<String, LessonRealtimePrincipal>()
@@ -23,14 +23,12 @@ class LessonRealtimeHub(
     private val lessonSnapshots = ConcurrentHashMap<UUID, ScheduledLessonResponse>()
     private val latestDiceRolls = ConcurrentHashMap<UUID, LessonDiceRoll>()
     private val presenceBySession = ConcurrentHashMap<String, MutableMap<UUID, String>>()
-    private val sessionLocks = ConcurrentHashMap<String, Any>()
     private val diceLocks = ConcurrentHashMap<UUID, Any>()
     private val secureRandom = SecureRandom()
 
     fun register(session: WebSocketSession, principal: LessonRealtimePrincipal) {
         sessions[session.id] = session
         principals[session.id] = principal
-        sessionLocks.computeIfAbsent(session.id) { Any() }
         affectedPresenceLessons(principal.subject).forEach(::publishLessonPresence)
     }
 
@@ -43,7 +41,7 @@ class LessonRealtimeHub(
         sessions.remove(session.id)
         principals.remove(session.id)
         presenceBySession.remove(session.id)
-        sessionLocks.remove(session.id)
+        sender.forget(session.id)
         subscriptionsBySession.remove(session.id).orEmpty().forEach { lessonId ->
             lessonSubscriptions[lessonId]?.let { subscribers ->
                 subscribers.remove(session.id)
@@ -330,19 +328,20 @@ class LessonRealtimeHub(
         sendToSession(session, roll.toMessage("tool.dice.snapshot"))
     }
 
+    /**
+     * Serializes on the calling thread, so the message reflects the state at publication, and
+     * leaves the socket write to the realtime sender. Callers may still hold a database connection.
+     */
     private fun sendToSession(session: WebSocketSession, message: LessonRealtimeOutboundMessage) {
         if (!session.isOpen) {
             unregister(session)
             return
         }
+        sender.send(session, objectMapper.writeValueAsString(message), CHANNEL) { failed -> unregister(failed) }
+    }
 
-        try {
-            synchronized(sessionLocks.computeIfAbsent(session.id) { Any() }) {
-                session.sendMessage(TextMessage(objectMapper.writeValueAsString(message)))
-            }
-        } catch (caught: Exception) {
-            unregister(session)
-        }
+    private companion object {
+        const val CHANNEL = "lessons"
     }
 }
 

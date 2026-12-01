@@ -10,6 +10,7 @@ import com.playsay.gateway.repo.ScheduledLessonRow
 import com.playsay.gateway.repo.schedule.LessonParticipantRepo
 import com.playsay.gateway.repo.schedule.LessonRepo
 import com.playsay.gateway.realtime.LessonRealtimeHub
+import org.springframework.context.ApplicationEventPublisher
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -187,6 +188,7 @@ class LessonLobbyAuthorizationTest {
             admission,
             handoff,
             realtime,
+            ApplicationEventPublisher { },
             liveKit,
             collaboration,
             audit,

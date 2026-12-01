@@ -1264,7 +1264,10 @@ body.playsay-classroom-external-activity-focus .playsay-classroom-shell[data-pre
 
 .playsay-video-strip .lk-participant-metadata,
 .playsay-video-strip .lk-participant-metadata-item,
-.playsay-video-strip .lk-participant-name {
+.playsay-video-strip .lk-participant-name,
+/* Classroom cards draw their own name label; the LiveKit one would show through under it. */
+.playsay-video-grid-card .lk-participant-metadata,
+.playsay-video-card .lk-participant-metadata {
   display: none !important;
 }
 

@@ -1728,6 +1728,8 @@ export const de = {
       joinWithoutSound: "Ohne Ton beitreten",
       turnOn: "Einschalten",
       turnOff: "Ausschalten",
+      cameraTurnOff: "Kamera ausschalten",
+      cameraTurnOn: "Kamera einschalten",
       statusReady: "Bereit",
       statusCheck: "Prüfen",
       statusOptional: "Optional",

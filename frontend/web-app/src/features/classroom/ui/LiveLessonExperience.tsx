@@ -5,6 +5,7 @@ import { observeConnection, observeSessionPolicy } from "../../../shared/routing
 import { LiveKitRoom } from "@livekit/components-react";
 import { Radio } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { canAssignLessons } from "../../../entities/workspace/model";
 import {
   type LessonMaterial,
@@ -150,7 +151,11 @@ export function LiveLessonExperience({
         ? "videoOnly"
         : "lesson";
   const showWorkspace = landscapeMaterial || externalActivityFocus || groupFloating || whiteboardPresented || shouldShowLessonWorkspace({ canManageLesson, screenShareActive, videoOnly, viewportMode });
-  const cameraColumn = materialView && classroomVideoMode === "lesson";
+  // On phones the shared board uses the same camera column as the material, so the call
+  // controls never sit on top of the self view and the board gets the remaining height.
+  const phoneBoardView = (viewportMode === "mobilePortrait" || viewportMode === "mobileLandscape")
+    && whiteboardPresented && !screenShareActive && !externalActivityFocus;
+  const cameraColumn = (materialView || phoneBoardView) && classroomVideoMode === "lesson";
   const individualTools = materialView && session.lessonType === "INDIVIDUAL" && (cameraColumn || tabletFloating);
   const [vocabularyHost, setVocabularyHost] = useState<HTMLDivElement | null>(null);
   const [pagePickerHost, setPagePickerHost] = useState<HTMLDivElement | null>(null);
@@ -164,6 +169,9 @@ export function LiveLessonExperience({
     ));
   }, []);
   const activeMobileBarHosts = phoneLayout ? mobileBarHosts : null;
+  const gamesAction = libraryGame.canControl && session.workMode === "SHARED"
+    ? <Button variant="outline" onClick={() => setGamePickerOpen(true)}>{t("games.title")}</Button>
+    : null;
   // Vocabulary leaves the row under the portrait cameras for the overflow menu. The
   // landscape camera column keeps it beside the video, where it does not cover the sheet.
   const workspaceVocabularyHost = individualTools
@@ -306,7 +314,7 @@ export function LiveLessonExperience({
                 {t(landscapeMaterial ? "classroom.actions.showLessonVideo" : "classroom.actions.showLessonMaterial")}
               </Button>
             )}
-            {libraryGame.canControl && session.workMode === "SHARED" ? <Button variant="outline" onClick={() => setGamePickerOpen(true)}>{t("games.title")}</Button> : null}
+            {gamesAction && !activeMobileBarHosts?.menuHost ? gamesAction : null}
           </div>
 
           <div className="playsay-classroom-room min-h-0 flex-1">
@@ -352,6 +360,7 @@ export function LiveLessonExperience({
               whiteboardActive={whiteboardPresented}
             />
           ) : null}
+          {gamesAction && activeMobileBarHosts?.menuHost ? createPortal(gamesAction, activeMobileBarHosts.menuHost) : null}
           <MobileLessonBarHostsContext.Provider value={activeMobileBarHosts}>
           <LessonPagePickerHost.Provider value={pagePickerHost}>
             <LessonWorkspace

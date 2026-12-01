@@ -1453,3 +1453,54 @@ main > section:has(.playsay-classroom-shell[data-tablet-floating="true"]) {
 .playsay-classroom-shell[data-video-expanded="true"] .playsay-video-focus > .playsay-group-camera-panel {
   bottom: calc(3.75rem + env(safe-area-inset-bottom));
 }
+
+/* Compact pre-join on phones: camera preview first, device choices folded, nothing below the fold
+   that the learner needs before joining. */
+.playsay-prejoin[data-compact="true"] {
+  gap: .5rem;
+  padding: .625rem .75rem;
+
+  & .playsay-prejoin-header .playsay-button, & .playsay-prejoin-header button { min-height: 2.75rem; }
+  & .playsay-prejoin-intro > span { display: none; }
+  & .playsay-prejoin-intro h1 { font-size: 1.35rem; line-height: 1.15; }
+  & .playsay-prejoin-intro p { margin-top: .2rem; font-size: .875rem; line-height: 1.3; }
+  & .playsay-prejoin-grid { flex: 0 0 auto; gap: .5rem; }
+  & .playsay-prejoin-checks { order: 0; }
+  & .playsay-prejoin-preview { order: -1; height: clamp(9rem, 27dvh, 14rem); min-height: 0; }
+  & .playsay-prejoin-camera-off { height: 100%; min-height: 0; gap: .375rem; }
+  & .playsay-prejoin-preview-label { bottom: .5rem; left: .5rem; padding: .3rem .5rem; }
+  & .playsay-prejoin-card { gap: .5rem; padding: .75rem; }
+  & .playsay-prejoin-audio-result { height: auto; min-height: 3.75rem; padding-block: .5rem; }
+  & .playsay-prejoin-audio-actions button, & .playsay-prejoin-audio-confirm button { min-height: 2.75rem; }
+  & .playsay-prejoin-device-settings summary { display: list-item; padding-block: .75rem; }
+  & .playsay-prejoin-footer { gap: .375rem; padding-top: .5rem; }
+  & .playsay-prejoin-join { min-height: 2.75rem; }
+}
+
+.playsay-prejoin-camera-toggle {
+  position: absolute;
+  top: .5rem;
+  right: .5rem;
+  display: inline-grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / .2);
+  border-radius: 999px;
+  background: rgb(17 17 17 / .72);
+  color: #ffffff;
+}
+.playsay-prejoin-camera-toggle[aria-pressed="false"] { background: hsl(var(--destructive)); }
+.playsay-prejoin-camera-toggle:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+
+/* Short landscape phone: preview beside the sound check, and the footer stops covering answers. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .playsay-prejoin[data-compact="true"] {
+    & .playsay-prejoin-intro p { display: none; }
+    & .playsay-prejoin-intro h1 { font-size: 1.15rem; }
+    & .playsay-prejoin-grid { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; }
+    & .playsay-prejoin-preview { height: min(60dvh, 15rem); }
+    & .playsay-prejoin-footer { position: static; flex-direction: row; align-items: center; }
+    & .playsay-prejoin-join { width: auto; }
+  }
+}

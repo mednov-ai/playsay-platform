@@ -1756,6 +1756,8 @@ export const ru = {
       joinWithoutSound: "Войти без звука",
       turnOn: "Включить",
       turnOff: "Выключить",
+      cameraTurnOff: "Выключить камеру",
+      cameraTurnOn: "Включить камеру",
       statusReady: "Готово",
       statusCheck: "Проверьте",
       statusOptional: "Необязательно",

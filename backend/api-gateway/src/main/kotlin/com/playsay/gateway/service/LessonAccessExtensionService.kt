@@ -33,7 +33,7 @@ class LessonAccessExtensionService(
         val now = clock.instant()
         val deadline = lessonAccessDeadline(lesson.scheduledEnd, lesson.accessExtensionSeconds)
         if (lessonRepo.hasDeletingParticipant(lessonId) || lesson.status != MetaData.LessonStatuses.IN_PROGRESS ||
-            deadline == null || !now.isBefore(deadline) || now.isBefore(deadline.minusSeconds(120)) ||
+            deadline == null || !now.isBefore(deadline) || now.isBefore(deadline.minusSeconds(LESSON_EXTENSION_OFFER_SECONDS)) ||
             lesson.accessExtensionSeconds > Int.MAX_VALUE - 600 || lesson.accessRevision == Long.MAX_VALUE ||
             request.expectedAccessRevision != lesson.accessRevision
         ) {
@@ -48,3 +48,6 @@ class LessonAccessExtensionService(
         }
     }
 }
+
+/** Extension opens when the lesson ends on schedule: the last ten minutes before each access deadline. */
+const val LESSON_EXTENSION_OFFER_SECONDS: Long = LESSON_ACCESS_GRACE_SECONDS

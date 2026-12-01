@@ -11,17 +11,19 @@ const session = { lessonId: "lesson-1", canExtend: true, accessRevision: 0, acce
 describe("lesson extension offer", () => {
   afterEach(() => cleanup());
   beforeEach(() => { resetServerClock(); observeServerTime({ serverNow: "2026-10-04T07:23:00Z" }); });
-  it("offers at the effective cutoff minus two minutes and then again at the extended cutoff", async () => {
+  it("offers when the lesson ends on schedule (cutoff minus ten minutes) and again ten minutes before the extended cutoff", async () => {
     const onExtend = vi.fn().mockResolvedValue(undefined);
-    const view = render(<LessonExtensionOffer session={session} nowMs={at("22")} onExtend={onExtend} />);
+    const view = render(<LessonExtensionOffer session={session} nowMs={at("14")} onExtend={onExtend} />);
     expect(screen.queryByText("lessonExtension.extend")).toBeNull();
-    view.rerender(<LessonExtensionOffer session={session} nowMs={at("23")} onExtend={onExtend} />);
+    view.rerender(<LessonExtensionOffer session={session} nowMs={at("15")} onExtend={onExtend} />);
+    expect(screen.getByText("10:00")).toBeTruthy();
+    expect(screen.getByText("lessonExtension.timeUp")).toBeTruthy();
     fireEvent.click(screen.getByText("lessonExtension.extend"));
     await waitFor(() => expect(onExtend).toHaveBeenCalledWith("lesson-1", 0));
     const extended = { ...session, accessRevision: 1, accessEndsAt: "2026-10-04T07:35:00Z" };
-    view.rerender(<LessonExtensionOffer session={extended} nowMs={at("24")} onExtend={onExtend} />);
+    view.rerender(<LessonExtensionOffer session={extended} nowMs={Date.parse("2026-10-04T07:24:59Z")} onExtend={onExtend} />);
     expect(screen.queryByText("lessonExtension.extend")).toBeNull();
-    view.rerender(<LessonExtensionOffer session={extended} nowMs={at("33")} onExtend={onExtend} />);
+    view.rerender(<LessonExtensionOffer session={extended} nowMs={at("25")} onExtend={onExtend} />);
     expect(screen.getByText("lessonExtension.extend")).toBeTruthy();
   });
   it("does not show an extension control to a student or after expiry", () => {

@@ -3355,6 +3355,18 @@ body.playsay-classroom-external-activity-focus .playsay-classroom-shell[data-pre
 .lesson-extension-offer button { border:1px solid hsl(var(--border)); border-radius:.5rem; padding:.4rem .6rem; }
 .lesson-extension-offer button:focus-visible { outline:2px solid hsl(var(--primary)); outline-offset:2px; }
 .lesson-extension-offer button:disabled { opacity:.6; }
+.lesson-extension-offer[data-prominent="true"] { position:sticky; top:0; z-index:60; gap:.75rem 1rem; padding:.75rem 1rem; border:0; border-radius:.75rem; background:hsl(0 72% 42%); color:#fff; box-shadow:0 6px 20px hsl(0 72% 30% / .35); }
+.lesson-extension-offer-text { display:flex; flex-wrap:wrap; align-items:baseline; gap:.25rem .75rem; margin:0; flex:1 1 16rem; font-size:1rem; line-height:1.35; }
+.lesson-extension-offer-text strong { font-size:1.125rem; font-weight:700; }
+.lesson-extension-offer-countdown { font-variant-numeric:tabular-nums; font-weight:700; font-size:1.25rem; }
+.lesson-extension-offer[data-prominent="true"] .lesson-extension-offer-extend { min-height:3rem; padding:.6rem 1.5rem; border:2px solid #fff; border-radius:.75rem; background:#fff; color:hsl(0 72% 36%); font-size:1.0625rem; font-weight:700; }
+.lesson-extension-offer[data-prominent="true"] .lesson-extension-offer-extend:hover:not(:disabled) { background:hsl(0 100% 96%); }
+.lesson-extension-offer[data-prominent="true"] .lesson-extension-offer-decline { min-height:2.75rem; border-color:rgb(255 255 255 / .7); background:transparent; color:#fff; }
+.lesson-extension-offer[data-prominent="true"] button:focus-visible { outline:3px solid #fff; outline-offset:2px; }
+.lesson-extension-offer-error { flex-basis:100%; font-weight:600; }
+@media (max-width: 640px) { .lesson-extension-offer[data-prominent="true"] .lesson-extension-offer-extend { flex:1 1 100%; } }
+@media (prefers-reduced-motion: no-preference) { .lesson-extension-offer[data-prominent="true"] { animation:lesson-extension-offer-in .25s ease-out; } }
+@keyframes lesson-extension-offer-in { from { transform:translateY(-.5rem); opacity:0; } to { transform:none; opacity:1; } }
 
 .playsay-task-collaboration-status {
   display: flex;

@@ -64,6 +64,21 @@ describe("lesson panel page list", () => {
   });
 });
 
+describe("inline lesson vocabulary under the cameras", () => {
+  it("fills the rest of the camera column and scrolls only the word list", () => {
+    const host = responsiveCss.match(/\.playsay-camera-vocabulary:has\(\.playsay-inline-vocabulary\) \{[^}]*\}/)?.[0] ?? "";
+    expect(host).toContain("flex: 1 1 auto;");
+    expect(host).toContain("min-height: 0;");
+    const list = responsiveCss.match(/\.playsay-inline-vocabulary-list \{[^}]*\}/)?.[0] ?? "";
+    expect(list).toContain("overflow-y: auto;");
+    expect(list).toContain("min-height: 0;");
+    const row = responsiveCss.match(/\.playsay-inline-vocabulary-translation \{[^}]*\}/)?.[0] ?? "";
+    expect(row).toContain("min-height: 2.75rem;");
+    expect(responsiveCss).not.toContain(".playsay-camera-words");
+    expect(responsiveCss).toContain(".dark .playsay-inline-vocabulary");
+  });
+});
+
 describe("classroom workspace dark theme", () => {
   it("defines semantic dark status surfaces", () => {
     expect(appCss).toContain("--status-success-surface: 150 38% 16%;");

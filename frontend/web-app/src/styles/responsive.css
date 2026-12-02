@@ -1260,12 +1260,94 @@ main > section:has(.playsay-classroom-shell[data-tablet-floating="true"]) {
   color: hsl(var(--primary-foreground));
 }
 .playsay-camera-dictionary-button { width: 100%; justify-content: flex-start; }
-.playsay-camera-words { list-style: none; margin: .25rem 0 0; padding: 0; }
-.playsay-camera-words li {
-  padding: .25rem .5rem;
-  overflow-wrap: anywhere;
+/* In an individual desktop lesson the vocabulary fills the rest of the camera column: the add row stays on top,
+   the lesson words scroll in between and the link to the full vocabulary stays at the bottom. */
+.playsay-camera-vocabulary:has(.playsay-inline-vocabulary) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+.playsay-inline-vocabulary {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: .375rem;
+  min-height: 0;
+  border: 1px solid hsl(var(--border));
+  border-radius: .75rem;
+  background: hsl(var(--surface));
+  padding: .5rem;
+}
+.playsay-inline-vocabulary-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.playsay-inline-vocabulary-header h2 { font-size: .875rem; font-weight: 900; }
+.playsay-inline-vocabulary-reconnecting {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  color: hsl(var(--muted-foreground));
+  font-size: .75rem;
+  font-weight: 700;
+}
+.playsay-inline-vocabulary-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2.75rem;
+  gap: .25rem;
+}
+.playsay-inline-vocabulary-add .playsay-input { min-height: 2.75rem; min-width: 0; }
+.playsay-inline-vocabulary-add .playsay-input:first-child { grid-column: 1 / -1; }
+.playsay-inline-vocabulary-add-button { width: 2.75rem; height: 2.75rem; padding: 0; }
+.playsay-inline-vocabulary-message {
+  color: hsl(var(--destructive));
+  font-size: .75rem;
+  font-weight: 700;
+}
+.playsay-inline-vocabulary-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.playsay-inline-vocabulary-list ul { display: grid; gap: .125rem; margin: 0; padding: 0; list-style: none; }
+.playsay-inline-vocabulary-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: .375rem;
+  border-radius: .5rem;
+  padding-inline: .25rem;
   font-size: .875rem;
 }
+.playsay-inline-vocabulary-row[data-changed="true"] { background: hsl(var(--primary) / 0.08); }
+.playsay-inline-vocabulary-row > strong { overflow-wrap: anywhere; }
+.playsay-inline-vocabulary-translation {
+  min-height: 2.75rem;
+  border: 1px dashed transparent;
+  border-radius: .5rem;
+  background: none;
+  padding: .25rem .375rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.playsay-inline-vocabulary-translation:hover,
+.playsay-inline-vocabulary-translation:focus-visible { border-color: hsl(var(--primary) / 0.45); }
+.playsay-inline-vocabulary-translation[data-missing="true"] { color: hsl(var(--muted-foreground)); font-style: italic; }
+.playsay-inline-vocabulary-edit { display: grid; gap: .125rem; min-width: 0; }
+.playsay-inline-vocabulary-edit .playsay-input { min-height: 2.75rem; min-width: 0; padding-inline: .375rem; }
+.playsay-inline-vocabulary-state,
+.playsay-inline-vocabulary-more {
+  color: hsl(var(--muted-foreground));
+  font-size: .8125rem;
+  padding: .375rem .25rem;
+}
+.playsay-inline-vocabulary-state { display: grid; gap: .375rem; justify-items: start; }
+.playsay-inline-vocabulary-open { width: 100%; justify-content: flex-start; }
+.dark .playsay-inline-vocabulary { background: hsl(var(--card)); border-color: hsl(var(--border)); }
 .playsay-classroom-shell[data-tablet-floating="true"] .playsay-tablet-video-area:has(.playsay-floating-vocabulary) {
   bottom: calc(7rem + env(safe-area-inset-bottom));
 }

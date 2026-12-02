@@ -112,7 +112,7 @@ describe("VocabularyLessonDialog", () => {
     fireEvent.click(view.getByRole("button", { name: "vocabulary.lessonMenu.open" }));
     fireEvent.click(view.getByRole("tab", { name: "vocabulary.lessonMenu.recent" }));
 
-    await waitFor(() => expect(fetchVocabularyOverview).toHaveBeenCalledWith("student-1", "lesson-1", 5));
+    await waitFor(() => expect(fetchVocabularyOverview).toHaveBeenCalledWith("student-1", "lesson-1", 5, undefined));
     expect(view.getAllByRole("listitem")).toHaveLength(5);
     expect(view.getByText("Мила")).toBeTruthy();
   });
@@ -136,7 +136,7 @@ describe("VocabularyLessonDialog", () => {
     );
     fireEvent.click(view.getByRole("tab", { name: "vocabulary.lessonMenu.recent" }));
 
-    await waitFor(() => expect(fetchVocabularyOverview).toHaveBeenCalledWith("student-1", "lesson-1", 5));
+    await waitFor(() => expect(fetchVocabularyOverview).toHaveBeenCalledWith("student-1", "lesson-1", 5, undefined));
     expect(view.getByText("Мила")).toBeTruthy();
     expect(view.queryByText("Антон")).toBeNull();
   });

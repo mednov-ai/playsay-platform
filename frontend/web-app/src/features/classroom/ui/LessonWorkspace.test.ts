@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   lessonRowShowsVocabulary,
+  vocabularyUnderCamerasMode,
   shouldEnableSharedMaterialPresence,
   teacherTaskVisibilityAfterLiveUpload,
   teacherTaskVisibilityAfterSharedGame,
@@ -58,5 +59,21 @@ describe("lesson workspace vocabulary entry", () => {
   it("leaves the lesson row empty when the vocabulary sits beside the cameras", () => {
     const host = {} as HTMLElement;
     expect(lessonRowShowsVocabulary(host)).toBe(false);
+  });
+});
+
+describe("vocabulary under the cameras", () => {
+  const host = {} as HTMLElement;
+
+  it("fills the space with the inline vocabulary in an individual desktop lesson", () => {
+    expect(vocabularyUnderCamerasMode(host, true)).toBe("inline");
+  });
+
+  it("keeps the vocabulary button beside the cameras on a phone in landscape", () => {
+    expect(vocabularyUnderCamerasMode(host, false)).toBe("button");
+  });
+
+  it("puts nothing under the cameras without a camera column, as in a group lesson", () => {
+    expect(vocabularyUnderCamerasMode(null, true)).toBe("none");
   });
 });

@@ -80,6 +80,9 @@ case "$conversion_result" in
     elif sh "$(dirname "$0")/accept-game-cutover-keycloak-findings.sh" \
       "$REPORT_DIR/full.json" "$REPORT_DIR/blocking.json" "$REPORT_DIR/game-cutover-keycloak.txt"; then
       echo "Game cutover Keycloak: SQLite risk and verified Red Hat CA remediation reviewed; raw reports retained."
+    elif sh "$(dirname "$0")/accept-lesson-guest-keycloak-findings.sh" \
+      "$REPORT_DIR/full.json" "$REPORT_DIR/blocking.json" "$REPORT_DIR/lesson-guest-keycloak.txt"; then
+      echo "Lesson guest hotfix Keycloak: three owner-accepted SQLite findings and verified Red Hat CA remediation; raw reports retained."
     else
       echo "Blocking findings; image was not published." >&2
       exit 42

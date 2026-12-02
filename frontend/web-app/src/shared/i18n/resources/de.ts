@@ -112,6 +112,7 @@ export const de = {
       guestLeft: "Sie haben den Unterricht verlassen.",
       guestRejoin: "Zurück zum Unterricht",
       guestEnded: "Der Gastzugang zu diesem Unterricht ist beendet.",
+      guestWaitingForStart: "Wir warten, bis die Lehrkraft den Unterricht beginnt. Die Seite aktualisiert sich automatisch.",
       title: "Unterricht betreten",
       subtitle: "Bestätigen Sie den Teilnehmer, ohne das Passwort zu ändern.",
       starting: "Der gemeinsame Unterrichtslink wird geprüft...",

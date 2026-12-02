@@ -112,6 +112,7 @@ export const fr = {
       guestLeft: "Vous avez quitté le cours.",
       guestRejoin: "Revenir au cours",
       guestEnded: "L’accès invité à ce cours est terminé.",
+      guestWaitingForStart: "Nous attendons que l’enseignant commence le cours. La page se mettra à jour automatiquement.",
       title: "Accéder au cours",
       subtitle: "Confirmez le participant sans modifier son mot de passe.",
       starting: "Vérification du lien partagé du cours...",

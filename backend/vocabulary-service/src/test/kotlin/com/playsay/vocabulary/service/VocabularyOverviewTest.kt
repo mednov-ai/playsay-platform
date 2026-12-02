@@ -43,6 +43,41 @@ class VocabularyOverviewTest {
         assertEquals(listOf("word-6", "word-5", "word-4", "word-3", "word-2"), overview.recentEntries.map { it.sourceText })
     }
 
+    @Test
+    fun `lesson limit returns every lesson word up to two hundred with the total`() {
+        val lessonWords = (1..15).map { index -> entry("lesson-$index", "t-$index", minute(index), lessonId) }
+        val recent = entry("recent", "r", "2026-07-28T08:00:00Z")
+
+        val overview = selectVocabularyOverview(lessonWords + recent, lessonId, 1, lessonLimit = 200)
+
+        assertEquals(15, overview.lessonEntries.size)
+        assertEquals("lesson-15", overview.lessonEntries.first().sourceText)
+        assertEquals(15, overview.lessonTotal)
+        assertEquals(emptyList<String>(), overview.recentEntries.map { it.sourceText })
+    }
+
+    @Test
+    fun `lesson limit is capped at two hundred while the total counts every lesson word`() {
+        val lessonWords = (1..250).map { index -> entry("lesson-$index", "t-$index", minute(index), lessonId) }
+
+        val overview = selectVocabularyOverview(lessonWords, lessonId, 1, lessonLimit = 1_000)
+
+        assertEquals(200, overview.lessonEntries.size)
+        assertEquals(250, overview.lessonTotal)
+    }
+
+    @Test
+    fun `request without lesson limit keeps the old ten item cap`() {
+        val lessonWords = (1..15).map { index -> entry("lesson-$index", "t-$index", minute(index), lessonId) }
+
+        val overview = selectVocabularyOverview(lessonWords, lessonId, 50)
+
+        assertEquals(10, overview.lessonEntries.size)
+        assertEquals(15, overview.lessonTotal)
+    }
+
+    private fun minute(index: Int): String = Instant.parse("2026-07-28T09:00:00Z").plusSeconds(index * 60L).toString()
+
     private fun entry(
         source: String,
         translation: String,

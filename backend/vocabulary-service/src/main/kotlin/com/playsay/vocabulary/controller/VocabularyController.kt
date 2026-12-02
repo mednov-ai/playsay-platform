@@ -29,8 +29,14 @@ class VocabularyController(
         @RequestParam(required = false) ownerSubject: String?,
         @RequestParam(required = false) lessonId: UUID?,
         @RequestParam(defaultValue = "5") limit: Int,
-    ) = vocabulary.overview(auth.token.requireSubject(), ownerSubject, lessonId, limit)
-    @PatchMapping("/entries/{id}") fun update(auth: JwtAuthenticationToken, @PathVariable id: UUID, @Valid @RequestBody request: UpdateVocabularyEntryRequest) = vocabulary.update(auth.token.requireSubject(), id, request)
+        @RequestParam(required = false) lessonLimit: Int?,
+    ) = vocabulary.overview(auth.token.requireSubject(), ownerSubject, lessonId, limit, lessonLimit)
+    @PatchMapping("/entries/{id}") fun update(
+        auth: JwtAuthenticationToken,
+        @PathVariable id: UUID,
+        @RequestParam(required = false) lessonId: UUID?,
+        @Valid @RequestBody request: UpdateVocabularyEntryRequest,
+    ) = vocabulary.update(auth.token.requireSubject(), id, request, lessonId)
     @DeleteMapping("/entries/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) fun archive(auth: JwtAuthenticationToken, @PathVariable id: UUID) = vocabulary.archive(auth.token.requireSubject(), id)
     @GetMapping("/practice") fun practice(auth: JwtAuthenticationToken, @RequestParam(defaultValue = "32") limit: Int) =
         VocabularyEntryPracticeResponse(practice.legacyPractice(auth.token.requireSubject(), limit))

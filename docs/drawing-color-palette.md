@@ -23,6 +23,10 @@ Mouse and touch can open the list and select a color. Enter/Space opens or confi
 
 The list renders outside the scrolling toolbar, inside the active fullscreen element when applicable. It fits the viewport and scrolls internally when necessary. Scrolling the containing surface or resizing closes it safely. Light/dark themes and white swatches retain visible borders. Menu input does not propagate to canvas drawing or deletion handlers.
 
+## Selected tool state
+
+The selected tool button uses the accent background with a contrasting icon in both light and dark themes, on the desktop toolbar and in the compact phone palette; hover and keyboard focus keep the icon visible. Page navigation buttons use the same accent state on hover. `src/styles/annotation-tool-theme.test.ts` resolves the stylesheet cascade and requires at least 3:1 icon contrast for these states in both themes.
+
 ## Drawing compatibility
 
 Both lesson and controlled homework/review canvases use the same toolbar. The existing color callback retains its rules for new objects, supported selected objects, sticky notes and mind map roots. The current tool, selection, undo/redo, annotation coordinates, read-only behavior, SHARED/PARALLEL boundaries, persistence and Yjs protocol remain unchanged. Legacy annotations retain any valid saved color outside the palette; opening the menu never normalizes document data.

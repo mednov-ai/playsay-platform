@@ -3258,6 +3258,12 @@ body.playsay-classroom-external-activity-focus .playsay-classroom-shell[data-pre
   background: hsl(var(--surface));
 }
 
+/* The dark surface override above must not reach the selected tool: --primary-foreground is dark here. */
+.dark .playsay-annotation-button[data-active="true"],
+.dark .playsay-page-button:hover {
+  background: hsl(var(--primary));
+}
+
 .dark .playsay-prejoin-notice,
 .dark .playsay-prejoin-warning {
   background: hsl(var(--surface-strong));

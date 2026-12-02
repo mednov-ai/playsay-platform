@@ -25,10 +25,11 @@ spec:
       command: ["cat"]
       tty: true
       env:
+        # The task cache lives on this job's cache subPath; test tasks never come from it (see build.gradle.kts).
         - name: GRADLE_OPTS
-          value: '-Dorg.gradle.jvmargs="-Xmx768m -XX:MaxMetaspaceSize=768m"'
+          value: '-Dorg.gradle.jvmargs="-Xmx768m -XX:MaxMetaspaceSize=768m" -Dorg.gradle.caching=true'
         - name: JAVA_TOOL_OPTIONS
-          value: "-XX:ActiveProcessorCount=1"
+          value: "-XX:ActiveProcessorCount=2"
       volumeMounts:
         - name: jenkins-agent-cache
           mountPath: /home/gradle/.gradle
@@ -38,8 +39,8 @@ spec:
           cpu: 450m
           memory: 1536Mi
         limits:
-          cpu: "1"
-          memory: 3Gi
+          cpu: "2"
+          memory: 4Gi
 
     - name: kaniko
       image: gcr.io/kaniko-project/executor:debug
@@ -203,7 +204,7 @@ spec:
       steps {
         container('gradle') {
           dir('backend') {
-            sh 'gradle :api-gateway:detektMain :api-gateway:test :api-gateway:bootJar :api-gateway:exportOpenApi -PlowMemoryTests -Pkotlin.compiler.execution.strategy=in-process --no-daemon --stacktrace --max-workers=1'
+            sh 'gradle :api-gateway:detektMain :api-gateway:test :api-gateway:bootJar :api-gateway:exportOpenApi -PlowMemoryTests -PtestForks=2 -Pkotlin.compiler.execution.strategy=in-process --no-daemon --stacktrace --max-workers=2'
           }
         }
       }

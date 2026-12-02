@@ -38,6 +38,26 @@ class VocabularyAccessService(
         return ownerSubject
     }
 
+    /**
+     * The owner and a managing teacher may change any field. A lesson teacher who does not manage the
+     * owner may only correct the translation of a word that was added in that lesson.
+     */
+    @Transactional(readOnly = true)
+    fun requireEntryUpdateAccess(
+        actorSubject: String,
+        ownerSubject: String,
+        entryLessonIds: Set<UUID>,
+        lessonId: UUID?,
+        translationOnly: Boolean,
+    ) {
+        if (lessonId == null || canAccessOwner(actorSubject, ownerSubject)) {
+            requireOwnerAccess(actorSubject, ownerSubject, null)
+            return
+        }
+        if (!translationOnly || lessonId !in entryLessonIds) throw ResponseStatusException(HttpStatus.FORBIDDEN)
+        requireOwnerAccess(actorSubject, ownerSubject, lessonId)
+    }
+
     @Transactional(readOnly = true)
     fun canAccessOwner(actorSubject: String, ownerSubject: String): Boolean =
         actorSubject == ownerSubject || users.canManageVocabulary(actorSubject, ownerSubject)

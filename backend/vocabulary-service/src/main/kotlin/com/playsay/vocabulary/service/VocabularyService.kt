@@ -137,6 +137,7 @@ class VocabularyService(
         ownerSubject: String?,
         lessonId: UUID?,
         limit: Int,
+        lessonLimit: Int? = null,
     ): VocabularyOverviewResponse {
         val owner = access.requireOwnerAccess(
             subject,
@@ -146,11 +147,13 @@ class VocabularyService(
         val selection = selectVocabularyOverview(
             entries.findAllByOwnerSubjectAndStatusOrderByUpdatedAtDesc(owner, EntryStatus.ACTIVE),
             lessonId,
-            limit.coerceIn(1, 10),
+            limit,
+            lessonLimit,
         )
         return VocabularyOverviewResponse(
             lessonEntries = selection.lessonEntries.map(VocabularyEntryEntity::toResponse),
             recentEntries = selection.recentEntries.map(VocabularyEntryEntity::toResponse),
+            lessonTotal = selection.lessonTotal,
         )
     }
 
@@ -159,8 +162,8 @@ class VocabularyService(
         VocabularyEntryPracticeResponse(list(subject, null).take(limit.coerceIn(1, 100)))
 
     @Transactional
-    fun update(subject: String, id: UUID, request: UpdateVocabularyEntryRequest): VocabularyEntryResponse {
-        return updateEntry(subject, id, request, "vocabulary.entry.updated")
+    fun update(subject: String, id: UUID, request: UpdateVocabularyEntryRequest, lessonId: UUID? = null): VocabularyEntryResponse {
+        return updateEntry(subject, id, request, "vocabulary.entry.updated", lessonId)
     }
 
     @Transactional
@@ -178,9 +181,16 @@ class VocabularyService(
         id: UUID,
         request: UpdateVocabularyEntryRequest,
         eventType: String,
+        lessonId: UUID? = null,
     ): VocabularyEntryResponse {
         val entry = entries.findById(id).orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND) }
-        access.requireOwnerAccess(subject, entry.ownerSubject, null)
+        access.requireEntryUpdateAccess(
+            subject,
+            entry.ownerSubject,
+            entry.occurrences.mapNotNullTo(mutableSetOf(), VocabularyOccurrenceEntity::lessonId),
+            lessonId,
+            translationOnly = request.changesOnlyTranslation(),
+        )
         request.translation?.trim()?.let { entry.translation = it.takeIf(String::isNotEmpty) }
         request.partOfSpeech?.trim()?.let { entry.partOfSpeech = it.takeIf(String::isNotEmpty) }
         request.example?.trim()?.let { entry.example = it.takeIf(String::isNotEmpty) }
@@ -195,7 +205,7 @@ class VocabularyService(
             VocabularyEntryChangedEvent(
                 type = eventType,
                 ownerSubject = entry.ownerSubject,
-                lessonId = null,
+                lessonId = lessonId,
                 actorSubject = subject,
                 entry = response,
             ),
@@ -215,15 +225,21 @@ class VocabularyService(
 internal data class VocabularyOverviewSelection(
     val lessonEntries: List<VocabularyEntryEntity>,
     val recentEntries: List<VocabularyEntryEntity>,
+    val lessonTotal: Int,
 )
+
+internal const val MAX_OVERVIEW_RECENT_ENTRIES = 10
+internal const val MAX_OVERVIEW_LESSON_ENTRIES = 200
 
 internal fun selectVocabularyOverview(
     entries: List<VocabularyEntryEntity>,
     lessonId: UUID?,
     limit: Int,
+    lessonLimit: Int? = null,
 ): VocabularyOverviewSelection {
-    val safeLimit = limit.coerceIn(1, 10)
-    val lessonEntries = if (lessonId == null) {
+    val safeLimit = limit.coerceIn(1, MAX_OVERVIEW_RECENT_ENTRIES)
+    val safeLessonLimit = lessonLimit?.coerceIn(1, MAX_OVERVIEW_LESSON_ENTRIES) ?: safeLimit
+    val allLessonEntries = if (lessonId == null) {
         emptyList()
     } else {
         entries
@@ -236,14 +252,14 @@ internal fun selectVocabularyOverview(
             }
             .sortedByDescending(Pair<VocabularyEntryEntity, Instant>::second)
             .map(Pair<VocabularyEntryEntity, Instant>::first)
-            .take(safeLimit)
     }
+    val lessonEntries = allLessonEntries.take(safeLessonLimit)
     val lessonIds = lessonEntries.mapTo(mutableSetOf(), VocabularyEntryEntity::id)
     val recentEntries = entries
         .asSequence()
         .filterNot { entry -> entry.id in lessonIds }
         .sortedByDescending(VocabularyEntryEntity::updatedAt)
-        .take(safeLimit - lessonEntries.size)
+        .take((safeLimit - lessonEntries.size).coerceAtLeast(0))
         .toList()
-    return VocabularyOverviewSelection(lessonEntries, recentEntries)
+    return VocabularyOverviewSelection(lessonEntries, recentEntries, allLessonEntries.size)
 }

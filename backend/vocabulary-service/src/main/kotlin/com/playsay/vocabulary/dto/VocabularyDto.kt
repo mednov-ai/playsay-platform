@@ -102,6 +102,11 @@ data class UpdateVocabularyEntryRequest(
     val favorite: Boolean? = null,
 )
 
+/** True when the request changes only the translation and its state, the part a lesson teacher may correct. */
+fun UpdateVocabularyEntryRequest.changesOnlyTranslation(): Boolean =
+    partOfSpeech == null && example == null && exampleTranslation == null &&
+        status == null && practicePaused == null && favorite == null
+
 data class VocabularyOccurrenceResponse(
     val sourceType: VocabularySourceType,
     val lessonId: UUID?,
@@ -194,6 +199,8 @@ data class VocabularyMediaImageabilityRequest(val imageability: LexicalImageabil
 data class VocabularyOverviewResponse(
     val lessonEntries: List<VocabularyEntryResponse>,
     val recentEntries: List<VocabularyEntryResponse>,
+    /** Number of active entries added in the requested lesson, including those beyond the returned page. */
+    val lessonTotal: Int = 0,
 )
 
 data class VocabularySkillStateResponse(

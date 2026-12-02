@@ -9,6 +9,7 @@ import { LessonAccessPage } from "./LessonAccessPage";
 const apiMocks = vi.hoisted(() => ({
   startCompactLessonAccess: vi.fn(),
   startLessonAccess: vi.fn(),
+  startLessonCodeAccess: vi.fn(),
   resumeRememberedLessonAccess: vi.fn(),
   requestLessonEmailCode: vi.fn(),
   requestLessonLobby: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock("../../../shared/api/lessonAccess", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../shared/api/lessonAccess")>()),
   startCompactLessonAccess: apiMocks.startCompactLessonAccess,
   startLessonAccess: apiMocks.startLessonAccess,
+  startLessonCodeAccess: apiMocks.startLessonCodeAccess,
   resumeRememberedLessonAccess: apiMocks.resumeRememberedLessonAccess,
   requestLessonEmailCode: apiMocks.requestLessonEmailCode,
   requestLessonLobby: apiMocks.requestLessonLobby,
@@ -56,6 +58,25 @@ describe("LessonAccessPage compact entry", () => {
     cleanup();
     apiMocks.tokens = null;
     vi.clearAllMocks();
+  });
+
+  it("resolves a typed-link code on first load even though the parent never re-renders", async () => {
+    window.history.replaceState({}, "", "/l/7K3QD-9XM2P");
+    apiMocks.startLessonCodeAccess.mockResolvedValue({
+      attemptId: "attempt-1",
+      attemptSecret: "browser-secret",
+      lessonId: "lesson-1",
+      status: "CONFIRMATION_REQUIRED",
+      guestAccess: { enabled: true, autoAdmit: true, maxGuests: 1 },
+    });
+    // The App router subscribes to history in its own effect, which React runs after this child's
+    // effect, so the page must not wait for a new route after hiding the code.
+    render(<LessonAccessPage code="7K3QD-9XM2P" />);
+
+    expect(window.location.pathname).toBe("/l");
+    await waitFor(() => expect(apiMocks.startLessonCodeAccess).toHaveBeenCalledWith("7K3QD-9XM2P"));
+    expect(apiMocks.startLessonCodeAccess).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(document.body.textContent).toContain("registration.lessonAccess.joinAsGuest"));
   });
 
   it("captures and clears the alias fragment before resolving without a lesson id in the URL", async () => {

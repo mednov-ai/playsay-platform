@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  lessonRowShowsVocabulary,
   shouldEnableSharedMaterialPresence,
   teacherTaskVisibilityAfterLiveUpload,
   teacherTaskVisibilityAfterSharedGame,
@@ -42,5 +43,20 @@ describe("lesson workspace cursor presence", () => {
       isParallelWork: false,
       workMode: "SHARED",
     })).toBe(false);
+  });
+});
+
+describe("lesson workspace vocabulary entry", () => {
+  it("keeps the vocabulary in the lesson row for group lessons, which have no camera column", () => {
+    expect(lessonRowShowsVocabulary(null)).toBe(true);
+  });
+
+  it("shows the vocabulary in the lesson row whenever no camera-column host exists", () => {
+    expect(lessonRowShowsVocabulary(undefined)).toBe(true);
+  });
+
+  it("leaves the lesson row empty when the vocabulary sits beside the cameras", () => {
+    const host = {} as HTMLElement;
+    expect(lessonRowShowsVocabulary(host)).toBe(false);
   });
 });

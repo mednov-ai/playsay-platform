@@ -37,6 +37,7 @@ class ScheduledLessonStore(
     private val materialAssignmentService: ScheduledLessonMaterialAssignmentService,
     private val eventPublisher: ApplicationEventPublisher,
     private val guestSeatRepo: com.playsay.gateway.repo.LessonGuestSeatRepo,
+    private val guestAccess: LessonGuestAccessService,
     private val clock: java.time.Clock = java.time.Clock.systemUTC(),
 ) {
     @Transactional(readOnly = true)
@@ -227,6 +228,7 @@ class ScheduledLessonStore(
         val sourceId = lesson.recurrenceSeriesId ?: lesson.id
         val lessonTeacherUserId = requireNotNull(lesson.teacherUserId)
         lessonEmailReminderRepo.deleteByLessonId(lessonId)
+        guestAccess.retireGuestsBeforeLessonDeletion(lessonId)
         lessonRepo.deleteById(lessonId)
         lessonRepo.flush()
         studentAccessService.synchronize(

@@ -229,6 +229,17 @@ class LessonGuestAccessService(
     fun windowOpen(lessonId: UUID): Boolean =
         lessonRepo.findById(lessonId).orElse(null)?.let { windowOpen(it, Instant.now(clock)) } == true
 
+    /**
+     * Guest seats cascade away with a deleted lesson, and with them the cleanup job's only record of
+     * the guest identities; remove those identities first. A failure keeps the lesson for a retry.
+     */
+    @Transactional
+    fun retireGuestsBeforeLessonDeletion(lessonId: UUID) {
+        seatRepo.findByLessonIdOrderBySeatNoAsc(lessonId)
+            .filter { seat -> seat.identityRemovedAt == null }
+            .forEach { seat -> seat.guestSubject?.let(registrationGateway::deleteLessonGuest) }
+    }
+
     /** Retires guest identities of closed lessons or released/kicked seats and anonymises old labels. */
     @Scheduled(fixedDelayString = "\${playsay.lesson-guest.cleanup-delay-ms:600000}", initialDelay = 120_000)
     @Transactional

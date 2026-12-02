@@ -107,6 +107,7 @@ abstract class ScheduledLessonControllerTestFixture {
     @Autowired protected lateinit var lessonEntryAttemptRepo: LessonEntryAttemptRepo
     @Autowired protected lateinit var lessonAdmissionRepo: LessonAdmissionRepo
     @Autowired protected lateinit var lessonAccessLinkRepo: LessonAccessLinkRepo
+    @Autowired protected lateinit var lessonGuestSeatRepo: com.playsay.gateway.repo.LessonGuestSeatRepo
     @Autowired protected lateinit var lessonAccessAuditRepo: LessonAccessAuditRepo
     @Autowired protected lateinit var lessonChallengeRateLimitRepo: LessonChallengeRateLimitRepo
     @Autowired protected lateinit var lessonReminderScheduler: LessonReminderScheduler
@@ -265,8 +266,17 @@ internal object RecordingScheduledLessonRegistrationGateway : RegistrationGatewa
     val lookups = mutableListOf<StudentInviteConsumeRequest>()
     val consumes = mutableListOf<StudentInviteConsumeRequest>()
     var lookupResponse: ManagedStudentInviteLookupResponse? = null
+    val deletedLessonGuests = mutableListOf<String>()
+    var failLessonGuestDelete = false
+
+    override fun deleteLessonGuest(subject: String) {
+        check(!failLessonGuestDelete) { "guest realm unavailable" }
+        deletedLessonGuests += subject
+    }
 
     fun reset() {
+        deletedLessonGuests.clear()
+        failLessonGuestDelete = false
         invites.clear()
         lookups.clear()
         consumes.clear()

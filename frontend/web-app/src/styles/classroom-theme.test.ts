@@ -54,6 +54,14 @@ describe("lesson panel page list", () => {
     expect(button).toContain("max-width: none;");
     expect(responsiveCss).not.toContain(".playsay-camera-pages");
   });
+
+  it("keeps the current page readable on the panel's pale active surface", () => {
+    const active = responsiveCss.match(/\.playsay-activity-rail \.playsay-lesson-panel-pages \.playsay-page-picker-button\[data-active="true"\] \{[^}]*\}/)?.[0] ?? "";
+    expect(active).toContain("color: hsl(var(--foreground));");
+    expect(active).toContain("background: hsl(var(--primary) / 0.08);");
+    const badge = responsiveCss.match(/\.playsay-activity-rail \.playsay-lesson-panel-pages \.playsay-page-picker-button\[data-active="true"\] span \{[^}]*\}/)?.[0] ?? "";
+    expect(badge).toContain("color: hsl(var(--primary-foreground));");
+  });
 });
 
 describe("classroom workspace dark theme", () => {

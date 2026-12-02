@@ -15,7 +15,8 @@ class LessonAccessOriginPolicyTest {
         assertEquals("https://online.honeyschool.ru", policy.defaultOrigin)
         assertEquals("https://online.honeyschool.ru", policy.resolve("https://online.honeyschool.ru"))
         assertEquals("https://online.honey.school", policy.resolve("https://online.honey.school"))
-        assertEquals("https://online.honeyschool.ru/l#abcdefghijklmnop", policy.compactUrl(policy.rfOrigin, "abcdefghijklmnop"))
+        assertEquals("https://online.honeyschool.ru/l/ABCDE-12345", policy.codeUrl(policy.rfOrigin, "ABCDE-12345"))
+        assertEquals("https://online.honey.school/lesson-guest/callback", policy.guestCallback(policy.directOrigin))
         assertEquals("https://online.honey.school/auth/callback", policy.callback(policy.directOrigin))
     }
 

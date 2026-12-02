@@ -9,6 +9,23 @@ export type LessonAccessAttempt = {
   opensAt?: string;
   retryAfterSeconds?: number;
   authorizationUrl?: string;
+  guestAccess?: boolean;
+  accountKind?: string;
+};
+
+export type LessonGuestSettings = {
+  enabled: boolean;
+  autoAdmit: boolean;
+  maxGuests: number;
+};
+
+export type LessonGuestSeat = {
+  seatNo: number;
+  subject?: string | null;
+  displayLabel: string;
+  admittedBy: "TEACHER" | "AUTO" | string;
+  state: "ADMITTED" | "KICKED" | "RELEASED" | string;
+  admittedAt: string;
 };
 
 export type LessonAdmission = {
@@ -21,8 +38,17 @@ export type LessonAdmission = {
 
 export type LessonAdmissionOverview = {
   lessonId: string;
-  pendingLobby: Array<{ attemptId: string; displayLabel: string; createdAt: string; expiresAt: string }>;
+  pendingLobby: Array<{
+    attemptId: string;
+    displayLabel: string;
+    guest?: boolean;
+    kickedGuestRetry?: boolean;
+    createdAt: string;
+    expiresAt: string;
+  }>;
   admissions: LessonAdmission[];
+  guests?: LessonGuestSeat[];
+  guestSettings?: LessonGuestSettings | null;
 };
 
 export async function startLessonAccess(lessonId: string, token: string): Promise<LessonAccessAttempt> {
@@ -37,6 +63,41 @@ export async function startCompactLessonAccess(alias: string): Promise<LessonAcc
     method: "POST",
     body: JSON.stringify({ alias }),
   });
+}
+
+/** Starts entry from a typed or `/l/{code}` lesson code; the server normalises dashes, case and O/I/L. */
+export async function startLessonCodeAccess(code: string): Promise<LessonAccessAttempt> {
+  return publicApiJson("/api/public/lesson-access/code", {
+    method: "POST",
+    body: JSON.stringify({ code }),
+  });
+}
+
+export async function requestLessonGuest(
+  lessonId: string,
+  attemptId: string,
+  attemptSecret: string,
+  displayName: string,
+  previousAttemptId?: string | null,
+): Promise<LessonAccessAttempt> {
+  return publicApiJson(attemptPath(lessonId, attemptId, "guest"), {
+    method: "POST",
+    headers: { "X-Honey-Lesson-Attempt": attemptSecret },
+    body: JSON.stringify({ displayName, previousAttemptId: previousAttemptId ?? null }),
+  });
+}
+
+export async function admitLessonGuest(lessonId: string, attemptId: string): Promise<{ status: string }> {
+  return apiJson(`/api/schedule/lessons/${encodeURIComponent(lessonId)}/lobby/${encodeURIComponent(attemptId)}/admit-guest`, {
+    method: "POST",
+  }, authConfig);
+}
+
+export async function updateLessonGuestSettings(lessonId: string, settings: LessonGuestSettings): Promise<LessonGuestSettings> {
+  return apiJson(`/api/schedule/lessons/${encodeURIComponent(lessonId)}/guest-settings`, {
+    method: "PUT",
+    body: JSON.stringify(settings),
+  }, authConfig);
 }
 
 export async function requestLessonEmailCode(

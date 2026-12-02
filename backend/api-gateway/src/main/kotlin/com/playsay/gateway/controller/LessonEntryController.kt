@@ -7,6 +7,8 @@ import com.playsay.gateway.dto.LessonEmailCodeVerifyRequest
 import com.playsay.gateway.dto.LessonLobbyRequest
 import com.playsay.gateway.service.LessonEmailChallengeService
 import com.playsay.gateway.service.LessonLobbyService
+import com.playsay.gateway.service.LessonGuestAccessService
+import com.playsay.gateway.dto.LessonGuestRequest
 import jakarta.validation.Valid
 import jakarta.servlet.http.HttpServletRequest
 import java.util.UUID
@@ -25,7 +27,19 @@ import org.springframework.web.bind.annotation.RestController
 class LessonEntryController(
     private val emailChallengeService: LessonEmailChallengeService,
     private val lobbyService: LessonLobbyService,
+    private val guestAccessService: LessonGuestAccessService,
 ) {
+    @PostMapping("/public/lesson-access/{lessonId}/attempts/{attemptId}/guest")
+    fun requestGuest(
+        @PathVariable lessonId: UUID,
+        @PathVariable attemptId: UUID,
+        @RequestHeader(LESSON_ATTEMPT_SECRET_HEADER) attemptSecret: String,
+        @Valid @RequestBody request: LessonGuestRequest,
+        servletRequest: HttpServletRequest,
+    ): LessonAccessAttemptResponse = guestAccessService.requestGuest(
+        lessonId, attemptId, attemptSecret, request.displayName, request.previousAttemptId, servletRequest.remoteAddr,
+    )
+
     @PostMapping("/public/lesson-access/{lessonId}/attempts/{attemptId}/email-code")
     fun requestEmailCode(
         @PathVariable lessonId: UUID,

@@ -4,6 +4,7 @@ import com.playsay.gateway.entity.LessonAccessAuditEntity
 import com.playsay.gateway.entity.LessonAccessLinkEntity
 import com.playsay.gateway.entity.LessonAdmissionEntity
 import com.playsay.gateway.entity.LessonEmailChallengeEntity
+import com.playsay.gateway.entity.LessonGuestSeatEntity
 import com.playsay.gateway.entity.LessonEntryAttemptEntity
 import com.playsay.gateway.entity.LessonChallengeRateLimitEntity
 import jakarta.persistence.LockModeType
@@ -16,6 +17,7 @@ import org.springframework.data.jpa.repository.Query
 
 interface LessonAccessLinkRepo : JpaRepository<LessonAccessLinkEntity, UUID> {
     fun findFirstByAliasHashAndRevokedAtIsNull(aliasHash: String): LessonAccessLinkEntity?
+    fun findFirstByShortCodeHashAndRevokedAtIsNull(shortCodeHash: String): LessonAccessLinkEntity?
     fun findFirstByLessonIdAndRevokedAtIsNullOrderByRevisionDesc(lessonId: UUID): LessonAccessLinkEntity?
     fun findFirstByLessonIdOrderByRevisionDesc(lessonId: UUID): LessonAccessLinkEntity?
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -76,4 +78,25 @@ interface LessonChallengeRateLimitRepo : JpaRepository<LessonChallengeRateLimitE
     @Modifying
     @Query("delete from LessonChallengeRateLimitEntity r where r.expiresAt < :now")
     fun deleteExpired(now: Instant): Int
+}
+
+interface LessonGuestSeatRepo : JpaRepository<LessonGuestSeatEntity, UUID> {
+    fun findByLessonIdOrderBySeatNoAsc(lessonId: UUID): List<LessonGuestSeatEntity>
+    fun findByLessonIdAndState(lessonId: UUID, state: String): List<LessonGuestSeatEntity>
+    fun findFirstByGuestSubject(guestSubject: String): LessonGuestSeatEntity?
+    fun findByAttemptId(attemptId: UUID): LessonGuestSeatEntity?
+    fun countByLessonIdAndState(lessonId: UUID, state: String): Long
+
+    @Query("select coalesce(max(s.seatNo), 0) from LessonGuestSeatEntity s where s.lessonId = :lessonId")
+    fun maxSeatNo(lessonId: UUID): Int
+
+    @Query(
+        """select s from LessonGuestSeatEntity s where s.guestSubject is not null and s.identityRemovedAt is null
+           and exists (select l.id from LessonEntity l where l.id = s.lessonId and (l.status in ('COMPLETED', 'CANCELLED')
+           or s.state <> 'ADMITTED'))""",
+    )
+    fun findIdentityCleanupCandidates(): List<LessonGuestSeatEntity>
+
+    @Query("select s from LessonGuestSeatEntity s where s.anonymizedAt is null and s.admittedAt < :cutoff")
+    fun findAnonymizationCandidates(cutoff: Instant): List<LessonGuestSeatEntity>
 }

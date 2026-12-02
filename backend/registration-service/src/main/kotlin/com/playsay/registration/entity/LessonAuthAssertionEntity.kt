@@ -19,6 +19,8 @@ class LessonAuthAssertionEntity(
     var handleHash: String = "",
     @Column(name = "subject", nullable = false, length = 255)
     var subject: String = "",
+    @Column(name = "account_kind", nullable = false, length = 32)
+    var accountKind: String = "USER",
     @Column(name = "browser_attempt_id", nullable = false)
     var browserAttemptId: UUID = UUID.randomUUID(),
     @Column(name = "client_id", nullable = false, length = 128)

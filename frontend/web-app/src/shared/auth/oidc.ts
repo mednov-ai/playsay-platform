@@ -10,6 +10,8 @@ export {
   getValidAccessToken,
   isSilentLoginUnavailable,
   isAuthCallback,
+  isLessonGuestPath,
+  lessonGuestAuthConfig,
   mapTokenResponse,
   readTokens,
   skipSilentLoginOnce,

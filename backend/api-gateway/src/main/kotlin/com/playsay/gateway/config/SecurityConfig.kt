@@ -1,5 +1,6 @@
 package com.playsay.gateway.config
 
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.convert.converter.Converter
@@ -13,11 +14,18 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher.pathPattern
 import org.springframework.security.web.SecurityFilterChain
+import com.playsay.gateway.utils.MetaData
 
 @Configuration
-class SecurityConfig {
+class SecurityConfig(
+    @param:Value("\${playsay.lesson-guest.issuer-uri:}") private val guestIssuer: String = "",
+) {
     @Bean
-    fun securityFilterChain(http: HttpSecurity, staleJwtFilter: StaleJwtFilter): SecurityFilterChain =
+    fun securityFilterChain(
+        http: HttpSecurity,
+        staleJwtFilter: StaleJwtFilter,
+        lessonGuestRequestFilter: LessonGuestRequestFilter,
+    ): SecurityFilterChain =
         http
             .csrf { csrf -> csrf.disable() }
             .authorizeHttpRequests { requests ->
@@ -61,6 +69,8 @@ class SecurityConfig {
                         pathPattern(HttpMethod.POST, "/public/lesson-access/*/attempts/*/email-code"),
                         pathPattern(HttpMethod.POST, "/public/lesson-access/*/attempts/*/email-code/verify"),
                         pathPattern(HttpMethod.POST, "/public/lesson-access/*/attempts/*/lobby"),
+                        pathPattern(HttpMethod.POST, "/public/lesson-access/*/attempts/*/guest"),
+                        pathPattern(HttpMethod.POST, "/public/lesson-access/code"),
                         pathPattern(HttpMethod.GET, "/public/lesson-access/*/attempts/*/status"),
                     ).permitAll()
                     .requestMatchers("/worksheet-imports/**").hasAnyRole("TEACHER", "ADMIN")
@@ -72,6 +82,7 @@ class SecurityConfig {
                 }
             }
             .addFilterAfter(staleJwtFilter, BearerTokenAuthenticationFilter::class.java)
+            .addFilterAfter(lessonGuestRequestFilter, StaleJwtFilter::class.java)
             .build()
 
     @Bean
@@ -80,6 +91,10 @@ class SecurityConfig {
         val converter = JwtAuthenticationConverter()
         converter.setJwtGrantedAuthoritiesConverter(
             Converter<Jwt, Collection<GrantedAuthority>> { jwt ->
+                if (isGuestIssuer(jwt)) {
+                    // Guest-realm tokens never carry school roles, even if a realm mapper were misconfigured.
+                    return@Converter listOf(SimpleGrantedAuthority(MetaData.Authorities.LESSON_GUEST))
+                }
                 val authorities = scopeConverter.convert(jwt).orEmpty().toMutableList()
                 val realmRoles = jwt.getClaimAsMap("realm_access")
                     ?.get("roles")
@@ -95,6 +110,9 @@ class SecurityConfig {
         )
         return converter
     }
+
+    private fun isGuestIssuer(jwt: Jwt): Boolean =
+        guestIssuer.isNotBlank() && jwt.issuer?.toString()?.trimEnd('/') == guestIssuer.trimEnd('/')
 
     private fun Any?.asStringCollection(): Collection<String> =
         when (this) {

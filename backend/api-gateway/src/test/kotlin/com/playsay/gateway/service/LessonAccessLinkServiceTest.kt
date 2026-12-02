@@ -102,6 +102,7 @@ class LessonAccessLinkServiceTest {
             tokenService,
             originPolicy,
             mock(LessonAccessAuditService::class.java),
+            mock(LessonChallengeRateLimitService::class.java),
             true,
             900,
             Clock.fixed(now, ZoneOffset.UTC),

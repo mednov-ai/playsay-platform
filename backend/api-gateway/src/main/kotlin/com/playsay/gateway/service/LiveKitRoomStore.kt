@@ -13,6 +13,7 @@ import com.playsay.gateway.repo.schedule.LessonRepo
 import com.playsay.gateway.repo.schedule.LessonParticipantRepo
 import com.playsay.gateway.repo.StudentProfileRepo
 import com.playsay.gateway.utils.MetaData
+import com.playsay.gateway.utils.isLessonGuest
 import com.playsay.gateway.utils.requireSubject
 import java.nio.charset.StandardCharsets
 import java.time.Clock
@@ -37,6 +38,7 @@ class LiveKitTokenService(
         roomName: String,
         lessonTranslationAllowed: Boolean = false,
         selectedServerUrl: String? = null,
+        guestDisplayName: String? = null,
     ): LiveKitRoomTokenResponse {
         val cleanServerUrl = selectedServerUrl?.trim()?.takeIf { it.isNotEmpty() } ?: serverUrl.trim()
         val cleanApiKey = apiKey.trim()
@@ -49,9 +51,11 @@ class LiveKitTokenService(
         val now = Instant.now()
         val expiresAt = now.plusSeconds(tokenTtlSeconds.coerceIn(60, 86_400))
         val identity = authentication.token.requireSubject()
-        val displayName = authentication.token.getClaimAsString("name")
+        val displayName = guestDisplayName
+            ?: authentication.token.getClaimAsString("name")
             ?: authentication.token.getClaimAsString("preferred_username")
             ?: identity
+        val guestMetadata = if (guestDisplayName != null) ""","playsayGuest":true""" else ""
         val playsayRole = when {
             authentication.authorities.any { it.authority == MetaData.Authorities.ADMIN } -> MetaData.Roles.ADMIN
             authentication.authorities.any { it.authority == MetaData.Authorities.TEACHER } -> MetaData.Roles.TEACHER
@@ -62,7 +66,7 @@ class LiveKitTokenService(
             .issuer(cleanApiKey)
             .subject(identity)
             .claim("name", displayName)
-            .claim("metadata", """{"playsayRole":"$playsayRole"}""")
+            .claim("metadata", """{"playsayRole":"$playsayRole"$guestMetadata}""")
             .claim(
                 "video",
                 mapOf(
@@ -102,7 +106,7 @@ class LiveKitRoomStore(
     private val lessonParticipantRepo: LessonParticipantRepo,
     private val studentProfileRepo: StudentProfileRepo,
     private val authorizationService: ScheduledLessonAuthorizationService,
-    private val admissionGuard: LessonAdmissionGuard,
+    private val lessonAccess: LessonAccessDecision,
     private val tokenService: LiveKitTokenService,
     private val regionalMediaRoutingService: RegionalMediaRoutingService,
     private val clock: Clock = Clock.systemUTC(),
@@ -111,7 +115,7 @@ class LiveKitRoomStore(
     @Transactional
     fun createToken(authentication: JwtAuthenticationToken, lessonId: UUID, origin: String? = null): LiveKitRoomTokenResponse {
         gameAvailability?.requireLessonAdmission()
-        if (admissionGuard.isKicked(lessonId, authentication)) {
+        if (lessonAccess.isKicked(lessonId, authentication)) {
             throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.SCHEDULED_LESSON_NOT_FOUND)
         }
         val lesson = findJoinableLesson(authentication, lessonId)
@@ -120,11 +124,16 @@ class LiveKitRoomStore(
             ?: ensureRoomName(lesson)
 
         val regionalSelection = regionalMediaRoutingService.selectionFor(origin)
+        val guestSeat = if (authentication.isLessonGuest()) {
+            lessonAccess.admittedGuestSeat(lessonId, authentication.token.requireSubject())
+                ?: throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.SCHEDULED_LESSON_NOT_FOUND)
+        } else null
         return tokenService.createToken(
             authentication = authentication,
             roomName = roomName,
-            lessonTranslationAllowed = lessonTranslationAllowed(lesson),
+            lessonTranslationAllowed = guestSeat == null && lessonTranslationAllowed(lesson),
             selectedServerUrl = regionalSelection?.serverUrl,
+            guestDisplayName = guestSeat?.let { seat -> seat.displayLabel ?: "Guest ${seat.seatNo}" },
         ).copy(mediaRouting = regionalSelection?.mediaRouting)
     }
 

@@ -44,6 +44,8 @@ class AppUserEntity(
     var managedByTeacherUserId: UUID? = null,
     @Column(name = "roles_changed_at")
     var rolesChangedAt: Instant? = null,
+    @Column(name = "account_kind", nullable = false, length = 32)
+    var accountKind: String = "USER",
     @Column(name = "deleted_at")
     var deletedAt: Instant? = null,
     @Column(name = "deleted_by_user_id")

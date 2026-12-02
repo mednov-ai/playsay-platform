@@ -43,4 +43,5 @@
     <include file="2026-11-11-001-parallel-material-annotations.xml" relativeToChangelogFile="true"/>
     <include file="2026-11-20-001-image-object-cleanup.xml" relativeToChangelogFile="true"/>
     <include file="2026-11-20-002-library-h2-tags.xml" relativeToChangelogFile="true"/>
+    <include file="2026-12-02-001-lesson-guest-access.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

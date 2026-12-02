@@ -61,6 +61,7 @@ const mobilePortraitQuery = `(max-width: ${mobilePortraitMaxWidth}px) and (orien
 const mobileLandscapeQuery = `(max-width: ${mobileLandscapeMaxWidth}px) and (orientation: landscape) and (max-height: ${mobileLandscapeMaxHeight}px)`;
 
 export function LiveLessonExperience({
+  guest = false,
   materials,
   onAssignMaterial,
   onComplete,
@@ -71,6 +72,8 @@ export function LiveLessonExperience({
   recoveryPhase,
   session,
 }: {
+  /** Anonymous lesson guest: no school features such as vocabulary practice. */
+  guest?: boolean;
   materials: LessonMaterial[];
   onAssignMaterial: (lessonId: string, materialId: string | null) => Promise<ScheduledLesson | null>;
   onComplete: () => void;
@@ -115,7 +118,7 @@ export function LiveLessonExperience({
       ? "student"
       : null;
   const liveVocabulary = useLiveVocabularyPractice({
-    enabled: vocabularyFeatures.live,
+    enabled: vocabularyFeatures.live && !guest,
     lessonId: session.lessonId,
     ownerSubject: canManageLesson ? undefined : profile?.subject,
   });

@@ -422,6 +422,49 @@ paths:
           description: Scheduled lesson or material not found
       security:
       - bearerAuth: []
+  /schedule/lessons/{lessonId}/guest-settings:
+    get:
+      tags:
+      - lesson-admission-controller
+      operationId: guestSettings
+      parameters:
+      - name: lessonId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LessonGuestSettingsResponse"
+    put:
+      tags:
+      - lesson-admission-controller
+      operationId: updateGuestSettings
+      parameters:
+      - name: lessonId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LessonGuestSettingsRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LessonGuestSettingsResponse"
   /schedule/lessons/{lessonId}/collaboration-documents/{documentId}/snapshot:
     put:
       tags:
@@ -1487,6 +1530,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LessonAccessStatusResponse"
+  /schedule/lessons/{lessonId}/lobby/{attemptId}/admit-guest:
+    post:
+      tags:
+      - lesson-admission-controller
+      operationId: admitGuest
+      parameters:
+      - name: lessonId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LessonAccessStatusResponse"
   /schedule/lessons/{lessonId}/image-page:
     post:
       tags:
@@ -2267,6 +2335,42 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LessonAccessStatusResponse"
+  /public/lesson-access/{lessonId}/attempts/{attemptId}/guest:
+    post:
+      tags:
+      - lesson-entry-controller
+      operationId: requestGuest
+      parameters:
+      - name: lessonId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-Honey-Lesson-Attempt
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LessonGuestRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LessonAccessAttemptResponse"
   /public/lesson-access/{lessonId}/attempts/{attemptId}/email-code:
     post:
       tags:
@@ -2355,6 +2459,30 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/LessonCompactAccessStartRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LessonAccessAttemptResponse"
+  /public/lesson-access/code:
+    post:
+      tags:
+      - lesson-access-controller
+      operationId: startByCode
+      parameters:
+      - name: Origin
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LessonCodeAccessStartRequest"
         required: true
       responses:
         "200":
@@ -6847,6 +6975,20 @@ components:
       - roles
       - status
       - subject
+    LessonGuestSettingsRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        autoAdmit:
+          type: boolean
+        maxGuests:
+          type: integer
+          format: int32
+      required:
+      - autoAdmit
+      - enabled
+      - maxGuests
     ScheduledLessonMaterialAssignmentRequest:
       type: object
       properties:
@@ -6942,6 +7084,10 @@ components:
         recurrence:
           oneOf:
           - $ref: "#/components/schemas/ScheduledLessonRecurrenceRequest"
+          - type: "null"
+        guestAccess:
+          oneOf:
+          - $ref: "#/components/schemas/LessonGuestSettingsRequest"
           - type: "null"
       required:
       - participantAssignments
@@ -7353,6 +7499,20 @@ components:
       - lessonId
       - materialId
       - updatedAt
+    LessonGuestSettingsResponse:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        autoAdmit:
+          type: boolean
+        maxGuests:
+          type: integer
+          format: int32
+      required:
+      - autoAdmit
+      - enabled
+      - maxGuests
     SaveCollaborationSnapshotRequest:
       type: object
       properties:
@@ -8853,6 +9013,10 @@ components:
           type: string
         alias:
           type: string
+        code:
+          type:
+          - string
+          - "null"
         defaultOrigin:
           type: string
         urls:
@@ -8917,6 +9081,14 @@ components:
           type:
           - string
           - "null"
+        guestAccess:
+          type:
+          - boolean
+          - "null"
+        accountKind:
+          type:
+          - string
+          - "null"
       required:
       - attemptId
       - status
@@ -8945,6 +9117,20 @@ components:
           minLength: 0
       required:
       - displayLabel
+    LessonGuestRequest:
+      type: object
+      properties:
+        displayName:
+          type: string
+          maxLength: 120
+          minLength: 0
+        previousAttemptId:
+          type:
+          - string
+          - "null"
+          format: uuid
+      required:
+      - displayName
     LessonEmailCodeRequest:
       type: object
       properties:
@@ -8982,6 +9168,15 @@ components:
           minLength: 16
       required:
       - alias
+    LessonCodeAccessStartRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 32
+          minLength: 0
+      required:
+      - code
     PaymentInvoiceCreateRequest:
       type: object
       properties:
@@ -10579,8 +10774,17 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LessonAdmissionResponse"
+        guests:
+          type: array
+          items:
+            $ref: "#/components/schemas/LessonGuestSeatResponse"
+        guestSettings:
+          oneOf:
+          - $ref: "#/components/schemas/LessonGuestSettingsResponse"
+          - type: "null"
       required:
       - admissions
+      - guests
       - lessonId
       - pendingLobby
     LessonAdmissionResponse:
@@ -10605,6 +10809,31 @@ components:
       - status
       - subject
       - updatedAt
+    LessonGuestSeatResponse:
+      type: object
+      properties:
+        seatNo:
+          type: integer
+          format: int32
+        subject:
+          type:
+          - string
+          - "null"
+        displayLabel:
+          type: string
+        admittedBy:
+          type: string
+        state:
+          type: string
+        admittedAt:
+          type: string
+          format: date-time
+      required:
+      - admittedAt
+      - admittedBy
+      - displayLabel
+      - seatNo
+      - state
     LessonLobbyEntryResponse:
       type: object
       properties:
@@ -10613,6 +10842,10 @@ components:
           format: uuid
         displayLabel:
           type: string
+        guest:
+          type: boolean
+        kickedGuestRetry:
+          type: boolean
         createdAt:
           type: string
           format: date-time
@@ -10624,6 +10857,8 @@ components:
       - createdAt
       - displayLabel
       - expiresAt
+      - guest
+      - kickedGuestRetry
     PublicPaymentInvoiceResponse:
       type: object
       properties:

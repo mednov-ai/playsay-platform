@@ -137,6 +137,12 @@ export interface TeacherStudentResponse {
   access: string;
 }
 
+export interface LessonGuestSettingsRequest {
+  enabled: boolean;
+  autoAdmit: boolean;
+  maxGuests: number;
+}
+
 export interface ScheduledLessonMaterialAssignmentRequest {
   materialId: string;
   participantSubjects: string[];
@@ -203,6 +209,7 @@ export interface ScheduledLessonRequest {
   participantSubjects: string[];
   participantAssignments: ScheduledLessonMaterialAssignmentRequest[];
   recurrence?: ScheduledLessonRecurrenceRequest | null;
+  guestAccess?: LessonGuestSettingsRequest | null;
 }
 
 export interface ScheduledLessonParticipantResponse {
@@ -387,6 +394,12 @@ export interface MaterialAnnotationResponse {
   content: JsonNode;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface LessonGuestSettingsResponse {
+  enabled: boolean;
+  autoAdmit: boolean;
+  maxGuests: number;
 }
 
 export interface SaveCollaborationSnapshotRequest {
@@ -1208,6 +1221,8 @@ export interface LessonAccessLinkResponse {
   lessonId: string;
   url: string;
   alias: string;
+  /** @nullable */
+  code?: string | null;
   defaultOrigin: string;
   urls: LessonAccessLinkUrls;
   revision: number;
@@ -1229,6 +1244,10 @@ export interface LessonAccessAttemptResponse {
   retryAfterSeconds?: number | null;
   /** @nullable */
   authorizationUrl?: string | null;
+  /** @nullable */
+  guestAccess?: boolean | null;
+  /** @nullable */
+  accountKind?: string | null;
 }
 
 export interface PublicPaymentCheckoutResponse {
@@ -1249,6 +1268,16 @@ export interface LessonLobbyRequest {
      * @maxLength 120
      */
   displayLabel: string;
+}
+
+export interface LessonGuestRequest {
+  /**
+     * @minLength 0
+     * @maxLength 120
+     */
+  displayName: string;
+  /** @nullable */
+  previousAttemptId?: string | null;
 }
 
 export interface LessonEmailCodeRequest {
@@ -1280,6 +1309,14 @@ export interface LessonCompactAccessStartRequest {
      * @maxLength 16
      */
   alias: string;
+}
+
+export interface LessonCodeAccessStartRequest {
+  /**
+     * @minLength 0
+     * @maxLength 32
+     */
+  code: string;
 }
 
 export interface PaymentInvoiceCreateRequest {
@@ -2237,6 +2274,8 @@ export interface LessonGameStateResponse {
 export interface LessonLobbyEntryResponse {
   attemptId: string;
   displayLabel: string;
+  guest: boolean;
+  kickedGuestRetry: boolean;
   createdAt: string;
   expiresAt: string;
 }
@@ -2250,10 +2289,22 @@ export interface LessonAdmissionResponse {
   updatedAt: string;
 }
 
+export interface LessonGuestSeatResponse {
+  seatNo: number;
+  /** @nullable */
+  subject?: string | null;
+  displayLabel: string;
+  admittedBy: string;
+  state: string;
+  admittedAt: string;
+}
+
 export interface LessonAdmissionOverviewResponse {
   lessonId: string;
   pendingLobby: LessonLobbyEntryResponse[];
   admissions: LessonAdmissionResponse[];
+  guests: LessonGuestSeatResponse[];
+  guestSettings?: LessonGuestSettingsResponse | null;
 }
 
 export interface PublicPaymentInvoiceResponse {
@@ -3584,6 +3635,101 @@ const res = await fetch(getSaveScheduledLessonMaterialAnnotationUrl(lessonId),
 
   const data: saveScheduledLessonMaterialAnnotationResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as saveScheduledLessonMaterialAnnotationResponse
+}
+
+
+
+export type guestSettingsResponse200 = {
+  data: LessonGuestSettingsResponse
+  status: 200
+}
+
+export type guestSettingsResponseSuccess = (guestSettingsResponse200) & {
+  headers: Headers;
+};
+;
+
+export type guestSettingsResponse = (guestSettingsResponseSuccess)
+
+export const getGuestSettingsUrl = (lessonId: string,) => {
+
+
+
+
+  return `/api/schedule/lessons/${lessonId}/guest-settings`
+}
+
+export const guestSettings = async (lessonId: string, options?: RequestInit): Promise<guestSettingsResponse> => {
+
+  const res = await fetch(getGuestSettingsUrl(lessonId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: guestSettingsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as guestSettingsResponse
+}
+
+
+
+export type updateGuestSettingsResponse200 = {
+  data: LessonGuestSettingsResponse
+  status: 200
+}
+
+export type updateGuestSettingsResponseSuccess = (updateGuestSettingsResponse200) & {
+  headers: Headers;
+};
+;
+
+export type updateGuestSettingsResponse = (updateGuestSettingsResponseSuccess)
+
+export const getUpdateGuestSettingsUrl = (lessonId: string,) => {
+
+
+
+
+  return `/api/schedule/lessons/${lessonId}/guest-settings`
+}
+
+export const updateGuestSettings = async (lessonId: string,
+    lessonGuestSettingsRequest: LessonGuestSettingsRequest, options?: RequestInit): Promise<updateGuestSettingsResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getUpdateGuestSettingsUrl(lessonId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(lessonGuestSettingsRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: updateGuestSettingsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as updateGuestSettingsResponse
 }
 
 
@@ -5919,6 +6065,48 @@ const res = await fetch(getApproveUrl(lessonId,attemptId),
 
 
 
+export type admitGuestResponse200 = {
+  data: LessonAccessStatusResponse
+  status: 200
+}
+
+export type admitGuestResponseSuccess = (admitGuestResponse200) & {
+  headers: Headers;
+};
+;
+
+export type admitGuestResponse = (admitGuestResponseSuccess)
+
+export const getAdmitGuestUrl = (lessonId: string,
+    attemptId: string,) => {
+
+
+
+
+  return `/api/schedule/lessons/${lessonId}/lobby/${attemptId}/admit-guest`
+}
+
+export const admitGuest = async (lessonId: string,
+    attemptId: string, options?: RequestInit): Promise<admitGuestResponse> => {
+
+  const res = await fetch(getAdmitGuestUrl(lessonId,attemptId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: admitGuestResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as admitGuestResponse
+}
+
+
+
 export type appendScheduledLessonImagePageResponse201 = {
   data: LiveLessonImagePageResponse
   status: 201
@@ -7224,6 +7412,63 @@ const res = await fetch(getRequestLobbyUrl(lessonId,attemptId),
 
 
 
+export type requestGuestResponse200 = {
+  data: LessonAccessAttemptResponse
+  status: 200
+}
+
+export type requestGuestResponseSuccess = (requestGuestResponse200) & {
+  headers: Headers;
+};
+;
+
+export type requestGuestResponse = (requestGuestResponseSuccess)
+
+export const getRequestGuestUrl = (lessonId: string,
+    attemptId: string,) => {
+
+
+
+
+  return `/api/public/lesson-access/${lessonId}/attempts/${attemptId}/guest`
+}
+
+export const requestGuest = async (lessonId: string,
+    attemptId: string,
+    lessonGuestRequest: LessonGuestRequest, options?: RequestInit): Promise<requestGuestResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getRequestGuestUrl(lessonId,attemptId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(lessonGuestRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: requestGuestResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as requestGuestResponse
+}
+
+
+
 export type requestEmailCodeResponse200 = {
   data: LessonAccessStatusResponse
   status: 200
@@ -7388,6 +7633,60 @@ const res = await fetch(getStartCompactUrl(),
 
   const data: startCompactResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as startCompactResponse
+}
+
+
+
+export type startByCodeResponse200 = {
+  data: LessonAccessAttemptResponse
+  status: 200
+}
+
+export type startByCodeResponseSuccess = (startByCodeResponse200) & {
+  headers: Headers;
+};
+;
+
+export type startByCodeResponse = (startByCodeResponseSuccess)
+
+export const getStartByCodeUrl = () => {
+
+
+
+
+  return `/api/public/lesson-access/code`
+}
+
+export const startByCode = async (lessonCodeAccessStartRequest: LessonCodeAccessStartRequest, options?: RequestInit): Promise<startByCodeResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getStartByCodeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(lessonCodeAccessStartRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: startByCodeResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as startByCodeResponse
 }
 
 

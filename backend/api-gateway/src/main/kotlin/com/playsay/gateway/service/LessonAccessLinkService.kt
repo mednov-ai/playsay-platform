@@ -32,6 +32,7 @@ class LessonAccessLinkService(
     private val tokenService: LessonAccessTokenService,
     private val originPolicy: LessonAccessOriginPolicy,
     private val auditService: LessonAccessAuditService,
+    private val rateLimit: LessonChallengeRateLimitService,
     @param:Value("\${playsay.lesson-access.enabled:false}") private val enabled: Boolean,
     @param:Value("\${playsay.lesson-access.attempt-ttl-seconds:900}") private val attemptTtlSeconds: Long,
     private val clock: Clock = Clock.systemUTC(),
@@ -53,7 +54,7 @@ class LessonAccessLinkService(
             }
             createLink(lessonId, authentication.token.requireSubject(), now)
         } else {
-            ensureAliasHash(requireNotNull(existing))
+            ensureCodeHashes(requireNotNull(existing))
         }
         if (created) auditService.record(lessonId, LessonAccessAuditEvent.LINK_CREATED, LessonAccessAuditOutcome.ACCEPTED, authentication.actorKind())
         return active.toResponse()
@@ -110,6 +111,19 @@ class LessonAccessLinkService(
         return createAttempt(link.lessonId, link, acceptedOrigin)
     }
 
+    @Transactional
+    fun startByCode(input: String, requestOrigin: String, clientAddress: String): LessonAccessAttemptResponse {
+        requireEnabled()
+        val acceptedOrigin = originPolicy.resolve(requestOrigin) ?: throw invalidLink()
+        if (!rateLimit.consume("lesson-code-address", clientAddress, CODE_STARTS_PER_ADDRESS_HOUR)) {
+            throw ProjectResponseException.localized(HttpStatus.TOO_MANY_REQUESTS, MetaData.ErrorCodes.LESSON_ACCESS_INVALID)
+        }
+        val code = LessonCodeFormat.normalize(input) ?: throw invalidLink()
+        val link = linkRepo.findFirstByShortCodeHashAndRevokedAtIsNull(tokenService.codeHash(code)) ?: throw invalidLink()
+        if (!tokenService.matchesCode(code, link.lessonId, link.revision, link.keyVersion)) throw invalidLink()
+        return createAttempt(link.lessonId, link, acceptedOrigin)
+    }
+
     private fun createAttempt(
         lessonId: UUID,
         link: LessonAccessLinkEntity,
@@ -145,6 +159,7 @@ class LessonAccessLinkService(
             lessonId = lessonId,
             opensAt = opensAt.takeIf { waiting },
             retryAfterSeconds = opensAt?.epochSecond?.minus(now.epochSecond)?.coerceAtLeast(1)?.takeIf { waiting },
+            guestAccess = lesson.guestAccessEnabled,
         )
     }
 
@@ -152,11 +167,13 @@ class LessonAccessLinkService(
         val revision = (linkRepo.findFirstByLessonIdOrderByRevisionDesc(lessonId)?.revision ?: 0) + 1
         val token = tokenService.derive(lessonId, revision)
         val alias = tokenService.deriveAlias(lessonId, revision)
+        val code = tokenService.deriveCode(lessonId, revision)
         return linkRepo.save(
             LessonAccessLinkEntity(
                 lessonId = lessonId,
                 tokenHash = tokenService.hash(token),
                 aliasHash = tokenService.hash(alias),
+                shortCodeHash = tokenService.codeHash(code),
                 revision = revision,
                 keyVersion = tokenService.keyVersion,
                 origin = originPolicy.defaultOrigin,
@@ -168,12 +185,14 @@ class LessonAccessLinkService(
 
     private fun LessonAccessLinkEntity.toResponse(): LessonAccessLinkResponse {
         val alias = tokenService.deriveAlias(lessonId, revision, keyVersion)
-        val ruUrl = originPolicy.compactUrl(originPolicy.rfOrigin, alias)
-        val schoolUrl = originPolicy.compactUrl(originPolicy.directOrigin, alias)
+        val code = LessonCodeFormat.display(tokenService.deriveCode(lessonId, revision, keyVersion))
+        val ruUrl = originPolicy.codeUrl(originPolicy.rfOrigin, code)
+        val schoolUrl = originPolicy.codeUrl(originPolicy.directOrigin, code)
         return LessonAccessLinkResponse(
             lessonId = lessonId,
             url = ruUrl,
             alias = alias,
+            code = code,
             defaultOrigin = "RU",
             urls = LessonAccessLinkUrls(ru = ruUrl, school = schoolUrl),
             revision = revision,
@@ -182,10 +201,10 @@ class LessonAccessLinkService(
         )
     }
 
-    private fun ensureAliasHash(link: LessonAccessLinkEntity): LessonAccessLinkEntity {
-        if (link.aliasHash != null) return link
-        val alias = tokenService.deriveAlias(link.lessonId, link.revision, link.keyVersion)
-        link.aliasHash = tokenService.hash(alias)
+    private fun ensureCodeHashes(link: LessonAccessLinkEntity): LessonAccessLinkEntity {
+        if (link.aliasHash != null && link.shortCodeHash != null) return link
+        if (link.aliasHash == null) link.aliasHash = tokenService.hash(tokenService.deriveAlias(link.lessonId, link.revision, link.keyVersion))
+        if (link.shortCodeHash == null) link.shortCodeHash = tokenService.codeHash(tokenService.deriveCode(link.lessonId, link.revision, link.keyVersion))
         return linkRepo.save(link)
     }
 
@@ -209,6 +228,7 @@ class LessonAccessLinkService(
     private fun invalidLink() = ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.LESSON_ACCESS_INVALID)
 
     private companion object {
+        const val CODE_STARTS_PER_ADDRESS_HOUR = 60
         val closedStatuses = setOf(MetaData.LessonStatuses.COMPLETED, MetaData.LessonStatuses.CANCELLED)
     }
 }

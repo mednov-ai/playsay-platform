@@ -113,6 +113,7 @@ class LessonTranslationService(
     private val studentProfileRepo: StudentProfileRepo,
     private val userRepo: AppUserRepo,
     private val credentials: LessonTranslationCredentialProvider,
+    private val lessonAccess: LessonAccessDecision,
 ) {
     @Transactional(readOnly = true)
     fun createSession(
@@ -139,7 +140,9 @@ class LessonTranslationService(
         val student = userRepo.findById(participant.userId).orElse(null)
             ?: conflict(MetaData.ErrorCodes.LESSON_TRANSLATION_PARTICIPANTS_INVALID)
         val actorSubject = authentication.token.subject
-        if (actorSubject != teacher.keycloakSubject && actorSubject != participant.subject) {
+        if ((actorSubject != teacher.keycloakSubject && actorSubject != participant.subject) ||
+            lessonAccess.isKicked(lessonId, authentication)
+        ) {
             throw ProjectResponseException.localized(
                 HttpStatus.FORBIDDEN,
                 MetaData.ErrorCodes.LESSON_TRANSLATION_ACCESS_DENIED,

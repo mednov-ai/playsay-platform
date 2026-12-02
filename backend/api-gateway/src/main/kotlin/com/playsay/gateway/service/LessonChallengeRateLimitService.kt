@@ -8,6 +8,8 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
 
 @Service
 class LessonChallengeRateLimitService(
@@ -22,6 +24,10 @@ class LessonChallengeRateLimitService(
             Dimension("email", emailDigest, 5),
             Dimension("address", clientAddress, 30),
         ).all(::consume)
+
+    /** Consumes one request from an hourly bucket; callers pass already non-sensitive or protected values. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    fun consume(kind: String, value: String, maximum: Int): Boolean = consume(Dimension(kind, value, maximum))
 
     private fun consume(dimension: Dimension): Boolean {
         val now = Instant.now(clock)

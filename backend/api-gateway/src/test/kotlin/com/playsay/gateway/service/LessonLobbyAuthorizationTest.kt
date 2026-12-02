@@ -194,6 +194,9 @@ class LessonLobbyAuthorizationTest {
             audit,
             tokenService,
             Clock.fixed(now, ZoneOffset.UTC),
+            LessonEntryAttemptGuard(attemptRepo, tokenService),
+            mock(LessonGuestAccessService::class.java),
+            mock(LessonAccessDecision::class.java),
         )
         return Fixture(service, attemptRepo, participantRepo, lessonRepo, authorization, admission, handoff, audit, tokenService)
     }

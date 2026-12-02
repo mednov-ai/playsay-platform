@@ -170,18 +170,30 @@ class ScheduledLessonAccessControllerTest : ScheduledLessonControllerTestFixture
             LessonCompactAccessStartRequest(link.alias),
         )
 
+        val code = requireNotNull(link.code)
+        val typed = lessonAccessController.startByCode(
+            "https://online.honey.school",
+            com.playsay.gateway.dto.LessonCodeAccessStartRequest(" ${code.lowercase()} "),
+            org.springframework.mock.web.MockHttpServletRequest(),
+        )
+
         assertEquals("RU", link.defaultOrigin)
-        assertEquals("https://online.honeyschool.ru/l#${link.alias}", link.url)
-        assertEquals("https://online.honeyschool.ru/l#${link.alias}", link.urls.ru)
-        assertEquals("https://online.honey.school/l#${link.alias}", link.urls.school)
+        assertTrue(code.matches(Regex("[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}")))
+        assertEquals("https://online.honeyschool.ru/l/$code", link.url)
+        assertEquals("https://online.honeyschool.ru/l/$code", link.urls.ru)
+        assertEquals("https://online.honey.school/l/$code", link.urls.school)
+        // Links shared before the short code keep working through the 16-character alias.
         assertEquals(16, link.alias.length)
         assertNotEquals(ru.attemptId, school.attemptId)
+        assertEquals(lesson.id, typed.lessonId)
         assertEquals(
             setOf("https://online.honeyschool.ru", "https://online.honey.school"),
             lessonEntryAttemptRepo.findAll().mapNotNull { it.requestOrigin }.toSet(),
         )
         val persisted = lessonAccessLinkRepo.findAll().single()
         assertNotNull(persisted.aliasHash)
+        assertNotNull(persisted.shortCodeHash)
+        assertNotEquals(code, persisted.shortCodeHash)
         assertNotEquals(link.alias, persisted.aliasHash)
     }
 

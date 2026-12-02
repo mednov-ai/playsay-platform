@@ -7,6 +7,8 @@ import com.playsay.gateway.realtime.*
 import com.playsay.gateway.repo.*
 import com.playsay.gateway.repo.schedule.*
 import com.playsay.gateway.utils.MetaData
+import com.playsay.gateway.utils.isLessonGuest
+import com.playsay.gateway.dto.LessonGuestSettingsRequest
 import com.playsay.gateway.utils.requireSubject
 import java.time.Instant
 import java.util.UUID
@@ -26,6 +28,7 @@ class ScheduledLessonStore(
     private val appUserRepo: AppUserRepo,
     private val userProfileStore: UserProfileStore,
     private val authorizationService: ScheduledLessonAuthorizationService,
+    private val lessonAccess: LessonAccessDecision,
     private val studentAccessService: ScheduledLessonStudentAccessService,
     private val lessonReminderService: LessonReminderService,
     private val lessonEmailReminderRepo: LessonEmailReminderRepo,
@@ -33,6 +36,7 @@ class ScheduledLessonStore(
     private val lessonAccessLinkService: LessonAccessLinkService,
     private val materialAssignmentService: ScheduledLessonMaterialAssignmentService,
     private val eventPublisher: ApplicationEventPublisher,
+    private val guestSeatRepo: com.playsay.gateway.repo.LessonGuestSeatRepo,
     private val clock: java.time.Clock = java.time.Clock.systemUTC(),
 ) {
     @Transactional(readOnly = true)
@@ -53,6 +57,7 @@ class ScheduledLessonStore(
     @Transactional(readOnly = true)
     fun get(authentication: JwtAuthenticationToken, lessonId: UUID): ScheduledLessonResponse =
         findVisible(authentication, lessonId)?.withParticipants()?.withAccessPermission(authentication, authorizationService)
+            ?.let { lesson -> if (authentication.isLessonGuest()) lesson.copy(participants = emptyList()) else lesson }
             ?: throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.SCHEDULED_LESSON_NOT_FOUND)
 
     @Transactional
@@ -66,6 +71,7 @@ class ScheduledLessonStore(
         values.participantAssignments.forEach { assignment -> validateMaterialId(authentication, assignment.materialId) }
         val participants = participants(values.participantSubjects)
         val materialAssignments = participantMaterialAssignments(values, participants)
+        val guestSettings = LessonGuestSettingsPolicy.validate(request.guestAccess ?: LessonGuestSettingsRequest(false), values.type, participants.size)
         val now = clock.instant()
         val occurrences = values.occurrences()
         val recurrenceSeriesId = values.recurrence?.let { UUID.randomUUID() }
@@ -104,7 +110,7 @@ class ScheduledLessonStore(
                     livekitRoomName = "lesson-$id",
                     createdAt = now,
                     updatedAt = now,
-                ),
+                ).also { lesson -> LessonGuestSettingsPolicy.apply(lesson, guestSettings) },
             )
             replaceParticipants(id, participants, materialAssignments)
             lessonReminderService.rebuildPendingReminders(
@@ -173,6 +179,7 @@ class ScheduledLessonStore(
         lesson.status = values.status
         lesson.type = values.type
         lesson.workMode = values.workMode
+        LessonGuestSettingsPolicy.update(lesson, request.guestAccess, participants.size)
         lesson.updatedAt = Instant.now()
         lessonRepo.saveAndFlush(lesson)
 
@@ -275,12 +282,7 @@ class ScheduledLessonStore(
             return null
         }
 
-        val isParticipant = lessonParticipantRepo.countByLessonIdAndStudentSubject(
-            lessonId = lessonId,
-            subject = authentication.token.requireSubject(),
-        ) > 0
-
-        return lesson.takeIf { isParticipant }
+        return lesson.takeIf { lessonAccess.participation(authentication, lessonId) != null }
     }
 
     private fun List<ScheduledLessonRow>.withParticipants(): List<ScheduledLessonResponse> {
@@ -301,7 +303,10 @@ class ScheduledLessonStore(
             return emptyList()
         }
 
-        return lessonParticipantRepo.findParticipantRowsByLessonIds(lessonIds)
+        // Admitted guests have participant rows for classroom queries but are not roster members.
+        val guestSubjects = lessonIds.flatMap { lessonId -> guestSeatRepo.findByLessonIdOrderBySeatNoAsc(lessonId) }
+            .mapNotNullTo(hashSetOf()) { seat -> seat.guestSubject }
+        return lessonParticipantRepo.findParticipantRowsByLessonIds(lessonIds).filter { row -> row.subject !in guestSubjects }
     }
 
     private fun participants(subjects: List<String>): List<ScheduledParticipant> {
@@ -310,6 +315,7 @@ class ScheduledLessonStore(
             return emptyList()
         }
         val users = appUserRepo.findByKeycloakSubjectIn(cleanedSubjects)
+            .filter { user -> user.accountKind != MetaData.AccountKinds.LESSON_GUEST }
             .associate { user -> user.keycloakSubject to user.id }
 
         val missingSubjects = cleanedSubjects.filter { subject -> subject !in users }
@@ -373,7 +379,8 @@ class ScheduledLessonStore(
         participants: List<ScheduledParticipant>,
         materialAssignments: Map<String, UUID>,
     ) {
-        lessonParticipantRepo.deleteByLessonId(lessonId)
+        val guestUserIds = guestSeatRepo.findByLessonIdOrderBySeatNoAsc(lessonId).mapNotNullTo(hashSetOf()) { seat -> seat.appUserId }
+        lessonParticipantRepo.deleteAll(lessonParticipantRepo.findByLessonId(lessonId).filter { row -> row.studentUserId !in guestUserIds })
         lessonParticipantRepo.flush()
         lessonParticipantRepo.saveAll(
             participants.map { participant ->

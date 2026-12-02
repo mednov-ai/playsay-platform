@@ -5,6 +5,7 @@ import com.playsay.gateway.dto.LessonAuthAssertionRequest
 import com.playsay.gateway.client.RegistrationGateway
 import com.playsay.gateway.entity.LessonEntryAttemptEntity
 import com.playsay.gateway.repo.LessonEntryAttemptRepo
+import com.playsay.gateway.repo.LessonGuestSeatRepo
 import com.playsay.gateway.repo.schedule.LessonParticipantRepo
 import com.playsay.gateway.repo.schedule.LessonRepo
 import com.playsay.gateway.utils.MetaData
@@ -27,9 +28,13 @@ class LessonAssertionHandoffService(
     private val clock: Clock,
     @param:Value("\${playsay.lesson-access.oidc-client-id:playsay-web}") private val clientId: String,
     @param:Value("\${playsay.lesson-access.environment-issuer:}") private val issuer: String,
+    private val guestSeatRepo: LessonGuestSeatRepo,
+    @param:Value("\${playsay.lesson-guest.client-id:playsay-lesson-guest}") private val guestClientId: String = "playsay-lesson-guest",
+    @param:Value("\${playsay.lesson-guest.issuer-uri:}") private val guestIssuer: String = "",
 ) {
     @Transactional
     fun issue(attempt: LessonEntryAttemptEntity): LessonAccessAttemptResponse {
+        if (attempt.requestKind == LessonGuestRequestKinds.GUEST) return issueGuest(attempt)
         val now = Instant.now(clock)
         val subject = attempt.targetSubject ?: return response(attempt, "CONFIRMATION_REQUIRED")
         val lesson = lessonRepo.findById(attempt.lessonId).orElse(null) ?: return response(attempt, "CLOSED")
@@ -67,6 +72,45 @@ class LessonAssertionHandoffService(
             status = "AUTHORIZATION_READY",
             lessonId = attempt.lessonId,
             authorizationUrl = "$requestOrigin/lesson-access/${attempt.lessonId}/auth#assertion=${assertion.handle}",
+        )
+    }
+
+    /** Guest handoff: a one-time assertion bound to the guest realm client, never remembered. */
+    private fun issueGuest(attempt: LessonEntryAttemptEntity): LessonAccessAttemptResponse {
+        val now = Instant.now(clock)
+        val subject = attempt.targetSubject ?: return response(attempt, "WAITING_FOR_TEACHER")
+        val seat = guestSeatRepo.findByAttemptId(attempt.id)
+        val lesson = lessonRepo.findById(attempt.lessonId).orElse(null)
+        if (seat == null || seat.guestSubject != subject || seat.state != LessonGuestSeatStates.ADMITTED ||
+            lesson == null || !lesson.guestAccessEnabled || lesson.status in closedStatuses || guestIssuer.isBlank()
+        ) {
+            return response(attempt, "CLOSED")
+        }
+        if (attempt.assertionIssuedAt != null) return response(attempt, "AUTHORIZATION_ALREADY_ISSUED")
+        val requestOrigin = originPolicy.resolve(attempt.requestOrigin ?: "") ?: return response(attempt, "CLOSED")
+        val assertion = registrationGateway.createLessonAuthAssertion(
+            LessonAuthAssertionRequest(
+                subject = subject,
+                browserAttemptId = attempt.id,
+                clientId = guestClientId,
+                issuer = guestIssuer,
+                callback = originPolicy.guestCallback(requestOrigin),
+                rememberMe = false,
+                accountKind = MetaData.AccountKinds.LESSON_GUEST,
+            ),
+        )
+        attempt.assertionIssuedAt = now
+        attempt.state = "ASSERTION_ISSUED"
+        attempt.updatedAt = now
+        attemptRepo.save(attempt)
+        auditService.record(attempt.lessonId, LessonAccessAuditEvent.ASSERTION_ISSUED, LessonAccessAuditOutcome.ACCEPTED, LessonAccessActorKind.SYSTEM)
+        return LessonAccessAttemptResponse(
+            attempt.id,
+            status = "AUTHORIZATION_READY",
+            lessonId = attempt.lessonId,
+            authorizationUrl = "$requestOrigin/lesson-guest/${attempt.lessonId}/auth#assertion=${assertion.handle}",
+            guestAccess = true,
+            accountKind = MetaData.AccountKinds.LESSON_GUEST,
         )
     }
 

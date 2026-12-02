@@ -19,6 +19,8 @@ data class ScheduledLessonRequest(
     val participantSubjects: List<String> = emptyList(),
     val participantAssignments: List<ScheduledLessonMaterialAssignmentRequest> = emptyList(),
     val recurrence: ScheduledLessonRecurrenceRequest? = null,
+    /** Guest seats and automatic guest admission; null on update keeps the current settings. */
+    val guestAccess: LessonGuestSettingsRequest? = null,
 )
 
 data class ScheduledLessonScheduleUpdateRequest(

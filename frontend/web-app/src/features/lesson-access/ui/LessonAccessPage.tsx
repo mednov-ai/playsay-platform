@@ -1,14 +1,16 @@
-import { Clock3, KeyRound, Loader2, Mail, Users } from "lucide-react";
+import { Clock3, KeyRound, Loader2, Mail, UserRound, Users } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useAppTheme } from "../../../app/AppProviders";
 import { Button } from "../../../components/ui/button";
 import {
   getLessonAccessStatus,
   requestLessonEmailCode,
+  requestLessonGuest,
   requestLessonLobby,
   resumeRememberedLessonAccess,
   startCompactLessonAccess,
   startLessonAccess,
+  startLessonCodeAccess,
   verifyLessonEmailCode,
   type LessonAccessAttempt,
 } from "../../../shared/api/lessonAccess";
@@ -20,10 +22,13 @@ import { BrandMark } from "../../../shared/ui/BrandMark";
 import { FormField } from "../../../shared/ui/FormField";
 import { accountLabelFromIdToken, lessonTokenFromHash, stepForStatus, type LessonEntryStep } from "../model/state";
 import { isApiStatus } from "../../../shared/api/errors";
+import { isValidGuestName, kickedGuestAttempt, normalizeGuestName, rememberGuestAttempt } from "../model/guest";
+
+const codeStorageKey = "honey.lesson-access.code";
 
 type AttemptBinding = { id: string; secret: string };
 
-export function LessonAccessPage({ lessonId }: { lessonId?: string }) {
+export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: string; code?: string }) {
   const { t, i18n } = useAppTranslation();
   const theme = useAppTheme();
   const lastResolution = useRef<string | null>(null);
@@ -36,6 +41,11 @@ export function LessonAccessPage({ lessonId }: { lessonId?: string }) {
   const [rememberMe, setRememberMe] = useState(false);
   const [busy, setBusy] = useState(false);
   const [showLobby, setShowLobby] = useState(false);
+  const [showGuest, setShowGuest] = useState(false);
+  const [guestOffered, setGuestOffered] = useState(false);
+  const [guestName, setGuestName] = useState("");
+  const [typedCode, setTypedCode] = useState("");
+  const [codeRejected, setCodeRejected] = useState(false);
   const [linkAccepted, setLinkAccepted] = useState(false);
   const [activeAccountMismatch, setActiveAccountMismatch] = useState(false);
   const [resolutionRevision, setResolutionRevision] = useState(0);
@@ -46,12 +56,19 @@ export function LessonAccessPage({ lessonId }: { lessonId?: string }) {
   const silentAttemptKey = compact ? "honey.lesson-access.silent:compact" : `honey.lesson-access.silent:${lessonId}`;
 
   useEffect(() => {
+    if (linkCode) {
+      // The code stays out of the address bar, history and referrers once the page has read it.
+      window.sessionStorage.setItem(codeStorageKey, linkCode);
+      window.history.replaceState({}, document.title, "/l");
+      return;
+    }
     const fragmentToken = tokenFromFragment(compact);
     if (fragmentToken) window.sessionStorage.setItem(pendingTokenKey, fragmentToken);
     clearFragment();
-    const token = fragmentToken ?? window.sessionStorage.getItem(pendingTokenKey);
+    const storedCode = compact && !fragmentToken ? window.sessionStorage.getItem(codeStorageKey) : null;
+    const token = fragmentToken ?? storedCode ?? window.sessionStorage.getItem(pendingTokenKey);
     if (!token) {
-      setStep("error");
+      setStep(compact ? "enter-code" : "error");
       return;
     }
     const resolutionKey = `${resolutionRevision}:${token}`;
@@ -63,7 +80,9 @@ export function LessonAccessPage({ lessonId }: { lessonId?: string }) {
       return;
     }
     window.sessionStorage.removeItem(silentAttemptKey);
-    const start = compact ? startCompactLessonAccess(token) : startLessonAccess(lessonId, token);
+    const start = storedCode
+      ? startLessonCodeAccess(storedCode)
+      : compact ? startCompactLessonAccess(token) : startLessonAccess(lessonId, token);
     void start
       .then(async (result) => {
         if (!result.attemptSecret) throw new Error("attempt secret missing");
@@ -71,6 +90,8 @@ export function LessonAccessPage({ lessonId }: { lessonId?: string }) {
         if (!activeLessonId) throw new Error("lesson id missing");
         setResolvedLessonId(activeLessonId);
         setLinkAccepted(true);
+        setCodeRejected(false);
+        setGuestOffered(Boolean(result.guestAccess));
         setActiveAccountMismatch(false);
         const binding = { id: result.attemptId, secret: result.attemptSecret };
         setAttempt(binding);
@@ -89,8 +110,16 @@ export function LessonAccessPage({ lessonId }: { lessonId?: string }) {
         }
         acceptResult(result, setStep);
       })
-      .catch(() => setStep("error"));
-  }, [compact, entryPath, lessonId, pendingTokenKey, resolutionRevision, silentAttemptKey]);
+      .catch(() => {
+        if (storedCode) {
+          window.sessionStorage.removeItem(codeStorageKey);
+          setCodeRejected(true);
+          setStep("enter-code");
+          return;
+        }
+        setStep("error");
+      });
+  }, [compact, entryPath, lessonId, linkCode, pendingTokenKey, resolutionRevision, silentAttemptKey]);
 
   useEffect(() => {
     function restartForNewFragment() {
@@ -163,6 +192,39 @@ export function LessonAccessPage({ lessonId }: { lessonId?: string }) {
     }
   }
 
+  function submitTypedCode(event: FormEvent) {
+    event.preventDefault();
+    const value = typedCode.trim();
+    if (!value) return;
+    window.sessionStorage.setItem(codeStorageKey, value);
+    window.sessionStorage.removeItem(pendingTokenKey);
+    setStep("starting");
+    setResolutionRevision((revision) => revision + 1);
+  }
+
+  async function submitGuest(event: FormEvent) {
+    event.preventDefault();
+    if (!attempt || !resolvedLessonId || !isValidGuestName(guestName)) return;
+    setBusy(true);
+    try {
+      rememberGuestAttempt(resolvedLessonId, attempt.id);
+      const result = await requestLessonGuest(
+        resolvedLessonId,
+        attempt.id,
+        attempt.secret,
+        normalizeGuestName(guestName),
+        kickedGuestAttempt(resolvedLessonId),
+      );
+      window.sessionStorage.removeItem(pendingTokenKey);
+      window.sessionStorage.removeItem(codeStorageKey);
+      acceptResult(result, setStep);
+    } catch {
+      setStep("error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function useAnotherAccount() {
     const logoutUrl = new URL(buildLogoutUrl(authConfig));
     logoutUrl.searchParams.set("post_logout_redirect_uri", `${window.location.origin}${entryPath}`);
@@ -214,7 +276,39 @@ export function LessonAccessPage({ lessonId }: { lessonId?: string }) {
             {step === "closed" ? <Status text={t("registration.lessonAccess.closed")} /> : null}
             {step === "error" ? <Status text={t("registration.lessonAccess.error")} /> : null}
 
-            {step === "choose" && !showLobby ? (
+            {step === "enter-code" ? (
+              <form className="grid gap-4" onSubmit={submitTypedCode}>
+                {codeRejected ? <Status text={t("registration.lessonAccess.codeRejected")} /> : null}
+                <FormField label={t("registration.lessonAccess.lessonCodeLabel")}>
+                  <input
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    className={`${inputClass} font-mono uppercase tracking-[0.2em]`}
+                    maxLength={16}
+                    placeholder="XXXXX-XXXXX"
+                    required
+                    spellCheck={false}
+                    value={typedCode}
+                    onChange={(event) => setTypedCode(event.target.value)}
+                  />
+                </FormField>
+                <p className="text-sm text-muted-foreground">{t("registration.lessonAccess.lessonCodeHint")}</p>
+                <Button disabled={busy} type="submit">{t("registration.lessonAccess.lessonCodeSubmit")}</Button>
+              </form>
+            ) : null}
+
+            {step === "choose" && showGuest ? (
+              <form className="grid gap-4" onSubmit={submitGuest}>
+                <FormField label={t("registration.lessonAccess.guestNameLabel")}>
+                  <input className={inputClass} autoComplete="nickname" maxLength={60} required value={guestName} onChange={(event) => setGuestName(event.target.value)} />
+                </FormField>
+                <p className="text-sm text-muted-foreground">{t("registration.lessonAccess.guestPrivacy")}</p>
+                <Button disabled={busy || !isValidGuestName(guestName)} type="submit"><UserRound className="h-4 w-4" />{t("registration.lessonAccess.guestSubmit")}</Button>
+                <Button disabled={busy} onClick={() => setShowGuest(false)} type="button" variant="outline">{t("registration.lessonAccess.useEmail")}</Button>
+              </form>
+            ) : null}
+
+            {step === "choose" && !showLobby && !showGuest ? (
               <form className="grid gap-4" onSubmit={submitEmail}>
                 <FormField label={t("registration.lessonAccess.emailLabel")}>
                   <input className={inputClass} autoComplete="email" required type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
@@ -223,10 +317,15 @@ export function LessonAccessPage({ lessonId }: { lessonId?: string }) {
                 <Button disabled={busy} onClick={() => setShowLobby(true)} type="button" variant="outline">
                   <Users className="h-4 w-4" />{t("registration.lessonAccess.noEmail")}
                 </Button>
+                {guestOffered ? (
+                  <Button disabled={busy} onClick={() => setShowGuest(true)} type="button" variant="outline">
+                    <UserRound className="h-4 w-4" />{t("registration.lessonAccess.joinAsGuest")}
+                  </Button>
+                ) : null}
               </form>
             ) : null}
 
-            {step === "choose" && showLobby ? (
+            {step === "choose" && showLobby && !showGuest ? (
               <form className="grid gap-4" onSubmit={submitLobby}>
                 <FormField label={t("registration.lessonAccess.lobbyLabel")}>
                   <input className={inputClass} maxLength={120} required value={displayLabel} onChange={(event) => setDisplayLabel(event.target.value)} />

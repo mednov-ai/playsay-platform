@@ -25,6 +25,7 @@ class LessonAccessAuditPrivacyTest {
                 "LOBBY_REQUESTED", "LOBBY_APPROVED", "LOBBY_DENIED",
                 "STUDENT_KICKED", "STUDENT_READMITTED", "ASSERTION_ISSUED", "SESSION_REVOKED",
                 "REMEMBERED_SESSION_REJECTED", "CONFIRMATION_ABANDONED",
+                "GUEST_REQUESTED", "GUEST_ADMITTED", "GUEST_AUTO_ADMITTED", "GUEST_KICKED",
             ),
             LessonAccessAuditEvent.entries.map(Enum<*>::name).toSet(),
         )

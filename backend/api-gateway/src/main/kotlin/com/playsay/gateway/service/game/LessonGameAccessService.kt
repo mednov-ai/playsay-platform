@@ -3,7 +3,7 @@ package com.playsay.gateway.service.game
 import com.playsay.gateway.dto.LessonGameLaunchResponse
 import com.playsay.gateway.repo.game.HtmlGameRepository
 import com.playsay.gateway.repo.schedule.LessonRepo
-import com.playsay.gateway.service.LessonAdmissionGuard
+import com.playsay.gateway.service.LessonAccessDecision
 import com.playsay.gateway.service.ScheduledLessonAuthorizationService
 import com.playsay.gateway.service.ScheduledLessonStore
 import com.playsay.gateway.service.isLessonInsideAccessWindow
@@ -18,7 +18,7 @@ class LessonGameAccessService(
     private val lessons: ScheduledLessonStore,
     private val lessonRepo: LessonRepo,
     private val authorization: ScheduledLessonAuthorizationService,
-    private val admissions: LessonAdmissionGuard,
+    private val admissions: LessonAccessDecision,
     private val repository: HtmlGameRepository,
     private val compatibility: GameProtocolCompatibilityService,
 ) {

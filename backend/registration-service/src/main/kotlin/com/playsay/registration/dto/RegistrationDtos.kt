@@ -3,6 +3,7 @@ package com.playsay.registration.dto
 import com.fasterxml.jackson.annotation.JsonInclude
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
 import java.time.Instant
 import java.util.UUID
@@ -92,6 +93,8 @@ data class LessonAuthAssertionCreateRequest(
     @field:NotBlank @field:Size(max = 1024)
     val callback: String,
     val rememberMe: Boolean = false,
+    @field:Pattern(regexp = "USER|LESSON_GUEST")
+    val accountKind: String = "USER",
 )
 
 data class LessonAuthAssertionCreateResponse(
@@ -113,4 +116,15 @@ data class LessonAuthAssertionRedeemRequest(
 data class LessonAuthAssertionRedeemResponse(
     val subject: String,
     val rememberMe: Boolean,
+    val accountKind: String = "USER",
+)
+
+data class LessonGuestProvisionRequest(
+    val lessonId: UUID,
+    val attemptId: UUID,
+    val expiresAt: Instant,
+)
+
+data class LessonGuestProvisionResponse(
+    val subject: String,
 )

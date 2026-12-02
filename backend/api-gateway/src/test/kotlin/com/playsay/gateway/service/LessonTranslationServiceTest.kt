@@ -33,7 +33,8 @@ class LessonTranslationServiceTest {
     private val studentProfileRepo = mock(StudentProfileRepo::class.java)
     private val userRepo = mock(AppUserRepo::class.java)
     private val credentials = mock(LessonTranslationCredentialProvider::class.java)
-    private val service = LessonTranslationService(lessonRepo, participantRepo, studentProfileRepo, userRepo, credentials)
+    private val lessonAccess = mock(LessonAccessDecision::class.java)
+    private val service = LessonTranslationService(lessonRepo, participantRepo, studentProfileRepo, userRepo, credentials, lessonAccess)
 
     @Test
     fun `teacher receives English translation credential for the student track`() {
@@ -90,6 +91,20 @@ class LessonTranslationServiceTest {
 
         assertEquals(HttpStatus.FORBIDDEN, error.statusCode)
         assertEquals(MetaData.ErrorCodes.LESSON_TRANSLATION_ACCESS_DENIED, error.errorCode)
+    }
+
+    @Test
+    fun `kicked student cannot mint a translation credential`() {
+        val fixture = individualLesson(studentLocale = "ru")
+        val studentAuthentication = authentication(fixture.student.keycloakSubject)
+        `when`(lessonAccess.isKicked(fixture.lesson.id, studentAuthentication)).thenReturn(true)
+
+        val error = assertFailsWith<ProjectResponseException> {
+            service.createSession(studentAuthentication, fixture.lesson.id)
+        }
+
+        assertEquals(HttpStatus.FORBIDDEN, error.statusCode)
+        verifyNoInteractions(credentials)
     }
 
     @Test

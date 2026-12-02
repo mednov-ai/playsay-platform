@@ -122,11 +122,16 @@ export function isStudentInvitePath(pathname: string): boolean {
 
 export type LessonAccessRoute =
   | { kind: "compact"; auth: false }
+  | { kind: "code"; code: string; auth: false }
   | { kind: "legacy"; lessonId: string; auth: boolean };
 
 export function lessonAccessRouteFromPath(pathname: string): LessonAccessRoute | null {
   if (/^\/l\/?$/.test(pathname)) {
     return { kind: "compact", auth: false };
+  }
+  const code = /^\/l\/([0-9A-Za-z-]{10,16})\/?$/.exec(pathname);
+  if (code) {
+    return { kind: "code", code: decodeURIComponent(code[1]), auth: false };
   }
   const match = /^\/lesson-access\/([^/]+)(\/auth)?\/?$/.exec(pathname);
   return match ? { kind: "legacy", lessonId: decodeURIComponent(match[1]), auth: Boolean(match[2]) } : null;
@@ -156,4 +161,21 @@ export function registrationRouteFromPath(pathname: string): RegistrationRoute |
     return { kind: "reset-password" };
   }
   return null;
+}
+
+export type LessonGuestRoute =
+  | { kind: "auth"; lessonId: string }
+  | { kind: "callback" }
+  | { kind: "classroom"; lessonId: string };
+
+export function lessonGuestClassroomPath(lessonId: string): string {
+  return `/lesson-guest/${encodeURIComponent(lessonId)}/classroom`;
+}
+
+export function lessonGuestRouteFromPath(pathname: string): LessonGuestRoute | null {
+  if (/^\/lesson-guest\/callback\/?$/.test(pathname)) return { kind: "callback" };
+  const match = /^\/lesson-guest\/([^/]+)\/(auth|classroom)\/?$/.exec(pathname);
+  if (!match) return null;
+  const lessonId = decodeURIComponent(match[1]);
+  return match[2] === "auth" ? { kind: "auth", lessonId } : { kind: "classroom", lessonId };
 }

@@ -1,16 +1,20 @@
-import { useEffect, useState } from "react";
-import { Ban, Check, Copy, Loader2, RefreshCw, RotateCw, UserCheck, UserX } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Ban, Check, Copy, Loader2, RefreshCw, RotateCw, UserCheck, UserRound, UserX } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import type { ScheduledLesson } from "../../../shared/api/playsay";
 import {
+  admitLessonGuest,
   approveLessonLobby,
   changeLessonAdmission,
   denyLessonLobby,
   fetchLessonAdmissions,
   revokeLessonAccessLink,
   rotateLessonAccessLink,
+  updateLessonGuestSettings,
   type LessonAdmissionOverview,
+  type LessonGuestSettings,
 } from "../../../shared/api/lessonAccess";
+import { LessonGuestSettingsFields } from "./LessonGuestSettingsFields";
 import { fetchLessonAccessLink } from "../../../shared/api/schedule";
 import { useAppTranslation } from "../../../shared/i18n";
 import { copyTextFromPromise } from "../../../shared/lib/clipboard";
@@ -22,11 +26,25 @@ export function LessonAdmissionPanel({ lesson }: { lesson: ScheduledLesson }) {
   const [selection, setSelection] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState<string | null>(null);
+  const [guestDraft, setGuestDraft] = useState<LessonGuestSettings | null>(null);
+  const knownAutoSeats = useRef<Set<number> | null>(null);
+  const [lessonCode, setLessonCode] = useState<string | null>(null);
+
+  async function loadLessonCode() {
+    try {
+      setLessonCode((await fetchLessonAccessLink(lesson.id)).code ?? null);
+    } catch {
+      setLessonCode(null);
+    }
+  }
 
   async function refresh(silent = false) {
     if (!silent) setBusy(true);
     try {
-      setOverview(await fetchLessonAdmissions(lesson.id));
+      const next = await fetchLessonAdmissions(lesson.id);
+      announceAutomaticGuests(next);
+      setOverview(next);
       if (!silent) setMessage(null);
     } catch {
       if (!silent) setMessage(t("schedule.lessonAccessPanel.error"));
@@ -37,6 +55,7 @@ export function LessonAdmissionPanel({ lesson }: { lesson: ScheduledLesson }) {
 
   useEffect(() => {
     void refresh();
+    void loadLessonCode();
     const timer = window.setInterval(() => void refresh(true), 5000);
     return () => window.clearInterval(timer);
   }, [lesson.id]);
@@ -54,6 +73,35 @@ export function LessonAdmissionPanel({ lesson }: { lesson: ScheduledLesson }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  function announceAutomaticGuests(next: LessonAdmissionOverview) {
+    const autoSeats = (next.guests ?? []).filter((seat) => seat.admittedBy === "AUTO" && seat.state === "ADMITTED");
+    const previous = knownAutoSeats.current;
+    knownAutoSeats.current = new Set(autoSeats.map((seat) => seat.seatNo));
+    if (!previous) return;
+    const arrived = autoSeats.filter((seat) => !previous.has(seat.seatNo));
+    if (arrived.length > 0) {
+      setAnnouncement(t("schedule.lessonAccessPanel.guestAutoJoined", { name: arrived.map((seat) => seat.displayLabel).join(", ") }));
+    }
+  }
+
+  async function saveGuestSettings() {
+    if (!guestDraft) return;
+    await act(async () => {
+      const saved = await updateLessonGuestSettings(lesson.id, guestDraft);
+      setGuestDraft(null);
+      return saved;
+    }, "schedule.lessonAccessPanel.guestSettingsSaved");
+  }
+
+  const guestSettings = guestDraft ?? overview?.guestSettings ?? null;
+  const activeGuests = (overview?.guests ?? []).filter((seat) => seat.state === "ADMITTED");
+
+  async function copyCode() {
+    if (!lessonCode) return;
+    const result = await copyTextFromPromise(Promise.resolve(lessonCode));
+    setMessage(t(result.copied ? "schedule.lessonAccessPanel.codeCopied" : "schedule.lessonAccessPanel.copyFailed"));
   }
 
   async function copyLink(origin: LessonAccessOrigin) {
@@ -80,17 +128,55 @@ export function LessonAdmissionPanel({ lesson }: { lesson: ScheduledLesson }) {
       </div>
       <p className="mt-1 text-sm text-muted-foreground">{t("schedule.lessonAccessPanel.description")}</p>
 
+      {lessonCode ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-semibold">{t("schedule.lessonAccessPanel.lessonCode")}</span>
+          <strong className="rounded-lg bg-muted px-2 py-1 font-mono text-base tracking-wider" translate="no">{lessonCode}</strong>
+          <Button disabled={busy} onClick={() => void copyCode()} type="button" variant="outline"><Copy className="h-4 w-4" />{t("schedule.lessonAccessPanel.copyCode")}</Button>
+        </div>
+      ) : null}
+
       <div className="mt-3 flex flex-wrap gap-2">
         <Button disabled={busy} onClick={() => void copyLink("RU")} type="button" variant="outline"><Copy className="h-4 w-4" />{t("schedule.lessonAccessPanel.copyRu")}</Button>
         <Button disabled={busy} onClick={() => void copyLink("SCHOOL")} type="button" variant="outline"><Copy className="h-4 w-4" />{t("schedule.lessonAccessPanel.copySchool")}</Button>
-        <Button disabled={busy} onClick={() => void act(() => rotateLessonAccessLink(lesson.id), "schedule.lessonAccessPanel.rotated")} type="button" variant="outline"><RotateCw className="h-4 w-4" />{t("schedule.lessonAccessPanel.rotate")}</Button>
-        <Button disabled={busy} onClick={() => void act(() => revokeLessonAccessLink(lesson.id), "schedule.lessonAccessPanel.revoked")} type="button" variant="outline"><Ban className="h-4 w-4" />{t("schedule.lessonAccessPanel.revoke")}</Button>
+        <Button disabled={busy} onClick={() => void act(async () => {
+          const result = await rotateLessonAccessLink(lesson.id);
+          await loadLessonCode();
+          return result;
+        }, "schedule.lessonAccessPanel.rotated")} type="button" variant="outline"><RotateCw className="h-4 w-4" />{t("schedule.lessonAccessPanel.rotate")}</Button>
+        <Button disabled={busy} onClick={() => void act(async () => {
+          const result = await revokeLessonAccessLink(lesson.id);
+          setLessonCode(null);
+          return result;
+        }, "schedule.lessonAccessPanel.revoked")} type="button" variant="outline"><Ban className="h-4 w-4" />{t("schedule.lessonAccessPanel.revoke")}</Button>
       </div>
+
+      {guestSettings ? (
+        <div className="mt-4 grid gap-3 rounded-xl border border-border p-3">
+          <LessonGuestSettingsFields
+            disabled={busy}
+            lessonType={lesson.type}
+            onChange={setGuestDraft}
+            value={guestSettings}
+          />
+          {guestDraft ? (
+            <div className="flex gap-2">
+              <Button disabled={busy} onClick={() => void saveGuestSettings()} type="button">{t("common.actions.save")}</Button>
+              <Button disabled={busy} onClick={() => setGuestDraft(null)} type="button" variant="outline">{t("common.actions.cancel")}</Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="mt-4 grid gap-3">
         {overview?.pendingLobby.map((entry) => (
           <div className="rounded-xl border border-border p-3" key={entry.attemptId}>
             <strong className="text-sm">{entry.displayLabel}</strong>
+            {entry.guest ? (
+              <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-bold text-muted-foreground">
+                {t(entry.kickedGuestRetry ? "schedule.lessonAccessPanel.guestRetryBadge" : "schedule.lessonAccessPanel.guestBadge")}
+              </span>
+            ) : null}
             <select
               aria-label={t("schedule.lessonAccessPanel.mapStudent")}
               className="playsay-input mt-2"
@@ -109,12 +195,37 @@ export function LessonAdmissionPanel({ lesson }: { lesson: ScheduledLesson }) {
                 () => approveLessonLobby(lesson.id, entry.attemptId, selection[entry.attemptId]),
                 "schedule.lessonAccessPanel.approved",
               )} type="button"><Check className="h-4 w-4" />{t("schedule.lessonAccessPanel.approve")}</Button>
+              {entry.guest ? (
+                <Button disabled={busy} onClick={() => void act(
+                  () => admitLessonGuest(lesson.id, entry.attemptId),
+                  "schedule.lessonAccessPanel.guestAdmitted",
+                )} type="button" variant="outline"><UserRound className="h-4 w-4" />{t("schedule.lessonAccessPanel.admitGuest")}</Button>
+              ) : null}
               <Button disabled={busy} onClick={() => void act(() => denyLessonLobby(lesson.id, entry.attemptId), "schedule.lessonAccessPanel.denied")} type="button" variant="outline"><UserX className="h-4 w-4" />{t("schedule.lessonAccessPanel.deny")}</Button>
             </div>
           </div>
         ))}
         {overview && overview.pendingLobby.length === 0 ? <p className="text-sm text-muted-foreground">{t("schedule.lessonAccessPanel.noPending")}</p> : null}
       </div>
+
+      {activeGuests.length > 0 ? (
+        <div className="mt-4 grid gap-2">
+          <h3 className="text-sm font-extrabold">{t("schedule.lessonAccessPanel.guestsTitle")}</h3>
+          {activeGuests.map((seat) => (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/50 p-3" key={seat.seatNo}>
+              <span className="text-sm font-semibold">
+                {seat.displayLabel} · {t(seat.admittedBy === "AUTO" ? "schedule.lessonAccessPanel.guestJoinedAutomatically" : "schedule.lessonAccessPanel.guestBadge")}
+              </span>
+              {seat.subject ? (
+                <Button disabled={busy} onClick={() => void act(
+                  () => changeLessonAdmission(lesson.id, seat.subject as string, "kick"),
+                  "schedule.lessonAccessPanel.kicked",
+                )} type="button" variant="outline"><UserX className="h-4 w-4" />{t("schedule.lessonAccessPanel.kick")}</Button>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       <div className="mt-4 grid gap-2">
         {lesson.participants.map((participant) => {
@@ -135,6 +246,8 @@ export function LessonAdmissionPanel({ lesson }: { lesson: ScheduledLesson }) {
         })}
       </div>
       {message ? <p aria-live="polite" className="mt-3 text-xs font-semibold text-muted-foreground">{message}</p> : null}
+      <p aria-live="assertive" className="sr-only">{announcement}</p>
+      {announcement ? <p className="mt-2 text-xs font-bold text-primary">{announcement}</p> : null}
     </section>
   );
 }

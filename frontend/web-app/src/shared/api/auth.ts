@@ -60,22 +60,44 @@ export function defaultAuthIssuer(hostname = globalThis.location?.hostname ?? ""
   return "https://ops.play-and-say.ru:18443/keycloak/realms/playsay";
 }
 
-export const authConfig: AuthConfig = {
+export const schoolAuthConfig: AuthConfig = {
   issuer: import.meta.env.VITE_AUTH_ISSUER ?? defaultAuthIssuer(),
   clientId: import.meta.env.VITE_AUTH_CLIENT_ID ?? "playsay-web",
   redirectPath: import.meta.env.VITE_AUTH_REDIRECT_PATH ?? "/auth/callback",
 };
 
-const tokenStorageKey = "playsay.auth.tokens";
-const flowStorageKey = "playsay.auth.loginFlow";
-const completedFlowStorageKey = "playsay.auth.completedLoginFlow";
-const completedLoginReturnPathStorageKey = "playsay.auth.completedLoginReturnPath";
-const skipSilentLoginStorageKey = "playsay.auth.skipSilentLoginOnce";
+/** Every page under this prefix runs as an anonymous lesson guest against the isolated guest realm. */
+export const lessonGuestPathPrefix = "/lesson-guest/";
+
+export function isLessonGuestPath(pathname = globalThis.location?.pathname ?? ""): boolean {
+  return pathname.startsWith(lessonGuestPathPrefix);
+}
+
+export function lessonGuestIssuer(schoolIssuer: string): string {
+  return schoolIssuer.replace(/\/realms\/[^/]+\/?$/, "/realms/playsay-lesson-guest");
+}
+
+export const lessonGuestAuthConfig: AuthConfig = {
+  issuer: import.meta.env.VITE_LESSON_GUEST_ISSUER ?? lessonGuestIssuer(schoolAuthConfig.issuer),
+  clientId: import.meta.env.VITE_LESSON_GUEST_CLIENT_ID ?? "playsay-lesson-guest",
+  redirectPath: "/lesson-guest/callback",
+};
+
+const lessonGuestMode = isLessonGuestPath();
+// A guest page keeps its tokens apart, so entering as a guest never replaces the school session of this tab.
+export const authConfig: AuthConfig = lessonGuestMode ? lessonGuestAuthConfig : schoolAuthConfig;
+const authStoragePrefix = lessonGuestMode ? "playsay.lessonGuest.auth" : "playsay.auth";
+
+const tokenStorageKey = `${authStoragePrefix}.tokens`;
+const flowStorageKey = `${authStoragePrefix}.loginFlow`;
+const completedFlowStorageKey = `${authStoragePrefix}.completedLoginFlow`;
+const completedLoginReturnPathStorageKey = `${authStoragePrefix}.completedLoginReturnPath`;
+const skipSilentLoginStorageKey = `${authStoragePrefix}.skipSilentLoginOnce`;
 const themeStorageKey = "playsay.theme";
 const expirySkewMs = 30_000;
 const loginCompletionRequests = new Map<string, Promise<TokenSet>>();
 const authControllers = new Set<AbortController>();
-const recoveryStorageKey = "playsay.auth.recovery";
+const recoveryStorageKey = `${authStoragePrefix}.recovery`;
 let credentialGeneration = 0;
 let renewal: { key: string; promise: Promise<string | null>; controller: AbortController } | null = null;
 const authRequestDeadlineMs = 10_000;
@@ -619,9 +641,9 @@ export function safeReturnPath(value: string | null | undefined): string {
   if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return "/";
   try {
     const url = new URL(value, window.location.origin);
-    if (url.origin !== window.location.origin || url.pathname === "/auth/callback") return "/";
+    if (url.origin !== window.location.origin || url.pathname === "/auth/callback" || url.pathname === lessonGuestAuthConfig.redirectPath) return "/";
     if (["token", "code", "state", "access_token", "refresh_token", "lesson_assertion"].some((key) => url.searchParams.has(key))) return "/";
-    if (url.pathname === "/l" || url.pathname.startsWith("/lesson-access/")) return url.pathname;
+    if (url.pathname === "/l" || url.pathname.startsWith("/l/") || url.pathname.startsWith("/lesson-access/")) return url.pathname.startsWith("/l/") ? "/l" : url.pathname;
     if (/(?:^|[&#])(?:token|code|state|access_token|refresh_token)=/i.test(url.hash)) return `${url.pathname}${url.search}`;
     return `${url.pathname}${url.search}${url.hash}`;
   } catch { return "/"; }

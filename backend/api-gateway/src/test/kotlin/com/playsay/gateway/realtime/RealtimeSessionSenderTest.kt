@@ -35,7 +35,8 @@ class RealtimeSessionSenderTest {
 
     @Test
     fun `keeps the order of messages within one session`() {
-        val sender = RealtimeSessionSender(pool)
+        // Room for the whole batch: on a single-CPU runner the worker may not drain while the test publishes.
+        val sender = RealtimeSessionSender(pool, RealtimeSendLimits(maxQueuedMessages = 1_000, maxQueuedBytes = 1L shl 20))
         val session = ControlledSession()
         repeat(500) { index -> assertTrue(sender.send(session, "$index", "lessons") { }) }
 

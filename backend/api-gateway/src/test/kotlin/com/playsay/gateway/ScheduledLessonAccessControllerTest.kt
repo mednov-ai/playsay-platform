@@ -1,5 +1,6 @@
 package com.playsay.gateway
 
+import com.playsay.gateway.entity.LessonGuestSeatEntity
 import com.playsay.contract.registration.model.ManagedStudentInviteLookupResponse
 import com.playsay.contract.registration.model.ManagedStudentInviteRequest
 import com.playsay.contract.registration.model.ManagedStudentInviteResponse
@@ -395,6 +396,46 @@ class ScheduledLessonAccessControllerTest : ScheduledLessonControllerTestFixture
 
         assertEquals(HttpStatus.NO_CONTENT, scheduleController.delete(teacher, lesson.id).statusCode)
         assertEquals(emptyList(), scheduleController.list(teacher))
+    }
+
+    @Test
+    fun `deleting a lesson removes its guest identities before the seats cascade away`() {
+        val teacher = authentication(subject = "teacher-1", username = "teacher.one", role = "ROLE_TEACHER")
+        val lesson = scheduleController.create(
+            teacher,
+            ScheduledLessonRequest(
+                scheduledStart = Instant.parse("2026-05-25T10:00:00Z"),
+                scheduledEnd = Instant.parse("2026-05-25T10:45:00Z"),
+            ),
+        ).body!!
+        lessonGuestSeatRepo.save(LessonGuestSeatEntity(lessonId = lesson.id, seatNo = 1, guestSubject = "guest-live"))
+        lessonGuestSeatRepo.save(
+            LessonGuestSeatEntity(lessonId = lesson.id, seatNo = 2, guestSubject = "guest-gone", identityRemovedAt = Instant.parse("2026-05-25T10:50:00Z")),
+        )
+
+        assertEquals(HttpStatus.NO_CONTENT, scheduleController.delete(teacher, lesson.id).statusCode)
+
+        assertEquals(listOf("guest-live"), RecordingScheduledLessonRegistrationGateway.deletedLessonGuests)
+        assertFalse(lessonRepo.existsById(lesson.id))
+    }
+
+    @Test
+    fun `lesson with guests stays when their identities cannot be removed`() {
+        val teacher = authentication(subject = "teacher-1", username = "teacher.one", role = "ROLE_TEACHER")
+        val lesson = scheduleController.create(
+            teacher,
+            ScheduledLessonRequest(
+                scheduledStart = Instant.parse("2026-05-25T10:00:00Z"),
+                scheduledEnd = Instant.parse("2026-05-25T10:45:00Z"),
+            ),
+        ).body!!
+        lessonGuestSeatRepo.save(LessonGuestSeatEntity(lessonId = lesson.id, seatNo = 1, guestSubject = "guest-live"))
+        RecordingScheduledLessonRegistrationGateway.failLessonGuestDelete = true
+
+        assertFailsWith<RuntimeException> { scheduleController.delete(teacher, lesson.id) }
+
+        assertTrue(lessonRepo.existsById(lesson.id))
+        assertEquals(1, lessonGuestSeatRepo.findByLessonIdOrderBySeatNoAsc(lesson.id).size)
     }
 
     @Test

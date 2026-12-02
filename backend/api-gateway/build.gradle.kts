@@ -46,9 +46,12 @@ dependencies {
 tasks.withType<Test> {
     inputs.property("regionalRoutingHelmMatrix", providers.environmentVariable("REGIONAL_ROUTING_HELM_MATRIX").orElse(""))
     if (providers.gradleProperty("lowMemoryTests").isPresent) {
-        maxParallelForks = 1
+        // CI passes -PtestForks to match the CPUs of its build container; each fork keeps the 512m heap.
+        maxParallelForks = providers.gradleProperty("testForks").map(String::toInt).getOrElse(1)
         forkEvery = 8
         maxHeapSize = "512m"
+        // A rebuilt revision must run its tests again, for example after a flaky failure.
+        outputs.doNotCacheIf("CI test runs always execute") { true }
     }
 }
 

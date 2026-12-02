@@ -301,3 +301,56 @@ esac`);
     assert.notEqual(check(changed), 0);
   }
 });
+
+test('lesson guest Keycloak accepts only three SQLite findings and the verified CA fix for 01.008.04', t => {
+  const f = fixture(t);
+  const full = join(f.workspace, 'full.json');
+  const input = join(f.workspace, 'blocking.json');
+  const output = join(f.workspace, 'accepted.txt');
+  const rows = join(f.workspace, 'canonical-rows');
+  const ca = join(f.workspace, 'ca-rows');
+  writeFileSync(full, '{}');
+  writeFileSync(input, '{}');
+  f.writeExecutable('trivy', `
+case "$*" in *ca-certificates*) src="$TEST_CA" ;; *) src="$TEST_ROWS" ;; esac
+while [ "$1" != --output ]; do shift; done
+cp "$src" "$2"`);
+  f.writeExecutable('git', `
+shift 2
+case "$*" in
+  'rev-parse HEAD') echo "$TEST_HEAD" ;;
+  'rev-parse HEAD:backend/keycloak-lesson-authenticator') echo "$TEST_KEYCLOAK_TREE" ;;
+  'merge-base --is-ancestor d71009041b1efd159504651bc02b58c309cccfbe HEAD') exit "$TEST_ANCESTRY" ;;
+  *) exit 1 ;;
+esac`);
+  const matrix = [
+    'os-pkgs|redhat|HIGH|CVE-2026-91403|java-21-openjdk-headless|1:21.0.13.1.2-1.2.el9',
+    ...['119373', '119379', '119586'].map(id => `os-pkgs|redhat|HIGH|CVE-2026-${id}|sqlite-libs|3.34.1-11.el9_8`),
+  ];
+  const base = { ...f.env, CI_BRANCH: 'develop', DEPLOY_TO_DEV: 'true', DEPLOY_TO_PROD: 'false', SECURITY_SCAN_ONLY: 'false',
+    TEST_ROWS: rows, TEST_CA: ca, IMAGE_REPOSITORY: 'ghcr.io/mednov-ai/playsay-keycloak', GIT_COMMIT: commit, TEST_HEAD: commit,
+    TEST_KEYCLOAK_TREE: 'f58cdfbb28fbbc30ae929a6725aac2c5f094a08c', TEST_ANCESTRY: '0' };
+  const check = (lines, overrides = {}, caRow = '2026.2.92_v9.0.319|90.3.el9_8|noarch') => {
+    writeFileSync(rows, lines.join('\n') + '\n');
+    writeFileSync(ca, caRow + '\n');
+    return spawnSync('sh', [join(root, 'scripts/ci/accept-lesson-guest-keycloak-findings.sh'), full, input, output],
+      { env: { ...base, ...overrides } }).status;
+  };
+  const active = Number(new Date().toISOString().slice(0, 10).replaceAll('-', '')) <= 20261216;
+  const accepted = active ? 0 : 1;
+  assert.equal(check(matrix), accepted);
+  assert.equal(check(matrix.slice(1)), accepted);
+  assert.equal(check(matrix, { CI_BRANCH: 'release/01.008.04', DEPLOY_TO_DEV: 'false', DEPLOY_TO_PROD: 'true' }), accepted);
+  for (const overrides of [{ TEST_KEYCLOAK_TREE: 'other' }, { TEST_ANCESTRY: '1' }, { TEST_HEAD: 'other' },
+    { CI_BRANCH: 'release/01.008.05', DEPLOY_TO_DEV: 'false', DEPLOY_TO_PROD: 'true' }, { CI_BRANCH: 'hotfix/x' },
+    { DEPLOY_TO_PROD: 'true' }, { SECURITY_SCAN_ONLY: 'true' }, { IMAGE_REPOSITORY: 'other' }]) {
+    assert.notEqual(check(matrix, overrides), 0, JSON.stringify(overrides));
+  }
+  assert.notEqual(check(matrix, {}, '2026.2.81_v9.0.305|91.4.el9_6|noarch'), 0);
+  for (const changed of [[], [...matrix, matrix[1]],
+    [...matrix, 'os-pkgs|redhat|HIGH|CVE-2026-119374|sqlite-libs|3.34.1-11.el9_8'],
+    [matrix[1].replace('HIGH', 'CRITICAL'), ...matrix.slice(2)], [matrix[1].replace('redhat', 'ubuntu')],
+    [matrix[1].replace('11.el9_8', '12.el9_9')], [matrix[0].replace('91403', '99999')]]) {
+    assert.notEqual(check(changed), 0, JSON.stringify(changed));
+  }
+});

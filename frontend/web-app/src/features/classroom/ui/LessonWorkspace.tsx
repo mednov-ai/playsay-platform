@@ -1,5 +1,5 @@
 import { BookOpen, Clock3, Eye, Loader2, PanelRight, Users } from "lucide-react";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "../../../components/ui/button";
 import { canAssignLessons } from "../../../entities/workspace/model";
@@ -123,9 +123,10 @@ export function LessonWorkspace({
   const [lessonPanelTab, setLessonPanelTab] = useState<LessonPanelTab>("ANSWERS");
   const workbenchRef = useRef<HTMLElement>(null);
   const [workbenchWidth, setWorkbenchWidth] = useState(0);
-  const cameraPagesHost = useContext(LessonPagePickerHost);
   const [pageSelectHost, setPageSelectHost] = useState<HTMLDivElement | null>(null);
-  const rowPageSelect = !mobileMenuHost && !cameraPagesHost;
+  // The open lesson panel lists the pages; the lesson row always keeps the compact select.
+  const [panelPagesHost, setPanelPagesHost] = useState<HTMLDivElement | null>(null);
+  const rowPageSelect = !mobileMenuHost;
 
   async function startVocabularyPractice() {
     if (!canMonitorSubmissions || startingVocabularyPractice || session.participants.length === 0) return;
@@ -445,6 +446,7 @@ export function LessonWorkspace({
   return (
     <LessonChrome.Provider value>
     <LessonPageSelectHost.Provider value={rowPageSelect ? pageSelectHost : null}>
+    <LessonPagePickerHost.Provider value={mobileMenuHost ? null : panelPagesHost}>
     <section ref={workbenchRef} className="playsay-workbench" data-lesson-panel={lessonPanelLayout} data-vocabulary-practice={liveVocabulary.practice ? true : undefined} data-work-mode={session.workMode} data-presentation-mode={presentationMode} data-whiteboard-active={whiteboard.active} data-library-game-covered={coveredByLibraryGame} style={coveredByLibraryGame && !whiteboard.enabled ? { display: "none" } : undefined}>
       {vocabularyHost && createPortal(vocabulary, vocabularyHost)}
       {mobileMenuHost ? createPortal(
@@ -611,7 +613,7 @@ export function LessonWorkspace({
           newAnswers={newAnswers}
           onOpenTab={openLessonPanel}
           onTabChange={setLessonPanelTab}
-          pages={!mobileMenuHost && visibleMaterial ? <LessonPanelBlocks material={visibleMaterial} workbench={workbenchRef} /> : undefined}
+          pages={!mobileMenuHost && visibleMaterial ? <LessonPanelBlocks material={visibleMaterial} pagesHostRef={setPanelPagesHost} workbench={workbenchRef} /> : undefined}
           personalEnabled={vocabularyFeatures.personalPracticeV2}
           showStrip={!mobileMenuHost && !tabletLayout && !whiteboard.active && !coveredByLibraryGame}
           tab={lessonPanelTab}
@@ -649,6 +651,7 @@ export function LessonWorkspace({
       </div>
       </CollaborationSuspensionContext.Provider>
     </section>
+    </LessonPagePickerHost.Provider>
     </LessonPageSelectHost.Provider>
     </LessonChrome.Provider>
   );

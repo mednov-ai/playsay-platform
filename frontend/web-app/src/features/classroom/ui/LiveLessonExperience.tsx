@@ -21,7 +21,6 @@ import {
   ClassroomMediaConnectionObserver,
   type ClassroomMediaConnectionLifecycle,
 } from "./ClassroomMediaConnectionObserver";
-import { LessonPagePickerHost } from "../model/lessonPagePickerHost";
 import { LessonWorkspace } from "./LessonWorkspace";
 import { MobileLessonBar } from "./MobileLessonBar";
 import { MobileLessonBarHostsContext, type MobileLessonBarHosts } from "../model/mobileLessonBar";
@@ -158,7 +157,6 @@ export function LiveLessonExperience({
   const cameraColumn = (materialView || phoneBoardView) && classroomVideoMode === "lesson";
   const individualTools = materialView && session.lessonType === "INDIVIDUAL" && (cameraColumn || tabletFloating);
   const [vocabularyHost, setVocabularyHost] = useState<HTMLDivElement | null>(null);
-  const [pagePickerHost, setPagePickerHost] = useState<HTMLDivElement | null>(null);
   const phoneLayout = viewportMode === "mobilePortrait" || viewportMode === "mobileLandscape";
   const [mobileBarHosts, setMobileBarHosts] = useState<MobileLessonBarHosts | null>(null);
   const updateMobileBarHosts = useCallback((hosts: MobileLessonBarHosts) => {
@@ -344,7 +342,6 @@ export function LiveLessonExperience({
             />
           </div>
           {individualTools && !tabletFloating && viewportMode !== "mobilePortrait" && <div className="playsay-camera-vocabulary" ref={setVocabularyHost} />}
-          {cameraColumn && viewportMode === "desktop" && <div className="playsay-camera-pages" ref={setPagePickerHost} />}
         </section>
 
         {gamePickerOpen ? <HtmlGamePicker selectLabelKey="games.start" onClose={() => setGamePickerOpen(false)} onSelect={async (game) => { await libraryGame.start(game); setGamePickerOpen(false); }} /> : null}
@@ -362,7 +359,6 @@ export function LiveLessonExperience({
           ) : null}
           {gamesAction && activeMobileBarHosts?.menuHost ? createPortal(gamesAction, activeMobileBarHosts.menuHost) : null}
           <MobileLessonBarHostsContext.Provider value={activeMobileBarHosts}>
-          <LessonPagePickerHost.Provider value={pagePickerHost}>
             <LessonWorkspace
               mobileMenuHost={activeMobileBarHosts?.menuHost ?? null}
               tabletLayout={viewportMode === "tablet"}
@@ -379,7 +375,6 @@ export function LiveLessonExperience({
               profile={profile}
               session={session}
             />
-          </LessonPagePickerHost.Provider>
           </MobileLessonBarHostsContext.Provider>
           </div>
         ) : null}

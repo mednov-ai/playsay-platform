@@ -1228,13 +1228,27 @@ main > section:has(.playsay-classroom-shell[data-tablet-floating="true"]) {
 .playsay-classroom-conference[data-mode="camera-column"] video.lk-participant-media-video {
   object-fit: contain;
 }
-.playsay-camera-pages:empty, .playsay-camera-vocabulary:empty { display: none; }
-.playsay-camera-pages, .playsay-camera-vocabulary {
+.playsay-camera-vocabulary:empty { display: none; }
+.playsay-camera-vocabulary {
   flex: 0 0 auto;
   min-width: 0;
   padding: .375rem;
 }
-.playsay-camera-pages .playsay-page-picker { margin: 0; overflow-x: auto; }
+/* The open lesson panel lists the pages one per row at the panel width, above the page's blocks. */
+.playsay-lesson-panel-pages:empty { display: none; }
+.playsay-lesson-panel-pages .playsay-page-picker {
+  flex-direction: column;
+  gap: .25rem;
+  margin: 0 0 .75rem;
+  overflow-x: visible;
+  padding-bottom: 0;
+}
+.playsay-lesson-panel-pages .playsay-page-picker-button {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  min-height: 2.75rem;
+}
 .playsay-camera-dictionary-button { width: 100%; justify-content: flex-start; }
 .playsay-camera-words { list-style: none; margin: .25rem 0 0; padding: 0; }
 .playsay-camera-words li {

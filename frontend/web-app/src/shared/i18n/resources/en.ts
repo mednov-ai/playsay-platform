@@ -1633,7 +1633,7 @@ export const en = {
     },
     collaborationRecovery: { leaveLessonWarning: "Some annotations are not yet confirmed saved. You can send them by returning to this lesson in the same tab. Leave the lesson?", signOutWarning: "Some annotations are not yet confirmed saved. Signing out will discard them. Continue?", waitingForSave: "The annotations have not been confirmed saved yet. Keep this tab open until saving is confirmed.", unsaved: "Synchronization is unavailable. Recent changes may not be saved.", retry: "Reconnect" },
     activityRail: { aria: "Lesson panel", title: "Lesson panel", open: "Lesson panel", materials: "Materials", personal: "Individual" },
-    lessonPanel: { answers: "Answers", pages: "Blocks", newAnswers: "New answers: {{count}}", toggle: "Lesson panel, new answers: {{count}}", blocksOfPage: "Blocks on “{{page}}”", goToBlock: "Go to block {{number}}: {{title}}", noAnswers: "No answers yet" },
+    lessonPanel: { answers: "Answers", pages: "Pages and blocks", newAnswers: "New answers: {{count}}", toggle: "Lesson panel, new answers: {{count}}", blocksOfPage: "Blocks on “{{page}}”", goToBlock: "Go to block {{number}}: {{title}}", noAnswers: "No answers yet" },
     presence: {
       offline: "Not connected yet",
       online: "Online",

@@ -17,7 +17,7 @@ class SecurityConfigTest {
             )
             .build()
 
-        val authentication = SecurityConfig().jwtAuthenticationConverter().convert(jwt)
+        val authentication = SecurityConfig(guestIssuer = "").jwtAuthenticationConverter().convert(jwt)
         val authorities = authentication.authorities.map { authority -> authority.authority }
 
         assertTrue("ROLE_STUDENT" in authorities)

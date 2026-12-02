@@ -18,7 +18,9 @@ import com.playsay.gateway.utils.MetaData
 
 @Configuration
 class SecurityConfig(
-    @param:Value("\${playsay.lesson-guest.issuer-uri:}") private val guestIssuer: String = "",
+    // No Kotlin default here: a defaulted-only constructor also gets a no-arg overload, which Spring
+    // would use, silently dropping the configured guest issuer and mistaking guest tokens for school ones.
+    @param:Value("\${playsay.lesson-guest.issuer-uri:}") private val guestIssuer: String,
 ) {
     @Bean
     fun securityFilterChain(

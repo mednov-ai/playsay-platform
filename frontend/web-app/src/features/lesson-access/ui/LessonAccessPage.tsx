@@ -58,9 +58,10 @@ export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: stri
   useEffect(() => {
     if (linkCode) {
       // The code stays out of the address bar, history and referrers once the page has read it.
+      // Continue with the stored code here: the App router subscribes to history in its own effect,
+      // which runs after this one, so it may never re-render this page without the code.
       window.sessionStorage.setItem(codeStorageKey, linkCode);
       window.history.replaceState({}, document.title, "/l");
-      return;
     }
     const fragmentToken = tokenFromFragment(compact);
     if (fragmentToken) window.sessionStorage.setItem(pendingTokenKey, fragmentToken);

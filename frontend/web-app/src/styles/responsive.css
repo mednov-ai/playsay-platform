@@ -1249,6 +1249,16 @@ main > section:has(.playsay-classroom-shell[data-tablet-floating="true"]) {
   max-width: none;
   min-height: 2.75rem;
 }
+/* The panel tints active buttons lightly, so the current page uses dark text and a filled number. */
+.playsay-activity-rail .playsay-lesson-panel-pages .playsay-page-picker-button[data-active="true"] {
+  border-color: hsl(var(--primary) / 0.55);
+  background: hsl(var(--primary) / 0.08);
+  color: hsl(var(--foreground));
+}
+.playsay-activity-rail .playsay-lesson-panel-pages .playsay-page-picker-button[data-active="true"] span {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
 .playsay-camera-dictionary-button { width: 100%; justify-content: flex-start; }
 .playsay-camera-words { list-style: none; margin: .25rem 0 0; padding: 0; }
 .playsay-camera-words li {

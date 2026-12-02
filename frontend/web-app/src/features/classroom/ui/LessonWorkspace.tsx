@@ -415,7 +415,7 @@ export function LessonWorkspace({
           uploadingHtmlGamePage={uploadingHtmlGamePage}
           uploadingImagePage={uploadingImagePage}
           uploadingDocumentPage={uploadingDocumentPage}
-          vocabularyAction={!vocabularyHost && session.lessonType === "INDIVIDUAL" ? vocabulary : null}
+          vocabularyAction={lessonRowShowsVocabulary(vocabularyHost) ? vocabulary : null}
         />
       ) : (
         <header className="playsay-workbench-topbar">
@@ -428,7 +428,7 @@ export function LessonWorkspace({
           )}
 
           <div className="playsay-workbench-tools">
-            {!vocabularyHost && session.lessonType === "INDIVIDUAL" ? vocabulary : null}
+            {lessonRowShowsVocabulary(vocabularyHost) ? vocabulary : null}
             <div className="playsay-lesson-statusline">
               <span className="inline-flex items-center gap-1.5">
                 <Clock3 className="h-4 w-4 text-primary" />
@@ -652,6 +652,15 @@ export function LessonWorkspace({
     </LessonPageSelectHost.Provider>
     </LessonChrome.Provider>
   );
+}
+
+/**
+ * The vocabulary sits beside the cameras when the lesson gives it a host there (an individual
+ * lesson's camera column or phone menu); every other lesson, group lessons included, keeps it in
+ * the lesson row.
+ */
+export function lessonRowShowsVocabulary(vocabularyHost: HTMLElement | null | undefined): boolean {
+  return !vocabularyHost;
 }
 
 export function teacherTaskVisibilityAfterLiveUpload(

@@ -43,6 +43,9 @@ class LessonLobbyService(
     private val auditService: LessonAccessAuditService,
     private val tokenService: LessonAccessTokenService,
     private val clock: Clock,
+    private val attemptGuard: LessonEntryAttemptGuard,
+    private val guestAccess: LessonGuestAccessService,
+    private val lessonAccess: LessonAccessDecision,
 ) {
     @Transactional
     fun requestLobby(
@@ -66,17 +69,28 @@ class LessonLobbyService(
     fun overview(authentication: JwtAuthenticationToken, lessonId: UUID): LessonAdmissionOverviewResponse {
         requireManager(authentication, lessonId)
         val now = Instant.now(clock)
+        val guestWindowOpen = guestAccess.windowOpen(lessonId)
         val pending = attemptRepo.findByLessonIdAndStateOrderByCreatedAtAsc(lessonId, "LOBBY_PENDING")
             .filter { attempt -> now.isBefore(attempt.expiresAt) }
+            // Guest requests sent before the lesson window opens stay hidden until it opens.
+            .filter { attempt -> attempt.requestKind != LessonGuestRequestKinds.GUEST || guestWindowOpen }
             .map { attempt ->
                 LessonLobbyEntryResponse(
                     attemptId = attempt.id,
                     displayLabel = attempt.lobbyLabel.orEmpty(),
+                    guest = attempt.requestKind == LessonGuestRequestKinds.GUEST,
+                    kickedGuestRetry = attempt.kickedGuestRetry,
                     createdAt = attempt.createdAt,
                     expiresAt = attempt.expiresAt,
                 )
             }
-        return LessonAdmissionOverviewResponse(lessonId, pending, admissionService.list(lessonId))
+        return LessonAdmissionOverviewResponse(
+            lessonId = lessonId,
+            pendingLobby = pending,
+            admissions = admissionService.list(lessonId),
+            guests = guestAccess.seats(lessonId),
+            guestSettings = guestAccess.settings(authentication, lessonId),
+        )
     }
 
     @Transactional
@@ -135,18 +149,23 @@ class LessonLobbyService(
     ): LessonAccessStatusResponse {
         requireManager(authentication, lessonId)
         lessonRepo.lockById(lessonId) ?: throw invalidDecision()
-        if (!participantRepo.existsByLessonIdAndSubject(lessonId, subject)) throw invalidDecision()
-        admissionService.applyTeacherAction(
-            lessonId,
-            subject,
-            LessonAdmissionEvent.KICK,
-            authentication.token.requireSubject(),
-            expectedRevision,
-        )
+        val guestSeat = lessonAccess.admittedGuestSeat(lessonId, subject)
+        if (guestSeat != null) {
+            guestAccess.kick(lessonId, guestSeat, authentication.auditActorKind())
+        } else {
+            if (!participantRepo.existsByLessonIdAndSubject(lessonId, subject)) throw invalidDecision()
+            admissionService.applyTeacherAction(
+                lessonId,
+                subject,
+                LessonAdmissionEvent.KICK,
+                authentication.token.requireSubject(),
+                expectedRevision,
+            )
+        }
         realtimeHub.revokeLessonSubject(lessonId, subject)
         val roomName = lessonRepo.findById(lessonId).orElse(null)?.livekitRoomName
         val (mediaRemoved, collaborationDisconnected) = disconnectWithinDeadline(roomName, lessonId, subject)
-        auditService.record(
+        if (guestSeat == null) auditService.record(
             lessonId,
             LessonAccessAuditEvent.STUDENT_KICKED,
             if (mediaRemoved && collaborationDisconnected) LessonAccessAuditOutcome.ACCEPTED else LessonAccessAuditOutcome.PARTIAL,
@@ -187,7 +206,12 @@ class LessonLobbyService(
         val now = Instant.now(clock)
         val attempt = requireAttempt(lessonId, attemptId, attemptSecret, now)
         return when (attempt.state) {
-            "LOBBY_PENDING" -> response(attempt, "WAITING_FOR_TEACHER")
+            "LOBBY_PENDING" -> if (attempt.requestKind == LessonGuestRequestKinds.GUEST) {
+                guestAccess.pollPending(attempt)
+            } else {
+                response(attempt, "WAITING_FOR_TEACHER")
+            }
+            LessonGuestAccessService.GUEST_ADMITTED -> handoffService.issue(attempt)
             "PENDING_REENTRY" -> {
                 val subject = attempt.targetSubject
                 val admission = subject?.let { admissionService.find(lessonId, it) }
@@ -249,15 +273,8 @@ class LessonLobbyService(
         )
     }
 
-    private fun requireAttempt(lessonId: UUID, attemptId: UUID, secret: String, now: Instant): LessonEntryAttemptEntity {
-        val attempt = attemptRepo.lockById(attemptId)
-        if (attempt == null || attempt.lessonId != lessonId || !now.isBefore(attempt.expiresAt) ||
-            !tokenService.matchesHash(secret, attempt.browserSecretHash)
-        ) {
-            throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.LESSON_ATTEMPT_INVALID)
-        }
-        return attempt
-    }
+    private fun requireAttempt(lessonId: UUID, attemptId: UUID, secret: String, now: Instant): LessonEntryAttemptEntity =
+        attemptGuard.require(lessonId, attemptId, secret, now)
 
     private fun requireManager(authentication: JwtAuthenticationToken, lessonId: UUID) {
         if (!authorizationService.canManageLesson(authentication, lessonId)) throw invalidDecision()

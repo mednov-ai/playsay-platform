@@ -3,7 +3,7 @@ package com.playsay.gateway.realtime
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
 import com.playsay.gateway.service.ScheduledLessonStore
-import com.playsay.gateway.service.LessonAdmissionGuard
+import com.playsay.gateway.service.LessonAccessDecision
 import com.playsay.gateway.utils.MetaData
 import com.playsay.gateway.utils.requireSubject
 import java.util.UUID
@@ -20,7 +20,7 @@ import org.springframework.web.server.ResponseStatusException
 class LessonRealtimeWebSocketHandler(
     private val store: ScheduledLessonStore,
     private val hub: LessonRealtimeHub,
-    private val admissionGuard: LessonAdmissionGuard,
+    private val lessonAccess: LessonAccessDecision,
     private val objectMapper: ObjectMapper,
     private val gameCompatibility: com.playsay.gateway.service.game.GameProtocolCompatibilityService,
 ) : TextWebSocketHandler(), SubProtocolCapable {
@@ -85,7 +85,7 @@ class LessonRealtimeWebSocketHandler(
         }
 
         try {
-            if (admissionGuard.isKicked(lessonId, authentication)) {
+            if (lessonAccess.isKicked(lessonId, authentication)) {
                 hub.sendError(session, "Lesson is not available.")
                 return
             }
@@ -113,7 +113,7 @@ class LessonRealtimeWebSocketHandler(
         }
 
         try {
-            if (admissionGuard.isKicked(validLessonId, authentication)) {
+            if (lessonAccess.isKicked(validLessonId, authentication)) {
                 hub.sendError(session, "Lesson is not available.")
                 return
             }
@@ -164,8 +164,11 @@ class LessonRealtimeWebSocketHandler(
     private fun JwtAuthenticationToken.lessonRealtimePrincipal(): LessonRealtimePrincipal =
         LessonRealtimePrincipal(
             subject = token.requireSubject(),
+            // Inside one admitted lesson a guest acts as an ordinary participant; access was decided by LessonAccessDecision.
             roles = authorities.mapNotNull { authority ->
-                authority.authority?.removePrefix(MetaData.Authorities.PREFIX)?.takeIf { it in applicationRoles }
+                authority.authority?.removePrefix(MetaData.Authorities.PREFIX)
+                    ?.let { role -> if (role == MetaData.Roles.LESSON_GUEST) MetaData.Roles.STUDENT else role }
+                    ?.takeIf { it in applicationRoles }
             }.toSet(),
         )
 

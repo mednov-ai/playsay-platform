@@ -17,6 +17,17 @@ export interface LessonIdentityResolveResponse {
   roles: string[];
 }
 
+/**
+ * LESSON_GUEST assertions bind to the guest realm client and issuer and are never remembered.
+ */
+export type LessonAuthAssertionCreateRequestAccountKind = typeof LessonAuthAssertionCreateRequestAccountKind[keyof typeof LessonAuthAssertionCreateRequestAccountKind];
+
+
+export const LessonAuthAssertionCreateRequestAccountKind = {
+  USER: 'USER',
+  LESSON_GUEST: 'LESSON_GUEST',
+} as const;
+
 export interface LessonAuthAssertionCreateRequest {
   /** @maxLength 255 */
   subject: string;
@@ -28,6 +39,8 @@ export interface LessonAuthAssertionCreateRequest {
   /** @maxLength 1024 */
   callback: string;
   rememberMe: boolean;
+  /** LESSON_GUEST assertions bind to the guest realm client and issuer and are never remembered. */
+  accountKind?: LessonAuthAssertionCreateRequestAccountKind;
 }
 
 export interface LessonAuthAssertionCreateResponse {
@@ -46,9 +59,28 @@ export interface LessonAuthAssertionRedeemRequest {
   callback: string;
 }
 
+export type LessonAuthAssertionRedeemResponseAccountKind = typeof LessonAuthAssertionRedeemResponseAccountKind[keyof typeof LessonAuthAssertionRedeemResponseAccountKind];
+
+
+export const LessonAuthAssertionRedeemResponseAccountKind = {
+  USER: 'USER',
+  LESSON_GUEST: 'LESSON_GUEST',
+} as const;
+
 export interface LessonAuthAssertionRedeemResponse {
   subject: string;
   rememberMe: boolean;
+  accountKind?: LessonAuthAssertionRedeemResponseAccountKind;
+}
+
+export interface LessonGuestProvisionRequest {
+  lessonId: string;
+  attemptId: string;
+  expiresAt: string;
+}
+
+export interface LessonGuestProvisionResponse {
+  subject: string;
 }
 
 export interface StartRegistrationRequest {
@@ -743,6 +775,149 @@ export const revokeAllLessonSessions = async (subject: string, options?: Request
 
   const data: revokeAllLessonSessionsResponse['data'] = body ? JSON.parse(body) : undefined
   return { data, status: res.status, headers: res.headers } as revokeAllLessonSessionsResponse
+}
+
+
+
+export type provisionLessonGuestResponse201 = {
+  data: LessonGuestProvisionResponse
+  status: 201
+}
+
+export type provisionLessonGuestResponseSuccess = (provisionLessonGuestResponse201) & {
+  headers: Headers;
+};
+;
+
+export type provisionLessonGuestResponse = (provisionLessonGuestResponseSuccess)
+
+export const getProvisionLessonGuestUrl = () => {
+
+
+
+
+  return `/api/api/internal/lesson-guests`
+}
+
+/**
+ * @summary Create (idempotently per browser attempt) a credential-less identity in the lesson-guest realm
+ */
+export const provisionLessonGuest = async (lessonGuestProvisionRequest: LessonGuestProvisionRequest, options?: RequestInit): Promise<provisionLessonGuestResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getProvisionLessonGuestUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(lessonGuestProvisionRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: provisionLessonGuestResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as provisionLessonGuestResponse
+}
+
+
+
+export type revokeLessonGuestResponse204 = {
+  data: void
+  status: 204
+}
+
+export type revokeLessonGuestResponseSuccess = (revokeLessonGuestResponse204) & {
+  headers: Headers;
+};
+;
+
+export type revokeLessonGuestResponse = (revokeLessonGuestResponseSuccess)
+
+export const getRevokeLessonGuestUrl = (subject: string,) => {
+
+
+
+
+  return `/api/api/internal/lesson-guests/${subject}/revoke`
+}
+
+/**
+ * @summary Log out and disable a lesson guest identity (kick)
+ */
+export const revokeLessonGuest = async (subject: string, options?: RequestInit): Promise<revokeLessonGuestResponse> => {
+
+  const res = await fetch(getRevokeLessonGuestUrl(subject),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: revokeLessonGuestResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as revokeLessonGuestResponse
+}
+
+
+
+export type deleteLessonGuestResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteLessonGuestResponseSuccess = (deleteLessonGuestResponse204) & {
+  headers: Headers;
+};
+;
+
+export type deleteLessonGuestResponse = (deleteLessonGuestResponseSuccess)
+
+export const getDeleteLessonGuestUrl = (subject: string,) => {
+
+
+
+
+  return `/api/api/internal/lesson-guests/${subject}`
+}
+
+/**
+ * @summary Delete a lesson guest identity from the guest realm; missing identities count as deleted
+ */
+export const deleteLessonGuest = async (subject: string, options?: RequestInit): Promise<deleteLessonGuestResponse> => {
+
+  const res = await fetch(getDeleteLessonGuestUrl(subject),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: deleteLessonGuestResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as deleteLessonGuestResponse
 }
 
 

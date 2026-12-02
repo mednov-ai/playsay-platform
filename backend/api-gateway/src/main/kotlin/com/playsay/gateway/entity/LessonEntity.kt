@@ -60,6 +60,12 @@ class LessonEntity(
     var recurrenceTotal: Int? = null,
     @Column(name = "livekit_room_name", length = 255)
     var livekitRoomName: String? = null,
+    @Column(name = "guest_access_enabled", nullable = false)
+    var guestAccessEnabled: Boolean = false,
+    @Column(name = "guest_auto_admit", nullable = false)
+    var guestAutoAdmit: Boolean = false,
+    @Column(name = "guest_max_count", nullable = false)
+    var guestMaxCount: Int = 0,
     @Column(name = "created_at", nullable = false)
     var createdAt: Instant = Instant.EPOCH,
     @Column(name = "updated_at", nullable = false)

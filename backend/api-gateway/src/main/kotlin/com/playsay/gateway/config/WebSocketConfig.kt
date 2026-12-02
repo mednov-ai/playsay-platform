@@ -1,5 +1,6 @@
 package com.playsay.gateway.config
 
+import com.playsay.gateway.utils.isLessonGuest
 import com.playsay.gateway.realtime.LessonRealtimeWebSocketHandler
 import com.playsay.gateway.realtime.ChatRealtimeWebSocketHandler
 import com.playsay.gateway.realtime.PLAY_SAY_WEBSOCKET_PROTOCOL
@@ -31,7 +32,7 @@ class WebSocketConfig(
 ) : WebSocketConfigurer {
     override fun registerWebSocketHandlers(registry: WebSocketHandlerRegistry) {
         val allowedOriginPatterns = webSocketOriginPolicy.patterns.toTypedArray()
-        registry.addHandler(lessonRealtimeWebSocketHandler, "/ws/lessons")
+        registry.addHandler(lessonRealtimeWebSocketHandler, LESSON_SOCKET_PATH)
             .addInterceptors(lessonWebSocketAuthInterceptor)
             .setAllowedOriginPatterns(*allowedOriginPatterns)
         registry.addHandler(chatRealtimeWebSocketHandler, "/ws/chat")
@@ -110,6 +111,10 @@ class LessonWebSocketAuthInterceptor(
             if (jwt.subject.isNullOrBlank()) return reject(response)
             val authentication = jwtAuthenticationConverter.convert(jwt) as? JwtAuthenticationToken
                 ?: return reject(response)
+            // Lesson guests may only use the lesson channel; chat and every other socket stay school-only.
+            if (authentication.isLessonGuest() && !request.uri.path.trimEnd('/').endsWith(LESSON_SOCKET_PATH)) {
+                return reject(response)
+            }
             attributes[authenticationAttribute] = authentication
             true
         } catch (caught: JwtException) {
@@ -129,3 +134,5 @@ class LessonWebSocketAuthInterceptor(
         exception: Exception?,
     ) = Unit
 }
+
+private const val LESSON_SOCKET_PATH = "/ws/lessons"

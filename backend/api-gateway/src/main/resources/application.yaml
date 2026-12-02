@@ -62,6 +62,12 @@ playsay:
     environment-issuer: ${PLAYSAY_AUTH_ISSUER_URI:https://ops.play-and-say.ru:18443/keycloak/realms/playsay}
     attempt-ttl-seconds: ${PLAYSAY_LESSON_ACCESS_ATTEMPT_TTL_SECONDS:900}
     oidc-client-id: ${PLAYSAY_WEB_OIDC_CLIENT_ID:playsay-web}
+  lesson-guest:
+    # Empty issuer disables guest tokens entirely: the gateway then accepts only the main realm.
+    issuer-uri: ${PLAYSAY_LESSON_GUEST_ISSUER_URI:}
+    jwk-set-uri: ${PLAYSAY_LESSON_GUEST_JWK_SET_URI:}
+    client-id: ${PLAYSAY_LESSON_GUEST_CLIENT_ID:playsay-lesson-guest}
+    cleanup-delay-ms: ${PLAYSAY_LESSON_GUEST_CLEANUP_DELAY_MS:600000}
     oidc-callback: ${PLAYSAY_WEB_OIDC_CALLBACK:${PLAYSAY_PUBLIC_APP_URL:https://online.honey.school}/auth/callback}
   websocket:
     allowed-origin-patterns: "${PLAYSAY_WEBSOCKET_ALLOWED_ORIGIN_PATTERNS:http://localhost:[*],http://127.0.0.1:[*]}"

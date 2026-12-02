@@ -17,6 +17,48 @@ data class LessonCompactAccessStartRequest(
     val alias: String,
 )
 
+/** A typed or `/l/{code}` lesson code; normalisation (dashes, spaces, O/I/L) happens server-side. */
+data class LessonCodeAccessStartRequest(
+    @field:NotBlank @field:Size(max = 32)
+    val code: String,
+)
+
+data class LessonGuestRequest(
+    @field:NotBlank @field:Size(max = 120)
+    val displayName: String,
+    /** The attempt of a guest this browser previously had kicked from the lesson, if any. */
+    val previousAttemptId: UUID? = null,
+)
+
+data class LessonGuestSettingsRequest(
+    val enabled: Boolean,
+    val autoAdmit: Boolean = false,
+    val maxGuests: Int = 0,
+)
+
+data class LessonGuestSettingsResponse(
+    val enabled: Boolean,
+    val autoAdmit: Boolean,
+    val maxGuests: Int,
+)
+
+data class LessonGuestSeatResponse(
+    val seatNo: Int,
+    val subject: String?,
+    val displayLabel: String,
+    val admittedBy: String,
+    val state: String,
+    val admittedAt: Instant,
+)
+
+data class LessonGuestProvisionRequest(
+    val lessonId: UUID,
+    val attemptId: UUID,
+    val expiresAt: Instant,
+)
+
+data class LessonGuestProvisionResponse(val subject: String)
+
 @JsonInclude(JsonInclude.Include.NON_NULL)
 data class LessonAccessAttemptResponse(
     val attemptId: UUID,
@@ -26,6 +68,8 @@ data class LessonAccessAttemptResponse(
     val opensAt: Instant? = null,
     val retryAfterSeconds: Long? = null,
     val authorizationUrl: String? = null,
+    val guestAccess: Boolean? = null,
+    val accountKind: String? = null,
 )
 
 data class LessonEmailCodeRequest(
@@ -54,6 +98,7 @@ data class LessonAccessLinkResponse(
     val lessonId: UUID,
     val url: String,
     val alias: String,
+    val code: String? = null,
     val defaultOrigin: String,
     val urls: LessonAccessLinkUrls,
     val revision: Long,
@@ -77,6 +122,8 @@ data class LessonAdmissionResponse(
 data class LessonLobbyEntryResponse(
     val attemptId: UUID,
     val displayLabel: String,
+    val guest: Boolean = false,
+    val kickedGuestRetry: Boolean = false,
     val createdAt: Instant,
     val expiresAt: Instant,
 )
@@ -85,6 +132,8 @@ data class LessonAdmissionOverviewResponse(
     val lessonId: UUID,
     val pendingLobby: List<LessonLobbyEntryResponse>,
     val admissions: List<LessonAdmissionResponse>,
+    val guests: List<LessonGuestSeatResponse> = emptyList(),
+    val guestSettings: LessonGuestSettingsResponse? = null,
 )
 
 data class LessonLobbyDecisionRequest(
@@ -110,6 +159,7 @@ data class LessonAuthAssertionRequest(
     val issuer: String,
     val callback: String,
     val rememberMe: Boolean,
+    val accountKind: String = "USER",
 )
 
 data class LessonAuthAssertionResponse(val handle: String, val expiresAt: Instant)

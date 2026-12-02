@@ -6,6 +6,10 @@ import com.playsay.gateway.dto.LessonAdmissionActionRequest
 import com.playsay.gateway.dto.LessonAdmissionOverviewResponse
 import com.playsay.gateway.dto.LessonLobbyDecisionRequest
 import com.playsay.gateway.service.LessonLobbyService
+import com.playsay.gateway.service.LessonGuestAccessService
+import com.playsay.gateway.dto.LessonGuestSettingsRequest
+import com.playsay.gateway.dto.LessonGuestSettingsResponse
+import org.springframework.web.bind.annotation.PutMapping
 import jakarta.validation.Valid
 import java.util.UUID
 import org.springframework.http.MediaType
@@ -20,7 +24,28 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 @RequestMapping(produces = [MediaType.APPLICATION_JSON_VALUE])
-class LessonAdmissionController(private val lobbyService: LessonLobbyService) {
+class LessonAdmissionController(
+    private val lobbyService: LessonLobbyService,
+    private val guestAccessService: LessonGuestAccessService,
+) {
+    @PostMapping("/schedule/lessons/{lessonId}/lobby/{attemptId}/admit-guest")
+    fun admitGuest(
+        authentication: JwtAuthenticationToken,
+        @PathVariable lessonId: UUID,
+        @PathVariable attemptId: UUID,
+    ): LessonAccessStatusResponse = LessonAccessStatusResponse(guestAccessService.admitByTeacher(authentication, lessonId, attemptId))
+
+    @GetMapping("/schedule/lessons/{lessonId}/guest-settings")
+    fun guestSettings(authentication: JwtAuthenticationToken, @PathVariable lessonId: UUID): LessonGuestSettingsResponse =
+        guestAccessService.settings(authentication, lessonId)
+
+    @PutMapping("/schedule/lessons/{lessonId}/guest-settings")
+    fun updateGuestSettings(
+        authentication: JwtAuthenticationToken,
+        @PathVariable lessonId: UUID,
+        @Valid @RequestBody request: LessonGuestSettingsRequest,
+    ): LessonGuestSettingsResponse = guestAccessService.updateSettings(authentication, lessonId, request)
+
     @PostMapping("/schedule/lessons/{lessonId}/access-attempts/{attemptId}/remembered")
     fun remembered(
         authentication: JwtAuthenticationToken,

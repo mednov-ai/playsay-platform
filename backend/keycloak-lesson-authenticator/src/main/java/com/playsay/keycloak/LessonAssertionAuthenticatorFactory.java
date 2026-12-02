@@ -15,6 +15,7 @@ public final class LessonAssertionAuthenticatorFactory implements AuthenticatorF
     private static final String REDEEM_URL = "redeemUrl";
     private static final String ISSUER = "issuer";
     private static final String PROVIDER_TOKEN = "providerToken";
+    private static final String ACCOUNT_KIND = "expectedAccountKind";
     private static final Authenticator AUTHENTICATOR = new LessonAssertionAuthenticator();
 
     @Override public String getId() { return ID; }
@@ -39,13 +40,19 @@ public final class LessonAssertionAuthenticatorFactory implements AuthenticatorF
         return List.of(
             property(REDEEM_URL, "Redemption URL", "Internal registration-service assertion redemption URL", ProviderConfigProperty.STRING_TYPE, ""),
             property(ISSUER, "Environment issuer", "Exact Keycloak issuer bound into the assertion", ProviderConfigProperty.STRING_TYPE, ""),
-            property(PROVIDER_TOKEN, "Provider token", "Dedicated server-to-server redemption token", ProviderConfigProperty.PASSWORD, "")
+            property(PROVIDER_TOKEN, "Provider token", "Dedicated server-to-server redemption token", ProviderConfigProperty.PASSWORD, ""),
+            property(ACCOUNT_KIND, "Expected account kind", "USER for the main realm, LESSON_GUEST for the lesson-guest realm", ProviderConfigProperty.STRING_TYPE, "USER")
         );
     }
 
     static Configuration configuration(AuthenticationFlowContext context) {
         var values = context.getAuthenticatorConfig() == null ? java.util.Map.<String, String>of() : context.getAuthenticatorConfig().getConfig();
-        var configuration = new Configuration(values.get(REDEEM_URL), values.get(ISSUER), values.get(PROVIDER_TOKEN));
+        var accountKind = values.getOrDefault(ACCOUNT_KIND, LessonAssertionAuthenticator.USER_ACCOUNT_KIND);
+        if (accountKind == null || accountKind.isBlank()) accountKind = LessonAssertionAuthenticator.USER_ACCOUNT_KIND;
+        if (!accountKind.equals(LessonAssertionAuthenticator.USER_ACCOUNT_KIND) && !accountKind.equals(LessonAssertionAuthenticator.GUEST_ACCOUNT_KIND)) {
+            throw new IllegalStateException("Lesson assertion authenticator has an unknown account kind");
+        }
+        var configuration = new Configuration(values.get(REDEEM_URL), values.get(ISSUER), values.get(PROVIDER_TOKEN), accountKind);
         if (configuration.redeemUrl() == null || configuration.redeemUrl().isBlank()
             || configuration.issuer() == null || configuration.issuer().isBlank()
             || configuration.providerToken() == null || configuration.providerToken().isBlank()) {
@@ -64,5 +71,5 @@ public final class LessonAssertionAuthenticatorFactory implements AuthenticatorF
         return property;
     }
 
-    record Configuration(String redeemUrl, String issuer, String providerToken) { }
+    record Configuration(String redeemUrl, String issuer, String providerToken, String expectedAccountKind) { }
 }

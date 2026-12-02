@@ -68,6 +68,8 @@ export type LessonAccessLink = {
   lessonId: string;
   url: string;
   alias: string;
+  /** Hand-typeable lesson code shown as `XXXXX-XXXXX`; links use `/l/{code}`. */
+  code?: string | null;
   defaultOrigin: LessonAccessOrigin;
   urls: { ru: string; school: string };
   revision: number;

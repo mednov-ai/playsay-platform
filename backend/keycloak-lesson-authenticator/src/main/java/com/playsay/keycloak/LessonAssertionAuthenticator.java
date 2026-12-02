@@ -18,6 +18,12 @@ import org.keycloak.provider.ProviderConfigProperty;
 public final class LessonAssertionAuthenticator implements Authenticator {
     static final String ASSERTION_PARAMETER = "lesson_assertion";
     static final String REMEMBER_ME_NOTE = "remember_me";
+    static final String USER_ACCOUNT_KIND = "USER";
+    static final String GUEST_ACCOUNT_KIND = "LESSON_GUEST";
+    static final String GUEST_KIND_ATTRIBUTE = "playsay_account_kind";
+    static final String GUEST_LESSON_ATTRIBUTE = "playsay_lesson_id";
+    static final String GUEST_EXPIRES_ATTRIBUTE = "playsay_guest_expires_at";
+    static final String GUEST_ROLE = "LESSON_GUEST";
 
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
@@ -62,19 +68,44 @@ public final class LessonAssertionAuthenticator implements Authenticator {
                 return;
             }
             var redeemed = objectMapper.readValue(response.body(), RedeemedAssertion.class);
+            var accountKind = redeemed.accountKind() == null ? USER_ACCOUNT_KIND : redeemed.accountKind();
+            if (!accountKind.equals(config.expectedAccountKind())) {
+                fail(context);
+                return;
+            }
             UserModel user = context.getSession().users().getUserById(context.getRealm(), redeemed.subject());
             if (user == null || !user.isEnabled()) {
                 fail(context);
                 return;
             }
+            var guest = GUEST_ACCOUNT_KIND.equals(accountKind);
+            if (guest && !isActiveLessonGuest(context.getRealm(), user)) {
+                fail(context);
+                return;
+            }
             context.setUser(user);
-            if (redeemed.rememberMe()) {
+            // Lesson guests never get a remember-me session, regardless of what the redemption reports.
+            if (redeemed.rememberMe() && !guest) {
                 context.getAuthenticationSession().setAuthNote(REMEMBER_ME_NOTE, "true");
             }
             context.success();
         } catch (Exception ignored) {
             fail(context);
         }
+    }
+
+    static boolean isActiveLessonGuest(RealmModel realm, UserModel user) {
+        if (!"lesson_guest".equals(user.getFirstAttribute(GUEST_KIND_ATTRIBUTE))) return false;
+        var lessonId = user.getFirstAttribute(GUEST_LESSON_ATTRIBUTE);
+        var expiresAt = user.getFirstAttribute(GUEST_EXPIRES_ATTRIBUTE);
+        if (lessonId == null || lessonId.isBlank() || expiresAt == null) return false;
+        try {
+            if (Long.parseLong(expiresAt) <= java.time.Instant.now().getEpochSecond()) return false;
+        } catch (NumberFormatException invalid) {
+            return false;
+        }
+        var role = realm.getRole(GUEST_ROLE);
+        return role != null && user.hasRole(role);
     }
 
     private static void fail(AuthenticationFlowContext context) {
@@ -87,5 +118,6 @@ public final class LessonAssertionAuthenticator implements Authenticator {
     @Override public void setRequiredActions(KeycloakSession session, RealmModel realm, UserModel user) { }
     @Override public void close() { }
 
-    record RedeemedAssertion(String subject, boolean rememberMe) { }
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    record RedeemedAssertion(String subject, boolean rememberMe, String accountKind) { }
 }

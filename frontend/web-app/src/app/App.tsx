@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { AppShell } from "./AppShell";
 import { useAppController } from "./useAppController";
-import { isStudentInvitePath, lessonAccessRouteFromPath, paymentTokenFromPath, registrationRouteFromPath, subscribeToPathnameHistory } from "./routes";
+import { isStudentInvitePath, lessonAccessRouteFromPath, lessonGuestRouteFromPath, paymentTokenFromPath, registrationRouteFromPath, subscribeToPathnameHistory } from "./routes";
 import { PublicPaymentPage } from "../features/payments";
 import { RegistrationPage, StudentInvitePage } from "../features/registration";
-import { LessonAccessPage, LessonAssertionPage } from "../features/lesson-access";
+import { LessonAccessPage, LessonAssertionPage, LessonGuestApp } from "../features/lesson-access";
 
 export function App() {
   const [publicLocation, setPublicLocation] = useState(() => currentPublicLocation());
@@ -18,11 +18,21 @@ export function App() {
   if (publicPaymentToken) {
     return <PublicPaymentPage publicToken={publicPaymentToken} />;
   }
+  const lessonGuestRoute = lessonGuestRouteFromPath(pathname);
+  if (lessonGuestRoute) {
+    return <LessonGuestApp route={lessonGuestRoute} />;
+  }
   const lessonAccessRoute = lessonAccessRouteFromPath(pathname);
   if (lessonAccessRoute) {
-    return lessonAccessRoute.kind === "legacy" && lessonAccessRoute.auth
-      ? <LessonAssertionPage lessonId={lessonAccessRoute.lessonId} />
-      : <LessonAccessPage lessonId={lessonAccessRoute.kind === "legacy" ? lessonAccessRoute.lessonId : undefined} />;
+    if (lessonAccessRoute.kind === "legacy" && lessonAccessRoute.auth) {
+      return <LessonAssertionPage lessonId={lessonAccessRoute.lessonId} />;
+    }
+    return (
+      <LessonAccessPage
+        code={lessonAccessRoute.kind === "code" ? lessonAccessRoute.code : undefined}
+        lessonId={lessonAccessRoute.kind === "legacy" ? lessonAccessRoute.lessonId : undefined}
+      />
+    );
   }
   const registrationRoute = registrationRouteFromPath(pathname);
   if (registrationRoute) {

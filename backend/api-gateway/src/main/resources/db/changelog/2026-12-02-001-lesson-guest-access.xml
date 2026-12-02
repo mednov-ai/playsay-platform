@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+    <changeSet id="2026-12-02-001-app-user-account-kind" author="playsay">
+        <addColumn tableName="app_user">
+            <column name="account_kind" type="VARCHAR(32)" defaultValue="USER"><constraints nullable="false"/></column>
+        </addColumn>
+        <sql>ALTER TABLE app_user ADD CONSTRAINT chk_app_user_account_kind CHECK (account_kind IN ('USER', 'LESSON_GUEST'))</sql>
+    </changeSet>
+
+    <changeSet id="2026-12-02-001-lesson-guest-settings" author="playsay">
+        <addColumn tableName="lesson">
+            <column name="guest_access_enabled" type="BOOLEAN" defaultValueBoolean="false"><constraints nullable="false"/></column>
+            <column name="guest_auto_admit" type="BOOLEAN" defaultValueBoolean="false"><constraints nullable="false"/></column>
+            <column name="guest_max_count" type="INT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+        </addColumn>
+        <sql>ALTER TABLE lesson ADD CONSTRAINT chk_lesson_guest_settings CHECK (guest_max_count &gt;= 0 AND guest_max_count &lt;= 20 AND (guest_access_enabled OR NOT guest_auto_admit))</sql>
+    </changeSet>
+
+    <changeSet id="2026-12-02-001-lesson-guest-seat" author="playsay">
+        <createTable tableName="lesson_guest_seat">
+            <column name="id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="lesson_id" type="UUID">
+                <constraints nullable="false" foreignKeyName="fk_lesson_guest_seat_lesson" references="lesson(id)" deleteCascade="true"/>
+            </column>
+            <column name="seat_no" type="INT"><constraints nullable="false"/></column>
+            <column name="app_user_id" type="UUID"/>
+            <column name="guest_subject" type="VARCHAR(255)"/>
+            <column name="attempt_id" type="UUID"><constraints nullable="false"/></column>
+            <column name="display_label" type="VARCHAR(60)"/>
+            <column name="admitted_by" type="VARCHAR(16)"><constraints nullable="false"/></column>
+            <column name="state" type="VARCHAR(16)"><constraints nullable="false"/></column>
+            <column name="admitted_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+            <column name="kicked_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="released_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="identity_removed_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="anonymized_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="row_version" type="BIGINT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+        </createTable>
+        <addUniqueConstraint tableName="lesson_guest_seat" columnNames="lesson_id, seat_no" constraintName="uq_lesson_guest_seat_number"/>
+        <addUniqueConstraint tableName="lesson_guest_seat" columnNames="attempt_id" constraintName="uq_lesson_guest_seat_attempt"/>
+        <createIndex tableName="lesson_guest_seat" indexName="idx_lesson_guest_seat_subject">
+            <column name="guest_subject"/>
+        </createIndex>
+        <createIndex tableName="lesson_guest_seat" indexName="idx_lesson_guest_seat_cleanup">
+            <column name="identity_removed_at"/>
+            <column name="anonymized_at"/>
+        </createIndex>
+        <sql>ALTER TABLE lesson_guest_seat ADD CONSTRAINT chk_lesson_guest_seat_state CHECK (state IN ('ADMITTED', 'KICKED', 'RELEASED') AND admitted_by IN ('TEACHER', 'AUTO'))</sql>
+    </changeSet>
+
+    <changeSet id="2026-12-02-001-lesson-entry-attempt-kind" author="playsay">
+        <addColumn tableName="lesson_entry_attempt">
+            <column name="request_kind" type="VARCHAR(16)"/>
+            <column name="kicked_guest_retry" type="BOOLEAN" defaultValueBoolean="false"><constraints nullable="false"/></column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="2026-12-02-001-lesson-access-short-code" author="playsay">
+        <addColumn tableName="lesson_access_link">
+            <column name="short_code_hash" type="VARCHAR(64)"/>
+        </addColumn>
+        <addUniqueConstraint tableName="lesson_access_link" columnNames="short_code_hash" constraintName="uq_lesson_access_link_short_code"/>
+    </changeSet>
+
+</databaseChangeLog>

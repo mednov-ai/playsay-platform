@@ -115,6 +115,7 @@ class LessonAssertionHandoffServiceTest {
             Clock.fixed(now, ZoneOffset.UTC),
             "playsay-web",
             "https://ops.honey.school/keycloak/realms/playsay",
+            mock(com.playsay.gateway.repo.LessonGuestSeatRepo::class.java),
         )
         return Fixture(service, attempt, registration)
     }

@@ -15,6 +15,7 @@ import com.playsay.gateway.repo.AppUserIdentityRepository
 import com.playsay.gateway.repo.StudentProfileRepo
 import com.playsay.gateway.repo.TeacherDelegationRepo
 import com.playsay.gateway.utils.MetaData
+import com.playsay.gateway.utils.isLessonGuest
 import com.playsay.gateway.utils.toApplicationRoles
 import com.playsay.gateway.utils.toStoredRoles
 import com.playsay.gateway.utils.requireSubject
@@ -200,6 +201,13 @@ class UserProfileStore(
             ).distinct()
 
     fun currentUserId(authentication: JwtAuthenticationToken): UUID {
+        if (authentication.isLessonGuest()) {
+            // Guest rows are created only by lesson admission; a guest token never provisions or updates a school profile.
+            return userRepo.findByKeycloakSubject(authentication.token.requireSubject())
+                ?.takeIf { user -> user.accountKind == MetaData.AccountKinds.LESSON_GUEST }
+                ?.id
+                ?: throw ProjectResponseException.localized(HttpStatus.FORBIDDEN, MetaData.ErrorCodes.SCHEDULED_LESSON_NOT_FOUND)
+        }
         // The isolated upsert checks deletion intent atomically. Do not acquire an
         // outer transaction's connection here before its REQUIRES_NEW transaction.
         // One check per HTTP request: later calls in the same request, often inside an

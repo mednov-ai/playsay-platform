@@ -19,7 +19,9 @@ class LessonAccessOriginPolicy(
 
     fun resolve(requestOrigin: String): String? = normalizeRequest(requestOrigin)?.takeIf(allowedOrigins::contains)
 
-    fun compactUrl(origin: String, alias: String): String = "$origin/l#$alias"
+    fun codeUrl(origin: String, code: String): String = "$origin/l/$code"
+
+    fun guestCallback(origin: String): String = "$origin/lesson-guest/callback"
 
     fun callback(origin: String): String = "$origin/auth/callback"
 

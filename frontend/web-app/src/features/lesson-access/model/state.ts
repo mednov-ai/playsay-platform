@@ -1,5 +1,6 @@
 export type LessonEntryStep =
   | "starting"
+  | "enter-code"
   | "choose"
   | "email-code"
   | "waiting"

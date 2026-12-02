@@ -42,6 +42,7 @@ private typealias ScheduledMaterialLookup = ScheduledMaterialLookupRow
 class LessonMaterialStore(
     private val lessonRepo: LessonRepo,
     private val lessonParticipantRepo: LessonParticipantRepo,
+    private val lessonAccess: LessonAccessDecision,
     private val lessonMaterialCatalogService: LessonMaterialCatalogService,
     private val lessonMaterialAuthoringService: LessonMaterialAuthoringService,
     private val imagePublication: MaterialImagePublicationService,
@@ -384,7 +385,9 @@ class LessonMaterialStore(
             throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.SCHEDULED_LESSON_NOT_FOUND)
         }
 
-        if (!lessonMaterialCatalogService.canManageMaterials(authentication) && !isLessonParticipant(lessonId, authentication.token.requireSubject())) {
+        if (!lessonMaterialCatalogService.canManageMaterials(authentication) &&
+            (!lessonAccess.isParticipant(lessonId, authentication.token.requireSubject()) || lessonAccess.isKicked(lessonId, authentication))
+        ) {
             throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.SCHEDULED_LESSON_NOT_FOUND)
         }
 
@@ -404,6 +407,4 @@ class LessonMaterialStore(
             lessonRepo.findScheduledMaterialLookupForStudent(lessonId, authentication.token.requireSubject())
         }
 
-    private fun isLessonParticipant(lessonId: UUID, subject: String): Boolean =
-        lessonParticipantRepo.countByLessonIdAndStudentSubject(lessonId, subject) > 0
 }

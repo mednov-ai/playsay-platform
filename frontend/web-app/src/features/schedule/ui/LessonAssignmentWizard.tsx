@@ -23,6 +23,8 @@ import type {
 } from "../../../shared/api/playsay";
 import { useAppTranslation } from "../../../shared/i18n";
 import { FormField } from "../../../shared/ui/FormField";
+import type { LessonGuestSettings } from "../../../shared/api/lessonAccess";
+import { LessonGuestSettingsFields } from "../../lesson-access/ui/LessonGuestSettingsFields";
 import { ScheduleStudentPickerDialog } from "./ScheduleCreateForm";
 
 const MaterialPlayPreviewDialog = lazy(() => (
@@ -65,12 +67,14 @@ export function LessonAssignmentWizard({
   const [previewMaterial, setPreviewMaterial] = useState<LessonMaterial | null>(null);
   const [createdLesson, setCreatedLesson] = useState<ScheduledLesson | null>(null);
   const [includeLessonMaterials, setIncludeLessonMaterials] = useState(false);
+  const [guestAccess, setGuestAccess] = useState<LessonGuestSettings>(noGuestAccess);
   const activeMaterials = materials.filter(material => material.status !== "ARCHIVED" && (includeLessonMaterials || !isLessonMaterial(material) || material.id === form.materialId));
   const selectedSubjects = selectedParticipantSubjects(form.participantSubjects);
   const selectedStudents = selectedSubjects.map((subject) => studentUsers.find((student) => student.subject === subject));
   const selectedMaterial = activeMaterials.find((material) => material.id === form.materialId) ?? null;
+  const lessonType = wizardLessonType(selectedSubjects.length, guestAccess, form.type);
   const canContinue = step === 0
-    ? selectedSubjects.length > 0
+    ? selectedSubjects.length > 0 || guestAccess.enabled
     : step === 1
       ? Boolean(form.scheduledDate && form.scheduledTime && isWeeklyRecurrenceValid(form))
       : true;
@@ -81,6 +85,7 @@ export function LessonAssignmentWizard({
       setForm(defaultScheduleForm(""));
       setCreatedLesson(null);
       setPreviewMaterial(null);
+      setGuestAccess(noGuestAccess);
     }
   }, [open]);
 
@@ -156,11 +161,12 @@ export function LessonAssignmentWizard({
       scheduledStart: localScheduleDateTimeToIso(form.scheduledDate, form.scheduledTime),
       scheduledEnd: localScheduleEndIso(form.scheduledDate, form.scheduledTime, form.durationMinutes),
       status: "SCHEDULED",
-      type: selectedSubjects.length > 1 ? "GROUP" : form.type,
+      type: lessonType,
       workMode: form.workMode,
       participantSubjects: selectedSubjects,
       participantAssignments,
       recurrence: scheduleRecurrenceInput(form),
+      guestAccess: guestAccess.enabled ? guestAccess : null,
     });
     if (created) {
       setCreatedLesson(created);
@@ -233,6 +239,9 @@ export function LessonAssignmentWizard({
                     <span>{selectedSubjects.length ? formatStudentNames(selectedStudents, "") : t("schedule.form.chooseStudents")}</span>
                     <strong>{selectedSubjects.length ? t("schedule.form.selectedStudents", { count: selectedSubjects.length }) : t("schedule.wizard.chooseStudentsHint")}</strong>
                   </button>
+                  <div className="playsay-schedule-wizard-guests">
+                    <LessonGuestSettingsFields disabled={disabled} lessonType="GROUP" onChange={setGuestAccess} value={guestAccess} />
+                  </div>
                 </section>
               ) : null}
 
@@ -364,7 +373,8 @@ export function LessonAssignmentWizard({
                     <div><dt>{t("schedule.form.students")}</dt><dd>{formatStudentNames(selectedStudents, t("schedule.form.noStudentsSelected"))}</dd></div>
                     <div><dt>{t("schedule.wizard.dateAndTime")}</dt><dd>{formatDateTimeSummary(form.scheduledDate, form.scheduledTime)} · {t("schedule.duration.minutes", { count: Number(form.durationMinutes) })}</dd></div>
                     <div><dt>{t("schedule.form.directMaterial")}</dt><dd>{selectedMaterial?.title ?? t("schedule.form.noMaterial")}</dd></div>
-                    <div><dt>{t("schedule.form.format")}</dt><dd>{selectedSubjects.length > 1 ? t("schedule.lessonType.group") : t("schedule.lessonType.individual")}</dd></div>
+                    <div><dt>{t("schedule.form.format")}</dt><dd>{lessonType === "GROUP" ? t("schedule.lessonType.group") : t("schedule.lessonType.individual")}</dd></div>
+                    <div><dt>{t("schedule.guestAccess.title")}</dt><dd>{guestAccess.enabled ? t(guestAccess.autoAdmit ? "schedule.guestAccess.summaryAuto" : "schedule.guestAccess.summaryApproval", { count: guestAccess.maxGuests }) : t("schedule.guestAccess.summaryOff")}</dd></div>
                   </dl>
                 </section>
               ) : null}
@@ -404,6 +414,15 @@ export function LessonAssignmentWizard({
       ) : null}
     </div>
   );
+}
+
+const noGuestAccess: LessonGuestSettings = { enabled: false, autoAdmit: false, maxGuests: 0 };
+
+/** A lesson is individual only when exactly one person can take part: one student or one guest seat. */
+function wizardLessonType(studentCount: number, guests: LessonGuestSettings, fallback: string): ScheduledLessonInput["type"] {
+  const seats = studentCount + (guests.enabled ? guests.maxGuests : 0);
+  if (seats > 1) return "GROUP";
+  return (guests.enabled ? "INDIVIDUAL" : fallback) as ScheduledLessonInput["type"];
 }
 
 function formatStudentNames(students: Array<AdminUserProfile | undefined>, fallback: string): string {

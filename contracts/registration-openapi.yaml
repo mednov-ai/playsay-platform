@@ -153,7 +153,7 @@ paths:
             schema: { $ref: "#/components/schemas/LessonAuthAssertionRedeemRequest" }
       responses:
         "200":
-          description: Exact enabled realm subject and remember choice.
+          description: Exact enabled realm subject, remember choice and account kind. A provider holding the guest token redeems only LESSON_GUEST assertions and the school provider only USER assertions.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/LessonAuthAssertionRedeemResponse" }
@@ -177,6 +177,40 @@ paths:
         - { in: path, name: subject, required: true, schema: { type: string } }
       responses:
         "204": { description: Sessions revoked. }
+  /api/internal/lesson-guests:
+    post:
+      operationId: provisionLessonGuest
+      summary: Create (idempotently per browser attempt) a credential-less identity in the lesson-guest realm
+      security: [{ internalServiceToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LessonGuestProvisionRequest" }
+      responses:
+        "201":
+          description: Guest realm subject.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LessonGuestProvisionResponse" }
+  /api/internal/lesson-guests/{subject}/revoke:
+    post:
+      operationId: revokeLessonGuest
+      summary: Log out and disable a lesson guest identity (kick)
+      security: [{ internalServiceToken: [] }]
+      parameters:
+        - { in: path, name: subject, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Guest sessions ended and identity disabled. }
+  /api/internal/lesson-guests/{subject}:
+    delete:
+      operationId: deleteLessonGuest
+      summary: Delete a lesson guest identity from the guest realm; missing identities count as deleted
+      security: [{ internalServiceToken: [] }]
+      parameters:
+        - { in: path, name: subject, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Guest identity removed. }
   /student-invites/consume:
     post:
       operationId: consumeStudentInvite
@@ -232,6 +266,11 @@ components:
         issuer: { type: string, format: uri, maxLength: 512 }
         callback: { type: string, format: uri, maxLength: 1024 }
         rememberMe: { type: boolean, default: false }
+        accountKind:
+          type: string
+          enum: [USER, LESSON_GUEST]
+          default: USER
+          description: LESSON_GUEST assertions bind to the guest realm client and issuer and are never remembered.
     LessonAuthAssertionCreateResponse:
       type: object
       required: [handle, expiresAt]
@@ -252,6 +291,19 @@ components:
       properties:
         subject: { type: string }
         rememberMe: { type: boolean }
+        accountKind: { type: string, enum: [USER, LESSON_GUEST], default: USER }
+    LessonGuestProvisionRequest:
+      type: object
+      required: [lessonId, attemptId, expiresAt]
+      properties:
+        lessonId: { type: string, format: uuid }
+        attemptId: { type: string, format: uuid }
+        expiresAt: { type: string, format: date-time }
+    LessonGuestProvisionResponse:
+      type: object
+      required: [subject]
+      properties:
+        subject: { type: string }
     StartRegistrationRequest:
       type: object
       required:

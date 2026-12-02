@@ -37,7 +37,7 @@ class CollaborationDocumentService(
     private val lessonParticipantRepo: LessonParticipantRepo,
     private val userProfileStore: UserProfileStore,
     private val lessonAuthorizationService: ScheduledLessonAuthorizationService,
-    private val admissionGuard: LessonAdmissionGuard,
+    private val lessonAccess: LessonAccessDecision,
     private val tokenService: CollaborationTokenService,
     private val objectMapper: ObjectMapper,
     private val gameAccess: com.playsay.gateway.service.game.LessonGameAccessService? = null,
@@ -183,7 +183,7 @@ class CollaborationDocumentService(
             ?: throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.SCHEDULED_LESSON_NOT_FOUND)
         val roster = lessonParticipantRepo.findByLessonId(lesson.id)
         val manager = canManageCurrentMaterial(user, lesson.teacherUserId, roster)
-        if (admissionGuard.isKicked(lesson.id, subject)) {
+        if (lessonAccess.isKicked(lesson.id, subject)) {
             throw ProjectResponseException.localized(HttpStatus.FORBIDDEN, MetaData.ErrorCodes.COLLABORATION_ACCESS_DENIED)
         }
         val lookup = if (manager) lessonRepo.findScheduledMaterialLookup(lesson.id)
@@ -226,7 +226,7 @@ class CollaborationDocumentService(
             else listOfNotNull(lookup.materialId)
             document.materialId in materialIds
         } else {
-            "STUDENT" in user.roles.toApplicationRoles() && roster.any { it.studentUserId == user.id } &&
+            lessonAccess.isParticipant(document.lessonId, user.keycloakSubject) && roster.any { it.studentUserId == user.id } &&
                 lookup.materialId == document.materialId && lookup.isVisibleToParticipant(clock.instant()) &&
                 (document.collaborationScope == MetaData.CollaborationScopes.GROUP || document.studentUserId == user.id)
         }
@@ -247,7 +247,7 @@ class CollaborationDocumentService(
         lessonId: UUID,
         materialId: UUID,
     ): ScheduledMaterialLookupRow {
-        if (admissionGuard.isKicked(lessonId, authentication)) {
+        if (lessonAccess.isKicked(lessonId, authentication)) {
             throw ProjectResponseException.localized(HttpStatus.FORBIDDEN, MetaData.ErrorCodes.COLLABORATION_ACCESS_DENIED)
         }
         if (authentication.canManageCollaboration()) {
@@ -272,7 +272,7 @@ class CollaborationDocumentService(
         if (lookup.materialId != materialId) {
             throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.MATERIAL_NOT_FOUND)
         }
-        if (!lookup.isVisibleToParticipant(clock.instant()) || !isLessonParticipant(lessonId, authentication.token.requireSubject())) {
+        if (!lookup.isVisibleToParticipant(clock.instant()) || !lessonAccess.isParticipant(lessonId, authentication.token.requireSubject())) {
             throw ProjectResponseException.localized(HttpStatus.FORBIDDEN, MetaData.ErrorCodes.COLLABORATION_ACCESS_DENIED)
         }
         return lookup
@@ -397,8 +397,6 @@ class CollaborationDocumentService(
         return appUserRepo.findByIdIn(ids).associateBy { user -> user.id }
     }
 
-    private fun isLessonParticipant(lessonId: UUID, subject: String): Boolean =
-        lessonParticipantRepo.countByLessonIdAndStudentSubject(lessonId, subject) > 0
 
     private fun lockLesson(lessonId: UUID) {
         lessonRepo.lockById(lessonId)

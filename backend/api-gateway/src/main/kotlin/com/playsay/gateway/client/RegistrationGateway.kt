@@ -29,6 +29,8 @@ import com.playsay.gateway.dto.StudentInviteConsumeRequest
 import com.playsay.gateway.dto.StudentInviteConsumeResponse
 import com.playsay.gateway.dto.LessonAuthAssertionRequest
 import com.playsay.gateway.dto.LessonAuthAssertionResponse
+import com.playsay.gateway.dto.LessonGuestProvisionRequest
+import com.playsay.gateway.dto.LessonGuestProvisionResponse
 import com.playsay.gateway.dto.LessonIdentityResolveRequest
 import com.playsay.gateway.dto.LessonIdentityResolveResponse
 import com.playsay.gateway.error.ProjectResponseException
@@ -75,6 +77,14 @@ interface RegistrationGateway {
     }
     fun revokeAllLessonSessions(subject: String) {
         throw UnsupportedOperationException("Session revocation is not supported by this registration gateway.")
+    }
+    fun provisionLessonGuest(request: LessonGuestProvisionRequest): LessonGuestProvisionResponse =
+        throw UnsupportedOperationException("Lesson guests are not supported by this registration gateway.")
+    fun revokeLessonGuest(subject: String) {
+        throw UnsupportedOperationException("Lesson guests are not supported by this registration gateway.")
+    }
+    fun deleteLessonGuest(subject: String) {
+        throw UnsupportedOperationException("Lesson guests are not supported by this registration gateway.")
     }
 }
 
@@ -234,6 +244,19 @@ class HttpRegistrationGateway(
 
     override fun revokeAllLessonSessions(subject: String) {
         val path = "/api/internal/lesson-auth/users/${subject.urlEncoded()}/sessions"
+        requireExpected(path, send(path, deleteMethod, null, null), HttpStatus.NO_CONTENT)
+    }
+
+    override fun provisionLessonGuest(request: LessonGuestProvisionRequest): LessonGuestProvisionResponse =
+        postJson("/api/internal/lesson-guests", request, HttpStatus.CREATED, LessonGuestProvisionResponse::class.java)
+
+    override fun revokeLessonGuest(subject: String) {
+        val path = "/api/internal/lesson-guests/${subject.urlEncoded()}/revoke"
+        requireExpected(path, send(path, "POST", null, null), HttpStatus.NO_CONTENT)
+    }
+
+    override fun deleteLessonGuest(subject: String) {
+        val path = "/api/internal/lesson-guests/${subject.urlEncoded()}"
         requireExpected(path, send(path, deleteMethod, null, null), HttpStatus.NO_CONTENT)
     }
 

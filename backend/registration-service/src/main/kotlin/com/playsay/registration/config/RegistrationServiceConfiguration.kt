@@ -6,6 +6,9 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.playsay.registration.client.EmailServiceRegistrationEmailClient
 import com.playsay.registration.client.KeycloakAdminRegistrationClient
+import com.playsay.registration.client.KeycloakLessonGuestAdminClient
+import com.playsay.registration.service.LessonGuestKeycloakClient
+import com.playsay.registration.service.UnconfiguredLessonGuestKeycloakClient
 import com.playsay.registration.service.KeycloakRegistrationClient
 import com.playsay.registration.service.RegistrationEmailClient
 import java.net.http.HttpClient
@@ -48,6 +51,22 @@ class RegistrationServiceConfiguration {
             clientId = clientId,
             clientSecret = clientSecret,
         )
+
+    @Bean
+    @ConditionalOnMissingBean(LessonGuestKeycloakClient::class)
+    fun lessonGuestKeycloakClient(
+        httpClient: HttpClient,
+        objectMapper: ObjectMapper,
+        @Value("\${playsay.registration.keycloak.base-url}") keycloakBaseUrl: String,
+        @Value("\${playsay.registration.lesson-guest.realm:playsay-lesson-guest}") realm: String,
+        @Value("\${playsay.registration.lesson-guest.admin-client-id:playsay-guest-admin}") clientId: String,
+        @Value("\${playsay.registration.lesson-guest.admin-client-secret:}") clientSecret: String,
+    ): LessonGuestKeycloakClient =
+        if (clientSecret.isBlank()) {
+            UnconfiguredLessonGuestKeycloakClient()
+        } else {
+            KeycloakLessonGuestAdminClient(httpClient, objectMapper, keycloakBaseUrl, realm, clientId, clientSecret)
+        }
 
     @Bean
     @ConditionalOnMissingBean(RegistrationEmailClient::class)

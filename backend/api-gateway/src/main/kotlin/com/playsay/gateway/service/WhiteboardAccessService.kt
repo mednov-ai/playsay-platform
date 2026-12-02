@@ -26,7 +26,7 @@ class WhiteboardAccessService(
     private val users: AppUserRepo,
     private val boards: LessonWhiteboardRepo,
     private val authorization: ScheduledLessonAuthorizationService,
-    private val admission: LessonAdmissionGuard,
+    private val admission: LessonAccessDecision,
     private val clock: Clock,
     private val studentAccessPolicy: StudentAccessPolicy,
 ) {

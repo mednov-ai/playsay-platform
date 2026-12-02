@@ -87,6 +87,76 @@ class LessonAssertionAuthenticatorTest {
         }
     }
 
+    @Test
+    void guestRealmRejectsUserAssertionsAndNeverRemembersGuests() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress(0), 0);
+        var responses = new java.util.ArrayDeque<String>(java.util.List.of(
+            "{\"subject\":\"student-1\",\"rememberMe\":true,\"accountKind\":\"USER\"}",
+            "{\"subject\":\"guest-1\",\"rememberMe\":true,\"accountKind\":\"LESSON_GUEST\"}"
+        ));
+        server.createContext("/redeem", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            var body = responses.poll();
+            exchange.sendResponseHeaders(200, body.length());
+            exchange.getResponseBody().write(body.getBytes(StandardCharsets.UTF_8));
+            exchange.close();
+        });
+        server.start();
+        try {
+            var config = Map.of(
+                "redeemUrl", "http://127.0.0.1:" + server.getAddress().getPort() + "/redeem",
+                "issuer", "https://auth.honey.school/realms/playsay-lesson-guest",
+                "providerToken", "guest-provider-secret",
+                "expectedAccountKind", "LESSON_GUEST"
+            );
+            var userContext = guestRealmContext(config, "student-1", null);
+            new LessonAssertionAuthenticator(HttpClient.newHttpClient(), new ObjectMapper()).authenticate(userContext.context());
+            verify(userContext.context()).failure(any());
+            verify(userContext.context(), never()).setUser(any());
+
+            var guest = mock(UserModel.class);
+            when(guest.isEnabled()).thenReturn(true);
+            when(guest.getFirstAttribute("playsay_account_kind")).thenReturn("lesson_guest");
+            when(guest.getFirstAttribute("playsay_lesson_id")).thenReturn("4e4c7b4a-9a5e-4c4b-9d55-0d8a1d1f7a11");
+            when(guest.getFirstAttribute("playsay_guest_expires_at")).thenReturn(String.valueOf(java.time.Instant.now().getEpochSecond() + 3600));
+            var guestContext = guestRealmContext(config, "guest-1", guest);
+            new LessonAssertionAuthenticator(HttpClient.newHttpClient(), new ObjectMapper()).authenticate(guestContext.context());
+            verify(guestContext.context()).setUser(guest);
+            verify(guestContext.context()).success();
+            verify(guestContext.authenticationSession(), never()).setAuthNote(eq("remember_me"), any());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    private record GuestRealmContext(AuthenticationFlowContext context, AuthenticationSessionModel authenticationSession) { }
+
+    private static GuestRealmContext guestRealmContext(Map<String, String> config, String subject, UserModel user) {
+        var query = new MultivaluedHashMap<String, String>();
+        query.add("lesson_assertion", "assertion-1");
+        query.add("redirect_uri", "https://online.honey.school/lesson-guest/callback");
+        var context = contextWithQuery(query);
+        var authenticationSession = mock(AuthenticationSessionModel.class);
+        var client = mock(ClientModel.class);
+        when(client.getClientId()).thenReturn("playsay-lesson-guest");
+        when(authenticationSession.getClient()).thenReturn(client);
+        when(context.getAuthenticationSession()).thenReturn(authenticationSession);
+        var authenticatorConfig = new AuthenticatorConfigModel();
+        authenticatorConfig.setConfig(config);
+        when(context.getAuthenticatorConfig()).thenReturn(authenticatorConfig);
+        var session = mock(KeycloakSession.class);
+        var users = mock(UserProvider.class);
+        var realm = mock(RealmModel.class);
+        var role = mock(org.keycloak.models.RoleModel.class);
+        when(realm.getRole("LESSON_GUEST")).thenReturn(role);
+        if (user != null) when(user.hasRole(role)).thenReturn(true);
+        when(session.users()).thenReturn(users);
+        when(context.getSession()).thenReturn(session);
+        when(context.getRealm()).thenReturn(realm);
+        when(users.getUserById(realm, subject)).thenReturn(user);
+        return new GuestRealmContext(context, authenticationSession);
+    }
+
     private static AuthenticationFlowContext contextWithQuery(MultivaluedHashMap<String, String> query) {
         var context = mock(AuthenticationFlowContext.class);
         var request = mock(HttpRequest.class);

@@ -5,6 +5,12 @@ object MetaData {
         const val ADMIN = "ADMIN"
         const val TEACHER = "TEACHER"
         const val STUDENT = "STUDENT"
+        const val LESSON_GUEST = "LESSON_GUEST"
+    }
+
+    object AccountKinds {
+        const val USER = "USER"
+        const val LESSON_GUEST = "LESSON_GUEST"
     }
 
     object Authorities {
@@ -12,6 +18,7 @@ object MetaData {
         const val ADMIN = "${PREFIX}${Roles.ADMIN}"
         const val TEACHER = "${PREFIX}${Roles.TEACHER}"
         const val STUDENT = "${PREFIX}${Roles.STUDENT}"
+        const val LESSON_GUEST = "${PREFIX}${Roles.LESSON_GUEST}"
     }
 
     object LessonStatuses {
@@ -130,6 +137,9 @@ object MetaData {
         const val SCHEDULED_LESSON_INVALID_STATUS_TRANSITION = "SCHEDULED_LESSON_INVALID_STATUS_TRANSITION"
         const val LESSON_ACCESS_CLOSED = "LESSON_ACCESS_CLOSED"
         const val LESSON_ACCESS_INVALID = "LESSON_ACCESS_INVALID"
+        const val LESSON_GUEST_UNAVAILABLE = "LESSON_GUEST_UNAVAILABLE"
+        const val LESSON_GUEST_LIMIT_REACHED = "LESSON_GUEST_LIMIT_REACHED"
+        const val LESSON_GUEST_SETTINGS_INVALID = "LESSON_GUEST_SETTINGS_INVALID"
         const val LESSON_ATTEMPT_INVALID = "LESSON_ATTEMPT_INVALID"
         const val LESSON_CODE_INVALID = "LESSON_CODE_INVALID"
         const val LESSON_LOBBY_UNAVAILABLE = "LESSON_LOBBY_UNAVAILABLE"

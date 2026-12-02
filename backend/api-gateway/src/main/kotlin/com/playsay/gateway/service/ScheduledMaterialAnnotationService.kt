@@ -29,7 +29,7 @@ class ScheduledMaterialAnnotationService(
     private val lessonMaterialCatalogService: LessonMaterialCatalogService,
     private val materialAnnotationService: MaterialAnnotationService,
     private val lessonAuthorizationService: ScheduledLessonAuthorizationService,
-    private val admissionGuard: LessonAdmissionGuard,
+    private val lessonAccess: LessonAccessDecision,
     private val clock: Clock = Clock.systemUTC(),
 ) {
     @Transactional
@@ -67,7 +67,7 @@ class ScheduledMaterialAnnotationService(
     ): MaterialAnnotationResponse? {
         if (!lessonMaterialCatalogService.canManageMaterials(authentication) ||
             !lessonAuthorizationService.canManageLesson(authentication, lessonId) ||
-            admissionGuard.isKicked(lessonId, authentication.token.requireSubject())
+            lessonAccess.isKicked(lessonId, authentication.token.requireSubject())
         ) throw ProjectResponseException.localized(HttpStatus.FORBIDDEN, MetaData.ErrorCodes.COLLABORATION_ACCESS_DENIED)
         lockScheduledLesson(lessonId)
         val lookup = scheduledMaterialLookup(lessonId)
@@ -106,7 +106,7 @@ class ScheduledMaterialAnnotationService(
 
     private fun requireUnallocatedLessonAccess(authentication: JwtAuthenticationToken, lessonId: UUID): AnnotationScheduledMaterialLookup {
         if (authentication.authorities.none { it.authority == MetaData.Authorities.TEACHER } ||
-            admissionGuard.isKicked(lessonId, authentication.token.requireSubject()) ||
+            lessonAccess.isKicked(lessonId, authentication.token.requireSubject()) ||
             !lessonAuthorizationService.canManageLesson(authentication, lessonId)
         ) throw ProjectResponseException.localized(HttpStatus.FORBIDDEN, MetaData.ErrorCodes.COLLABORATION_ACCESS_DENIED)
         val lookup = scheduledMaterialLookup(lessonId)
@@ -120,7 +120,7 @@ class ScheduledMaterialAnnotationService(
     private data class AnnotationContext(val materialId: UUID, val studentUserId: UUID?)
 
     private fun annotationContext(authentication: JwtAuthenticationToken, lessonId: UUID, expectedMaterialId: UUID? = null): AnnotationContext {
-        if (admissionGuard.isKicked(lessonId, authentication)) {
+        if (lessonAccess.isKicked(lessonId, authentication)) {
             throw ProjectResponseException.localized(HttpStatus.FORBIDDEN, MetaData.ErrorCodes.COLLABORATION_ACCESS_DENIED)
         }
         val lookup = scheduledMaterialLookup(authentication, lessonId)
@@ -133,7 +133,7 @@ class ScheduledMaterialAnnotationService(
             throw ProjectResponseException.localized(HttpStatus.FORBIDDEN, MetaData.ErrorCodes.COLLABORATION_ACCESS_DENIED)
         }
         if (!manager && (!lookup.isMaterialVisibleToParticipant(clock.instant()) ||
-                !isLessonParticipant(lessonId, authentication.token.requireSubject()))) {
+                !lessonAccess.isParticipant(lessonId, authentication.token.requireSubject()))) {
             throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.SCHEDULED_LESSON_NOT_FOUND)
         }
         val studentId = if (lookup.workMode == MetaData.LessonWorkModes.PARALLEL) {
@@ -160,6 +160,4 @@ class ScheduledMaterialAnnotationService(
     private fun lockScheduledLesson(lessonId: UUID) = lessonRepo.lockById(lessonId)
         ?: throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.SCHEDULED_LESSON_NOT_FOUND)
 
-    private fun isLessonParticipant(lessonId: UUID, subject: String): Boolean =
-        lessonParticipantRepo.countByLessonIdAndStudentSubject(lessonId, subject) > 0
 }

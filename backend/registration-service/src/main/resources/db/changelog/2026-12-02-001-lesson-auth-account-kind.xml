@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="2026-12-02-001-lesson-auth-account-kind" author="codex">
+        <addColumn tableName="lesson_auth_assertion">
+            <column name="account_kind" type="varchar(32)" defaultValue="USER"><constraints nullable="false"/></column>
+        </addColumn>
+        <sql>ALTER TABLE lesson_auth_assertion ADD CONSTRAINT ck_lesson_auth_assertion_account_kind CHECK (account_kind IN ('USER', 'LESSON_GUEST'))</sql>
+    </changeSet>
+</databaseChangeLog>

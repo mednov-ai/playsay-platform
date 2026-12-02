@@ -21,6 +21,8 @@ class LessonAccessLinkEntity(
     var tokenHash: String = "",
     @Column(name = "alias_hash", length = 64, unique = true)
     var aliasHash: String? = null,
+    @Column(name = "short_code_hash", length = 64, unique = true)
+    var shortCodeHash: String? = null,
     @Column(name = "revision", nullable = false)
     var revision: Long = 1,
     @Column(name = "key_version", nullable = false)
@@ -60,6 +62,10 @@ class LessonEntryAttemptEntity(
     var state: String = "STARTED",
     @Column(name = "lobby_label", length = 120)
     var lobbyLabel: String? = null,
+    @Column(name = "request_kind", length = 16)
+    var requestKind: String? = null,
+    @Column(name = "kicked_guest_retry", nullable = false)
+    var kickedGuestRetry: Boolean = false,
     @Column(name = "remember_me", nullable = false)
     var rememberMe: Boolean = false,
     @Column(name = "attempt_count", nullable = false)
@@ -166,3 +172,42 @@ class LessonChallengeRateLimitEntity(
     @Column(name = "row_version", nullable = false)
     var rowVersion: Long = 0,
 )
+
+@Entity
+@Table(name = "lesson_guest_seat")
+@Suppress("LongParameterList")
+class LessonGuestSeatEntity(
+    @Id
+    @Column(name = "id", nullable = false)
+    var id: UUID = UUID.randomUUID(),
+    @Column(name = "lesson_id", nullable = false)
+    var lessonId: UUID = UUID.randomUUID(),
+    @Column(name = "seat_no", nullable = false)
+    var seatNo: Int = 1,
+    @Column(name = "app_user_id")
+    var appUserId: UUID? = null,
+    @Column(name = "guest_subject", length = 255)
+    var guestSubject: String? = null,
+    @Column(name = "attempt_id", nullable = false)
+    var attemptId: UUID = UUID.randomUUID(),
+    @Column(name = "display_label", length = 60)
+    var displayLabel: String? = null,
+    @Column(name = "admitted_by", nullable = false, length = 16)
+    var admittedBy: String = "TEACHER",
+    @Column(name = "state", nullable = false, length = 16)
+    var state: String = "ADMITTED",
+    @Column(name = "admitted_at", nullable = false)
+    var admittedAt: Instant = Instant.EPOCH,
+    @Column(name = "kicked_at")
+    var kickedAt: Instant? = null,
+    @Column(name = "released_at")
+    var releasedAt: Instant? = null,
+    @Column(name = "identity_removed_at")
+    var identityRemovedAt: Instant? = null,
+    @Column(name = "anonymized_at")
+    var anonymizedAt: Instant? = null,
+    @Version
+    @Column(name = "row_version", nullable = false)
+    var rowVersion: Long = 0,
+)
+

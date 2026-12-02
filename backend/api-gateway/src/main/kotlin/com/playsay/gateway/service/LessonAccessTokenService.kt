@@ -26,6 +26,31 @@ class LessonAccessTokenService(
             deriveCapabilityBytes(ALIAS_PROTOCOL, lessonId, revision, requestedKeyVersion).copyOf(ALIAS_BYTES),
         )
 
+    /** Short, hand-typeable lesson code: 50 HMAC bits as 10 Crockford Base32 characters, shown as `XXXXX-XXXXX`. */
+    fun deriveCode(lessonId: UUID, revision: Long, requestedKeyVersion: Int = keyVersion): String {
+        val bytes = deriveCapabilityBytes(CODE_PROTOCOL, lessonId, revision, requestedKeyVersion)
+        var bits = 0L
+        for (index in 0 until 7) bits = (bits shl 8) or (bytes[index].toLong() and 0xFF)
+        bits = bits ushr 6
+        val code = CharArray(LessonCodeFormat.LENGTH)
+        for (index in LessonCodeFormat.LENGTH - 1 downTo 0) {
+            code[index] = LessonCodeFormat.ALPHABET[(bits and 31).toInt()]
+            bits = bits ushr 5
+        }
+        return String(code)
+    }
+
+    fun matchesCode(code: String, lessonId: UUID, revision: Long, requestedKeyVersion: Int): Boolean {
+        val expected = try {
+            deriveCode(lessonId, revision, requestedKeyVersion)
+        } catch (_: IllegalArgumentException) {
+            return false
+        }
+        return MessageDigest.isEqual(expected.toByteArray(StandardCharsets.UTF_8), code.toByteArray(StandardCharsets.UTF_8))
+    }
+
+    fun codeHash(normalizedCode: String): String = protect("lesson-code", normalizedCode)
+
     fun matchesAlias(alias: String, lessonId: UUID, revision: Long, requestedKeyVersion: Int): Boolean {
         val expected = try {
             deriveAlias(lessonId, revision, requestedKeyVersion)
@@ -117,9 +142,25 @@ class LessonAccessTokenService(
     private companion object {
         const val FULL_TOKEN_PROTOCOL = "lesson-link-v1"
         const val ALIAS_PROTOCOL = "lesson-alias-v1"
+        const val CODE_PROTOCOL = "lesson-code-v1"
         const val ALIAS_BYTES = 12
         const val HMAC_ALGORITHM = "HmacSHA256"
         const val HASH_ALGORITHM = "SHA-256"
         const val MINIMUM_SECRET_BYTES = 32
     }
+}
+
+object LessonCodeFormat {
+    const val LENGTH = 10
+    const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+
+    /** Upper-cases, drops spaces/dashes and maps O→0, I/L→1; returns null for anything that cannot be a code. */
+    fun normalize(input: String): String? {
+        val cleaned = input.trim().uppercase().filterNot { it == '-' || it.isWhitespace() }
+            .map { char -> when (char) { 'O' -> '0'; 'I', 'L' -> '1'; else -> char } }
+            .joinToString("")
+        return cleaned.takeIf { it.length == LENGTH && it.all { char -> char in ALPHABET } }
+    }
+
+    fun display(code: String): String = "${code.substring(0, 5)}-${code.substring(5)}"
 }

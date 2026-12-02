@@ -1,6 +1,5 @@
 import { BookOpen, BookPlus, History, Play, RotateCw, WifiOff, X } from "lucide-react";
 import {
-  useCallback,
   useEffect,
   useId,
   useRef,
@@ -9,15 +8,10 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "../../../components/ui/button";
-import {
-  fetchVocabularyOverview,
-  openVocabularySocket,
-  type CreateVocabularyEntry,
-  type VocabularyEntry,
-  type VocabularyRealtimeMessage,
-} from "../../../shared/api/playsay";
+import { type CreateVocabularyEntry } from "../../../shared/api/playsay";
 import { vocabularyFeatures } from "../../../shared/config/vocabularyFeatures";
 import { useAppTranslation } from "../../../shared/i18n";
+import { useLessonVocabulary } from "../hooks/useLessonVocabulary";
 import {
   VocabularyEntryForm,
   useVocabularyEntryFormController,
@@ -38,8 +32,8 @@ export function VocabularyLessonDialog({
   onStartPractice,
   recipientSubjects = [],
   source,
-  showPreview = false,
   triggerClassName = "mt-2",
+  triggerLabel,
   triggerLabelClassName,
 }: {
   ownerLabel?: string;
@@ -47,8 +41,9 @@ export function VocabularyLessonDialog({
   onStartPractice?: () => void;
   recipientSubjects?: string[];
   source: Omit<CreateVocabularyEntry, "sourceText">;
-  showPreview?: boolean;
   triggerClassName?: string;
+  /** Visible and accessible name of the trigger; defaults to the vocabulary label. */
+  triggerLabel?: string;
   triggerLabelClassName?: string;
 }) {
   const { t } = useAppTranslation();
@@ -63,7 +58,6 @@ export function VocabularyLessonDialog({
   const inputRef = useRef<HTMLInputElement>(null);
   const addTabRef = useRef<HTMLButtonElement>(null);
   const recentTabRef = useRef<HTMLButtonElement>(null);
-  const reconnectTimerRef = useRef<number | null>(null);
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<DialogTab>("add");
   const [snapshot, setSnapshot] = useState<LessonVocabularySnapshot>(() => ({
@@ -72,44 +66,22 @@ export function VocabularyLessonDialog({
     recipientSubjects,
     source,
   }));
-  const [entries, setEntries] = useState<VocabularyEntry[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState(false);
-  const [reconnecting, setReconnecting] = useState(false);
-  const [highlightedEntryId, setHighlightedEntryId] = useState<string | null>(null);
+  const [savedEntryId, setSavedEntryId] = useState<string | null>(null);
 
-  const [preview, setPreview] = useState<{ owner: string; lesson: string; entries: VocabularyEntry[] } | null>(null);
-  const lessonId = source.lessonId;
-  useEffect(() => {
-    if (!showPreview || !ownerSubject || !lessonId || open) return;
-    let active = true;
-    void fetchVocabularyOverview(ownerSubject, lessonId, 3).then(result => {
-      if (active) setPreview({ owner: ownerSubject, lesson: lessonId, entries: result.lessonEntries.slice(0, 3) });
-    }).catch(() => { if (active) setPreview(null); });
-    return () => { active = false; };
-  }, [showPreview, ownerSubject, lessonId, open]);
-  const refreshOverview = useCallback(async () => {
-    if (!open) return;
-    setLoading(true);
-    setLoadError(false);
-    try {
-      const overview = await fetchVocabularyOverview(
-        snapshot.ownerSubject,
-        snapshot.source.lessonId,
-        5,
-      );
-      setEntries([...overview.lessonEntries, ...overview.recentEntries].slice(0, 5));
-    } catch {
-      setLoadError(true);
-    } finally {
-      setLoading(false);
-    }
-  }, [open, snapshot.ownerSubject, snapshot.source.lessonId]);
+  const lessonVocabulary = useLessonVocabulary({
+    enabled: open,
+    lessonId: snapshot.source.lessonId,
+    limit: 5,
+    ownerSubject: snapshot.ownerSubject,
+  });
+  const { loadError, loading, reconnecting, refresh: refreshOverview } = lessonVocabulary;
+  const entries = [...lessonVocabulary.lessonEntries, ...lessonVocabulary.recentEntries].slice(0, 5);
+  const highlightedEntryId = savedEntryId ?? lessonVocabulary.changedEntryId;
 
   const formController = useVocabularyEntryFormController({
     active: open,
     onSaved: (savedEntries) => {
-      setHighlightedEntryId(savedEntries[0]?.id ?? null);
+      setSavedEntryId(savedEntries[0]?.id ?? null);
       void refreshOverview();
     },
     recipientSubjects: snapshot.recipientSubjects,
@@ -121,65 +93,10 @@ export function VocabularyLessonDialog({
   }, [open, refreshOverview, tab]);
 
   useEffect(() => {
-    if (!open || !snapshot.ownerSubject || !snapshot.source.lessonId) return undefined;
-    let stopped = false;
-    let socket: WebSocket | null = null;
-
-    async function connect() {
-      const nextSocket = await openVocabularySocket();
-      if (stopped || !nextSocket) return;
-      socket = nextSocket;
-      nextSocket.onopen = () => {
-        setReconnecting(false);
-        nextSocket.send(JSON.stringify({
-          type: "vocabulary.subscribe",
-          ownerSubject: snapshot.ownerSubject,
-          lessonId: snapshot.source.lessonId,
-        }));
-      };
-      nextSocket.onmessage = (event) => {
-        let message: VocabularyRealtimeMessage;
-        try {
-          message = JSON.parse(event.data as string) as VocabularyRealtimeMessage;
-        } catch {
-          return;
-        }
-        if (message.type?.startsWith("vocabulary.entry.")) {
-          setHighlightedEntryId(message.entry?.id ?? null);
-          void refreshOverview();
-        }
-        if (message.type === "vocabulary.subscribed") void refreshOverview();
-      };
-      nextSocket.onerror = () => nextSocket.close();
-      nextSocket.onclose = () => {
-        if (stopped) return;
-        setReconnecting(true);
-        reconnectTimerRef.current = window.setTimeout(() => {
-          reconnectTimerRef.current = null;
-          void connect();
-        }, 2_000);
-      };
-    }
-
-    void connect();
-    return () => {
-      stopped = true;
-      if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
-      reconnectTimerRef.current = null;
-      socket?.close();
-    };
-  }, [
-    open,
-    refreshOverview,
-    snapshot.ownerSubject,
-    snapshot.source.lessonId,
-  ]);
-
-  useEffect(() => {
-    if (!highlightedEntryId) return undefined;
-    const timer = window.setTimeout(() => setHighlightedEntryId(null), 1_400);
+    if (!savedEntryId) return undefined;
+    const timer = window.setTimeout(() => setSavedEntryId(null), 1_400);
     return () => window.clearTimeout(timer);
-  }, [highlightedEntryId]);
+  }, [savedEntryId]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -204,9 +121,7 @@ export function VocabularyLessonDialog({
       recipientSubjects: [...recipientSubjects],
       source: { ...source },
     });
-    setEntries([]);
-    setLoadError(false);
-    setReconnecting(false);
+    setSavedEntryId(null);
     setTab("add");
     setOpen(true);
   }
@@ -410,22 +325,17 @@ export function VocabularyLessonDialog({
         aria-controls={open ? dialogId : undefined}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label={t("vocabulary.lessonMenu.open")}
+        aria-label={triggerLabel ?? t("vocabulary.lessonMenu.open")}
         className={triggerClassName}
         onClick={openDialog}
         ref={triggerRef}
-        title={t("vocabulary.lessonMenu.open")}
+        title={triggerLabel ?? t("vocabulary.lessonMenu.open")}
         type="button"
         variant="outline"
       >
         <BookOpen aria-hidden="true" className="h-4 w-4" />
-        <span className={triggerLabelClassName}>{t("vocabulary.lessonMenu.label")}</span>
+        <span className={triggerLabelClassName}>{triggerLabel ?? t("vocabulary.lessonMenu.label")}</span>
       </Button>
-      {showPreview && preview && preview.owner === ownerSubject && preview.lesson === lessonId && preview.entries.length > 0 && (
-        <ul className="playsay-camera-words">
-          {preview.entries.map(entry => <li key={entry.id}><strong>{entry.sourceText}</strong> {entry.translation}</li>)}
-        </ul>
-      )}
       {modal}
     </div>
   );

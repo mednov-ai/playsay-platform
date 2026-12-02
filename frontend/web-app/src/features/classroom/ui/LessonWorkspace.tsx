@@ -34,6 +34,7 @@ import { StudentLiveWorkspace } from "./StudentLiveWorkspace";
 import { ParallelTeacherWorkspace } from "./ParallelTeacherWorkspace";
 import { TeacherLessonToolbar } from "./TeacherLessonToolbar";
 import { useAppTranslation } from "../../../shared/i18n";
+import { LessonVocabularyInline } from "../../vocabulary/ui/LessonVocabularyInline";
 import { VocabularyLessonDialog } from "../../vocabulary/ui/VocabularyLessonDialog";
 import { VocabularyLiveStage } from "../../vocabulary/ui/VocabularyLiveStage";
 import type { useLiveVocabularyPractice } from "../../vocabulary/hooks/useLiveVocabularyPractice";
@@ -58,7 +59,7 @@ export function LessonWorkspace({
   onWhiteboardActiveChange,
   coveredByLibraryGame = false,
   vocabularyHost,
-  showVocabularyPreview = false,
+  inlineVocabulary = false,
   mobileMenuHost = null,
   tabletLayout = false,
 }: {
@@ -68,7 +69,8 @@ export function LessonWorkspace({
   tabletLayout?: boolean;
   coveredByLibraryGame?: boolean;
   vocabularyHost?: HTMLElement | null;
-  showVocabularyPreview?: boolean;
+  /** Fill the space under the cameras with the inline lesson vocabulary instead of a button. */
+  inlineVocabulary?: boolean;
   onWhiteboardActiveChange?: (active: boolean) => void;
   displayName: string;
   liveVocabulary: ReturnType<typeof useLiveVocabularyPractice>;
@@ -325,11 +327,20 @@ export function LessonWorkspace({
       recipientSubjects={canMonitorSubmissions ? session.participants.map((participant) => participant.subject) : undefined}
       source={{ sourceType: "LESSON", lessonId: session.lessonId, materialId: visibleMaterial?.id,
         ownerSubject: canMonitorSubmissions ? ownerSubject : undefined }}
-      showPreview={Boolean(vocabularyHost && showVocabularyPreview)}
       triggerClassName={vocabularyHost ? "playsay-camera-dictionary-button" : canMonitorSubmissions ? "playsay-teacher-toolbar-vocabulary" : "playsay-vocabulary-trigger"}
       triggerLabelClassName={vocabularyHost ? undefined : canMonitorSubmissions ? "playsay-teacher-toolbar-action-label" : "playsay-vocabulary-trigger-label"}
     />
   );
+  const vocabularyUnderCameras = vocabularyUnderCamerasMode(vocabularyHost, inlineVocabulary) === "inline" ? (
+    <LessonVocabularyInline
+      ownerLabel={canMonitorSubmissions ? activeParticipantLabel : undefined}
+      ownerSubject={ownerSubject}
+      onStartPractice={canMonitorSubmissions && vocabularyFeatures.live ? () => void startVocabularyPractice() : undefined}
+      recipientSubjects={canMonitorSubmissions ? session.participants.map((participant) => participant.subject) : undefined}
+      source={{ sourceType: "LESSON", lessonId: session.lessonId, materialId: visibleMaterial?.id,
+        ownerSubject: canMonitorSubmissions ? ownerSubject : undefined }}
+    />
+  ) : vocabulary;
   const whiteboardTabs = whiteboard.enabled || whiteboard.error ? <nav className="playsay-whiteboard-tabs" aria-label={t("whiteboard.surfaces")}>
         <button type="button" aria-pressed={!whiteboard.active} disabled={!whiteboard.enabled || !whiteboard.board || !canMonitorSubmissions || whiteboard.pending} onClick={() => void whiteboard.update({ activeSurface: "MATERIAL" })}>{t("whiteboard.material")}</button>
         <button type="button" aria-pressed={whiteboard.active} disabled={!whiteboard.enabled || !canMonitorSubmissions || whiteboard.pending || (session.workMode === "PARALLEL" && !activeParticipant)} onClick={() => void whiteboard.present()}>{t("whiteboard.title")}</button>
@@ -448,7 +459,7 @@ export function LessonWorkspace({
     <LessonPageSelectHost.Provider value={rowPageSelect ? pageSelectHost : null}>
     <LessonPagePickerHost.Provider value={mobileMenuHost ? null : panelPagesHost}>
     <section ref={workbenchRef} className="playsay-workbench" data-lesson-panel={lessonPanelLayout} data-vocabulary-practice={liveVocabulary.practice ? true : undefined} data-work-mode={session.workMode} data-presentation-mode={presentationMode} data-whiteboard-active={whiteboard.active} data-library-game-covered={coveredByLibraryGame} style={coveredByLibraryGame && !whiteboard.enabled ? { display: "none" } : undefined}>
-      {vocabularyHost && createPortal(vocabulary, vocabularyHost)}
+      {vocabularyHost && createPortal(vocabularyUnderCameras, vocabularyHost)}
       {mobileMenuHost ? createPortal(
         <>
           {visibleMaterial ? <h2 className="playsay-mobile-lesson-menu-title">{visibleMaterial.title}</h2> : null}
@@ -721,4 +732,16 @@ function rememberLessonPanelOpen(open: boolean) {
   } catch {
     // Remembering the panel is a convenience only.
   }
+}
+
+/**
+ * What sits under the cameras: the inline lesson vocabulary in an individual desktop lesson, the vocabulary button
+ * where the camera column exists on smaller screens, and nothing when the lesson has no camera column.
+ */
+export function vocabularyUnderCamerasMode(
+  vocabularyHost: HTMLElement | null | undefined,
+  inlineVocabulary: boolean,
+): "inline" | "button" | "none" {
+  if (!vocabularyHost) return "none";
+  return inlineVocabulary ? "inline" : "button";
 }

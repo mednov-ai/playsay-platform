@@ -363,7 +363,7 @@ export function LiveLessonExperience({
               mobileMenuHost={activeMobileBarHosts?.menuHost ?? null}
               tabletLayout={viewportMode === "tablet"}
               vocabularyHost={workspaceVocabularyHost}
-              showVocabularyPreview={viewportMode === "desktop"}
+              inlineVocabulary={viewportMode === "desktop"}
               coveredByLibraryGame={Boolean(libraryGame.launch && !gameMinimized && !whiteboardPresented)}
               onWhiteboardActiveChange={setTeacherBoardPresented}
               displayName={displayName}

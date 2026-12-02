@@ -568,10 +568,15 @@ export interface VocabularyEntry {
 }
 
 export interface VocabularyOverview {
-  /** @maxItems 10 */
+  /** @maxItems 200 */
   lessonEntries: VocabularyEntry[];
   /** @maxItems 10 */
   recentEntries: VocabularyEntry[];
+  /**
+     * Active words added in the requested lesson
+     * @minimum 0
+     */
+  lessonTotal?: number;
 }
 
 export interface SkillState {
@@ -1133,6 +1138,13 @@ ownerSubject?: string;
 lessonId?: string;
 };
 
+export type PatchApiVocabularyEntriesEntryIdParams = {
+/**
+ * Lesson that authorizes a lesson teacher to correct only the translation of a word added in it
+ */
+lessonId?: string;
+};
+
 export type PostApiVocabularyEntriesEntryIdMediaAssetsAssetIdReportBody = {
   /** @maxLength 64 */
   reasonCode?: string;
@@ -1166,6 +1178,12 @@ lessonId?: string;
  * @maximum 10
  */
 limit?: number;
+/**
+ * Lesson words to return; defaults to limit
+ * @minimum 1
+ * @maximum 200
+ */
+lessonLimit?: number;
 };
 
 export type GetApiVocabularyPracticeParams = {
@@ -1395,23 +1413,39 @@ export type patchApiVocabularyEntriesEntryIdResponse200 = {
   status: 200
 }
 
+export type patchApiVocabularyEntriesEntryIdResponse403 = {
+  data: void
+  status: 403
+}
+
 export type patchApiVocabularyEntriesEntryIdResponseSuccess = (patchApiVocabularyEntriesEntryIdResponse200) & {
   headers: Headers;
 };
-;
+export type patchApiVocabularyEntriesEntryIdResponseError = (patchApiVocabularyEntriesEntryIdResponse403) & {
+  headers: Headers;
+};
 
-export type patchApiVocabularyEntriesEntryIdResponse = (patchApiVocabularyEntriesEntryIdResponseSuccess)
+export type patchApiVocabularyEntriesEntryIdResponse = (patchApiVocabularyEntriesEntryIdResponseSuccess | patchApiVocabularyEntriesEntryIdResponseError)
 
-export const getPatchApiVocabularyEntriesEntryIdUrl = (entryId: string,) => {
+export const getPatchApiVocabularyEntriesEntryIdUrl = (entryId: string,
+    params?: PatchApiVocabularyEntriesEntryIdParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/vocabulary/entries/${entryId}`
+  return stringifiedParams.length > 0 ? `/api/vocabulary/entries/${entryId}?${stringifiedParams}` : `/api/vocabulary/entries/${entryId}`
 }
 
 export const patchApiVocabularyEntriesEntryId = async (entryId: string,
-    updateEntry: UpdateEntry, options?: RequestInit): Promise<patchApiVocabularyEntriesEntryIdResponse> => {
+    updateEntry: UpdateEntry,
+    params?: PatchApiVocabularyEntriesEntryIdParams, options?: RequestInit): Promise<patchApiVocabularyEntriesEntryIdResponse> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -1427,7 +1461,7 @@ export const patchApiVocabularyEntriesEntryId = async (entryId: string,
     }
     return headers;
   };
-const res = await fetch(getPatchApiVocabularyEntriesEntryIdUrl(entryId),
+const res = await fetch(getPatchApiVocabularyEntriesEntryIdUrl(entryId,params),
   {
     ...options,
     method: 'PATCH',

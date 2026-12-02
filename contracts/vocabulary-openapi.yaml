@@ -47,6 +47,11 @@ paths:
     parameters:
       - { in: path, name: entryId, required: true, schema: { type: string, format: uuid } }
     patch:
+      parameters:
+        - in: query
+          name: lessonId
+          description: Lesson that authorizes a lesson teacher to correct only the translation of a word added in it
+          schema: { type: string, format: uuid }
       requestBody:
         required: true
         content:
@@ -58,6 +63,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/VocabularyEntry' }
+        '403': { description: Caller may not change this entry or these fields }
     delete:
       responses:
         '204': { description: Archived owner-aware entry }
@@ -135,6 +141,10 @@ paths:
         - { in: query, name: ownerSubject, schema: { type: string, maxLength: 255 } }
         - { in: query, name: lessonId, schema: { type: string, format: uuid } }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 10, default: 5 } }
+        - in: query
+          name: lessonLimit
+          description: Lesson words to return; defaults to limit
+          schema: { type: integer, minimum: 1, maximum: 200 }
       responses:
         '200':
           description: Lesson-first preview followed by recent entries
@@ -693,8 +703,9 @@ components:
       type: object
       required: [lessonEntries, recentEntries]
       properties:
-        lessonEntries: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/VocabularyEntry' } }
+        lessonEntries: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/VocabularyEntry' } }
         recentEntries: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/VocabularyEntry' } }
+        lessonTotal: { type: integer, minimum: 0, description: Active words added in the requested lesson, including those not returned }
     SkillState:
       type: object
       required: [skill, stage, intervalIndex, dueAt, successStreak, lapseCount]

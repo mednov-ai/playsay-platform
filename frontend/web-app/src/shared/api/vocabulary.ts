@@ -103,8 +103,9 @@ export function fetchVocabularyEntries(query = ""): Promise<VocabularyEntry[]> {
   return apiJson(`/api/vocabulary/entries${suffix}`, { method: "GET" }, authConfig);
 }
 
-export function fetchVocabularyOverview(ownerSubject: string | undefined, lessonId: string | undefined, limit = 5): Promise<VocabularyOverview> {
+export function fetchVocabularyOverview(ownerSubject: string | undefined, lessonId: string | undefined, limit = 5, lessonLimit?: number): Promise<VocabularyOverview> {
   const params = new URLSearchParams({ limit: String(limit) });
+  if (lessonLimit !== undefined) params.set("lessonLimit", String(lessonLimit));
   if (ownerSubject) params.set("ownerSubject", ownerSubject);
   if (lessonId) params.set("lessonId", lessonId);
   return apiJson(`/api/vocabulary/overview?${params.toString()}`, { method: "GET" }, authConfig);
@@ -124,8 +125,10 @@ export function archiveVocabularyEntry(id: string): Promise<void> {
 export function updateVocabularyEntry(
   id: string,
   input: Partial<Pick<VocabularyEntry, "translation" | "partOfSpeech" | "example" | "exampleTranslation" | "translationState" | "status" | "practicePaused" | "favorite">>,
+  lessonId?: string,
 ): Promise<VocabularyEntry> {
-  return apiJson(`/api/vocabulary/entries/${id}`, { method: "PATCH", body: JSON.stringify(input) }, authConfig);
+  const suffix = lessonId ? `?lessonId=${encodeURIComponent(lessonId)}` : "";
+  return apiJson(`/api/vocabulary/entries/${id}${suffix}`, { method: "PATCH", body: JSON.stringify(input) }, authConfig);
 }
 
 export function fetchVocabularyEntryMedia(entryId: string, signal?: AbortSignal): Promise<VocabularyMediaView> {

@@ -552,17 +552,23 @@ export function LessonMaterialDocumentView({
           />,
           mobilePagesHost,
         ) : null
-        : pageSelectHost && lessonChrome
-          ? pagePickerVisible ? createPortal(
-            <MobilePagePicker
-              activePageId={page.id}
-              disabled={!pagePickerEnabled}
-              onSelectPage={selectPage}
-              pages={document.pages}
-            />,
-            pageSelectHost,
-          ) : null
-          : pagePickerHost && lessonChrome ? createPortal(pagePicker, pagePickerHost) : pagePicker}
+        : lessonChrome && (pageSelectHost || pagePickerHost)
+          ? (
+            <>
+              {/* The lesson row keeps a compact select; the open lesson panel adds the full list. */}
+              {pageSelectHost && pagePickerVisible ? createPortal(
+                <MobilePagePicker
+                  activePageId={page.id}
+                  disabled={!pagePickerEnabled}
+                  onSelectPage={selectPage}
+                  pages={document.pages}
+                />,
+                pageSelectHost,
+              ) : null}
+              {pagePickerHost && pagePicker ? createPortal(pagePicker, pagePickerHost) : null}
+            </>
+          )
+          : pagePicker}
       {assetLoadState === "loading" ? (
         <div aria-live="polite" className="mb-3 inline-flex items-center gap-2 text-sm font-bold text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />

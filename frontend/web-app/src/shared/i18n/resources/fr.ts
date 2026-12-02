@@ -1633,7 +1633,7 @@ export const fr = {
     },
     collaborationRecovery: { leaveLessonWarning: "Certaines annotations ne sont pas encore enregistrées. Vous pourrez les envoyer en revenant à ce cours dans le même onglet. Quitter le cours ?", signOutWarning: "Certaines annotations ne sont pas encore enregistrées. Elles seront perdues si vous vous déconnectez. Continuer ?", waitingForSave: "L’enregistrement des annotations n’est pas encore confirmé. Gardez cet onglet ouvert jusqu’à confirmation.", unsaved: "Synchronisation indisponible. Les dernières modifications ne sont peut-être pas enregistrées.", retry: "Reconnecter" },
     activityRail: { aria: "Panneau du cours", title: "Panneau du cours", open: "Panneau du cours", materials: "Supports", personal: "Individuel" },
-    lessonPanel: { answers: "Réponses", pages: "Blocs", newAnswers: "Nouvelles réponses : {{count}}", toggle: "Panneau du cours, nouvelles réponses : {{count}}", blocksOfPage: "Blocs de « {{page}} »", goToBlock: "Aller au bloc {{number}} : {{title}}", noAnswers: "Pas encore de réponses" },
+    lessonPanel: { answers: "Réponses", pages: "Pages et blocs", newAnswers: "Nouvelles réponses : {{count}}", toggle: "Panneau du cours, nouvelles réponses : {{count}}", blocksOfPage: "Blocs de « {{page}} »", goToBlock: "Aller au bloc {{number}} : {{title}}", noAnswers: "Pas encore de réponses" },
     presence: {
       offline: "Pas encore connecté",
       online: "En ligne",

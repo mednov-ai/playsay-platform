@@ -6,10 +6,16 @@ import { editorDocumentFromJson, materialBlockLabel } from "../../materials";
 const RENDERED_PAGE = "[data-testid='lesson-material-surface'] .playsay-rendered-material[data-playsay-page-id]";
 
 /**
- * Blocks of the page the teacher's sheet shows. Choosing one scrolls the teacher's sheet to it;
+ * Pages of the material (listed by the material view into this section's slot) and the blocks of
+ * the page the teacher's sheet shows. Choosing one scrolls the teacher's sheet to it;
  * in a shared lesson that scroll reaches the students like any other teacher scroll.
  */
-export function LessonPanelBlocks({ material, workbench }: { material: LessonMaterial; workbench: RefObject<HTMLElement | null> }) {
+export function LessonPanelBlocks({ material, pagesHostRef, workbench }: {
+  material: LessonMaterial;
+  /** Receives the slot where the material view lists the pages, above the blocks. */
+  pagesHostRef?: (element: HTMLDivElement | null) => void;
+  workbench: RefObject<HTMLElement | null>;
+}) {
   const { t } = useAppTranslation();
   const document = useMemo(() => editorDocumentFromJson(material.document, material.title), [material]);
   const [pageId, setPageId] = useState<string | null>(null);
@@ -36,6 +42,8 @@ export function LessonPanelBlocks({ material, workbench }: { material: LessonMat
   }
 
   return (
+    <>
+    {pagesHostRef ? <div className="playsay-lesson-panel-pages" ref={pagesHostRef} /> : null}
     <section className="playsay-lesson-panel-blocks" aria-label={t("classroom.lessonPanel.blocksOfPage", { page: page.title })}>
       <strong>{t("classroom.lessonPanel.blocksOfPage", { page: page.title })}</strong>
       <ol>
@@ -57,5 +65,6 @@ export function LessonPanelBlocks({ material, workbench }: { material: LessonMat
         })}
       </ol>
     </section>
+    </>
   );
 }

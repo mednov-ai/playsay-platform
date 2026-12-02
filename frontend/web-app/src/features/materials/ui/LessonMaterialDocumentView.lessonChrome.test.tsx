@@ -46,7 +46,7 @@ function view(hosts: { picker?: HTMLElement | null; select?: HTMLElement | null 
 }
 
 describe("LessonMaterialDocumentView in a lesson", () => {
-  it("moves the page list of any page into the camera column and drops the in-sheet headings", () => {
+  it("moves the page list of any page into the lesson panel and drops the in-sheet headings", () => {
     const column = document.createElement("div");
     document.body.append(column);
     const { container } = view({ picker: column });
@@ -59,7 +59,20 @@ describe("LessonMaterialDocumentView in a lesson", () => {
     column.remove();
   });
 
-  it("puts a compact page select into the lesson row when there is no camera column", () => {
+  it("shows the compact select in the lesson row and the full list in the open lesson panel together", () => {
+    const row = document.createElement("div");
+    const panel = document.createElement("div");
+    document.body.append(row, panel);
+    const { container } = view({ picker: panel, select: row });
+
+    expect(row.querySelector("[data-testid='mobile-page-picker']")).toHaveTextContent("1 / 2");
+    expect(panel.querySelectorAll(".playsay-page-picker-button")).toHaveLength(2);
+    expect(container.querySelector(".playsay-page-picker")).toBeNull();
+    row.remove();
+    panel.remove();
+  });
+
+  it("puts a compact page select into the lesson row when the lesson panel is closed", () => {
     const row = document.createElement("div");
     document.body.append(row);
     const { container } = view({ select: row });

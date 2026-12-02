@@ -44,6 +44,18 @@ describe("classroom video theme", () => {
   });
 });
 
+describe("lesson panel page list", () => {
+  it("lists the pages one per row at the panel width and keeps nothing under the cameras", () => {
+    const rule = responsiveCss.match(/\.playsay-lesson-panel-pages \.playsay-page-picker \{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toContain("flex-direction: column;");
+    expect(rule).toContain("overflow-x: visible;");
+    const button = responsiveCss.match(/\.playsay-lesson-panel-pages \.playsay-page-picker-button \{[^}]*\}/)?.[0] ?? "";
+    expect(button).toContain("width: 100%;");
+    expect(button).toContain("max-width: none;");
+    expect(responsiveCss).not.toContain(".playsay-camera-pages");
+  });
+});
+
 describe("classroom workspace dark theme", () => {
   it("defines semantic dark status surfaces", () => {
     expect(appCss).toContain("--status-success-surface: 150 38% 16%;");

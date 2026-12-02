@@ -209,3 +209,21 @@ test("image publication occurs only after the security gate", () => {
   assert.match(publisher, /if \[ "\$DEPLOY_TO_DEV" = true \]/);
   assert.match(publisher, /"\$CRANE_BIN" tag "\$\{IMAGE_REPOSITORY\}@\$\{remote_digest\}" dev/);
 });
+
+for (const pipelineName of ["Jenkinsfile.web-app", "Jenkinsfile.keyboard-frontend"]) {
+  test(`${pipelineName} requests the browser smoke container only where the smoke can run`, () => {
+    const pipeline = readFileSync(resolve(platformRoot, pipelineName), "utf8");
+    const definition = pipeline.match(/def smokeContainer = \(params\.BRANCH_NAME \?: 'develop'\)\.trim\(\)\.startsWith\('release\/'\) \? '' : '''([\s\S]*?)'''/);
+    assert.ok(definition, "smoke container must be omitted for numeric release branches");
+    assert.match(definition[1], /^\n    - name: smoke\n/);
+    assert.match(definition[1], /requests:\s*\n\s*cpu: [^\n]+\n\s*memory: 512Mi/);
+    const podYaml = pipeline.match(/yaml """([\s\S]*?)"""/)?.[1] ?? "";
+    assert.match(podYaml, /\n\$\{smokeContainer\}\n  volumes:\n/);
+    assert.doesNotMatch(podYaml, /- name: smoke\n/, "the pod template must not declare the smoke container directly");
+    for (const stage of pipeline.matchAll(/stage\('([^']+)'\) \{\n\s*when \{\n\s*expression \{ ([^\n]+) \}[\s\S]*?(?=\n    stage\(|\n  post)/g)) {
+      if (/container\('smoke'\)/.test(stage[0])) {
+        assert.match(stage[2], /env\.DEPLOY_TO_DEV == 'true'/, `${stage[1]} must stay dev-only`);
+      }
+    }
+  });
+}

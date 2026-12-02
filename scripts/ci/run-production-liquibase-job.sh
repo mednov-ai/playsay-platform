@@ -94,7 +94,9 @@ cleanup() {
     /tmp/*) rm -rf -- "$manifest_dir" ;;
   esac
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+# A signal must stop polling: without exit the loop would wait on the deleted Job until the deadline.
+trap 'cleanup; trap - EXIT; exit 143' HUP INT TERM
 
 cleanup
 mkdir -p "$manifest_dir"

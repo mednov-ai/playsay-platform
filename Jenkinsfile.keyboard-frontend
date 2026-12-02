@@ -1,3 +1,22 @@
+// Numeric release branches never run the browser smoke (it needs a dev deployment),
+// so their pod neither requests its memory nor references dev smoke credentials.
+def smokeContainer = (params.BRANCH_NAME ?: 'develop').trim().startsWith('release/') ? '' : '''
+    - name: smoke
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+      command: ["cat"]
+      tty: true
+      volumeMounts:
+        - name: jenkins-agent-cache
+          mountPath: /cache/npm
+          subPath: npm
+      resources:
+        requests:
+          cpu: 250m
+          memory: 512Mi
+        limits:
+          cpu: "1"
+          memory: 1536Mi'''
+
 pipeline {
   agent {
     kubernetes {
@@ -77,22 +96,7 @@ spec:
         limits:
           cpu: 200m
           memory: 128Mi
-
-    - name: smoke
-      image: mcr.microsoft.com/playwright:v1.56.1-noble
-      command: ["cat"]
-      tty: true
-      volumeMounts:
-        - name: jenkins-agent-cache
-          mountPath: /cache/npm
-          subPath: npm
-      resources:
-        requests:
-          cpu: 250m
-          memory: 512Mi
-        limits:
-          cpu: "1"
-          memory: 1536Mi
+${smokeContainer}
   volumes:
     - name: kaniko-docker-config
       emptyDir: {}

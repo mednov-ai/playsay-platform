@@ -90,3 +90,26 @@ test("dispatcher validates CI-only changes and brackets release builds with cand
   assert.match(dispatcher, /stage\('Finalize release candidate'\)/);
   assert.match(dispatcher, /finalize-release-candidate\.sh/);
 });
+
+test("dispatcher starts the longest module jobs first, a few seconds apart", () => {
+  assert.match(dispatcher, /@NonCPS\ndef orderByExpectedDuration\(List jobs\)/);
+  assert.match(dispatcher, /def jobs = orderByExpectedDuration\(\(env\.AFFECTED_JOBS/);
+  assert.match(dispatcher, /if \(batchOffset > 0\) \{\n\s*sleep time: batchOffset \* 5, unit: 'SECONDS'/);
+  const expected = Object.fromEntries(
+    [...dispatcher.matchAll(/'(playsay-[a-z-]+-develop)': (\d+),/g)].map(([, job, seconds]) => [job, Number(seconds)]),
+  );
+  assert.ok(dispatcher.includes("expectedSeconds.get(right[0], 900)"), "unknown jobs must count as long");
+  const order = (jobs) =>
+    jobs
+      .map((job, index) => [job, index])
+      .sort((a, b) => (expected[b[0]] ?? 900) - (expected[a[0]] ?? 900) || a[1] - b[1])
+      .map(([job]) => job);
+  assert.deepEqual(
+    order(["playsay-api-gateway-develop", "playsay-web-app-develop", "playsay-keyboard-frontend-develop", "playsay-vocabulary-service-develop"]),
+    ["playsay-vocabulary-service-develop", "playsay-api-gateway-develop", "playsay-web-app-develop", "playsay-keyboard-frontend-develop"],
+  );
+  assert.deepEqual(
+    order(["playsay-keyboard-frontend-develop", "playsay-media-service-develop"]),
+    ["playsay-media-service-develop", "playsay-keyboard-frontend-develop"],
+  );
+});

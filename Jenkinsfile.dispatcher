@@ -1,3 +1,19 @@
+// Expected module job duration in seconds, measured on release 01.008.02. Longest jobs
+// start first, a few seconds apart, so that when the CI node cannot hold every build
+// pod at once the pod left waiting belongs to a short job. Unknown jobs count as long.
+@NonCPS
+def orderByExpectedDuration(List jobs) {
+  def expectedSeconds = [
+    'playsay-vocabulary-service-develop': 1021,
+    'playsay-api-gateway-develop': 874,
+    'playsay-web-app-develop': 386,
+    'playsay-keyboard-frontend-develop': 167,
+  ]
+  return jobs.withIndex().sort { left, right ->
+    (expectedSeconds.get(right[0], 900) <=> expectedSeconds.get(left[0], 900)) ?: (left[1] <=> right[1])
+  }.collect { it[0] }
+}
+
 pipeline {
   agent none
 
@@ -276,7 +292,7 @@ spec:
             error 'MAX_PARALLEL_MODULE_JOBS must be between 1 and 4.'
           }
           def maxParallelModuleJobs = maxParallelText.toInteger()
-          def jobs = (env.AFFECTED_JOBS ?: '').split(',').collect { it.trim() }.findAll { it }
+          def jobs = orderByExpectedDuration((env.AFFECTED_JOBS ?: '').split(',').collect { it.trim() }.findAll { it })
           if (jobs.isEmpty()) {
             echo 'No downstream jobs needed for this change.'
             return
@@ -305,6 +321,9 @@ spec:
                   string(name: 'GITHUB_BEFORE', value: params.GITHUB_BEFORE?.trim() ?: ''),
                   string(name: 'GITHUB_AFTER', value: env.GIT_COMMIT)
                 ]
+                if (batchOffset > 0) {
+                  sleep time: batchOffset * 5, unit: 'SECONDS'
+                }
                 echo "Triggering ${downstreamJobName} (${jobIndex + 1}/${jobs.size()})"
                 def downstreamBuild = build job: downstreamJobName, parameters: downstreamParams, wait: true, propagate: false
                 return [

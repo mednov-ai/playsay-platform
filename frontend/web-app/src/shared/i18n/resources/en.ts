@@ -112,6 +112,7 @@ export const en = {
       guestLeft: "You left the lesson.",
       guestRejoin: "Return to the lesson",
       guestEnded: "Guest access to this lesson has ended.",
+      guestWaitingForStart: "Waiting for the teacher to start the lesson. This page will update automatically.",
       title: "Enter the lesson",
       subtitle: "Confirm who is joining without changing your password.",
       starting: "Checking the shared lesson link...",

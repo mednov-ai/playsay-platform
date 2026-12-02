@@ -17,7 +17,15 @@ import { rememberKickedGuestAttempt, takeGuestAttempt } from "../model/guest";
 const ClassroomPreJoin = lazy(() => import("../../classroom/ui/ClassroomPreJoin").then((module) => ({ default: module.ClassroomPreJoin })));
 const LiveLessonExperience = lazy(() => import("../../classroom/ui/LiveLessonExperience").then((module) => ({ default: module.LiveLessonExperience })));
 
-type GuestState = "signing-in" | "loading" | "pre-join" | "in-room" | "left" | "ended" | "error";
+type GuestState = "signing-in" | "loading" | "waiting" | "pre-join" | "in-room" | "left" | "ended" | "error";
+
+const WAITING_POLL_MS = 5000;
+
+/** Like enrolled students, a guest gets a room only after the teacher starts the lesson. */
+function guestStateFor(lesson: ScheduledLesson): GuestState {
+  if (lesson.status === "COMPLETED" || lesson.status === "CANCELLED") return "ended";
+  return lesson.status === "IN_PROGRESS" && lesson.accessAllowed !== false ? "pre-join" : "waiting";
+}
 
 /**
  * Minimal shell for an anonymous lesson guest: only the classroom of one lesson, no school
@@ -70,9 +78,24 @@ export function LessonGuestApp({ route }: { route: LessonGuestRoute }) {
     void fetchScheduledLesson(lessonId)
       .then((loaded) => {
         setLesson(loaded);
-        setState("pre-join");
+        setState(guestStateFor(loaded));
       })
       .catch((caught) => setState(isApiStatus(caught, 404) || isApiStatus(caught, 403) ? "ended" : "error"));
+  }, [lessonId, state]);
+
+  useEffect(() => {
+    if (state !== "waiting" || !lessonId) return;
+    const timer = window.setInterval(() => {
+      void fetchScheduledLesson(lessonId)
+        .then((loaded) => {
+          setLesson(loaded);
+          setState(guestStateFor(loaded));
+        })
+        .catch((caught) => {
+          if (isApiStatus(caught, 404) || isApiStatus(caught, 403)) setState("ended");
+        });
+    }, WAITING_POLL_MS);
+    return () => window.clearInterval(timer);
   }, [lessonId, state]);
 
   async function join(choices: ClassroomMediaChoices) {
@@ -85,6 +108,13 @@ export function LessonGuestApp({ route }: { route: LessonGuestRoute }) {
       setState("in-room");
     } catch (caught) {
       if (isApiStatus(caught, 404) || isApiStatus(caught, 403)) {
+        // The room also refuses a lesson that is not live yet; only a lost lesson or seat ends access.
+        const current = await fetchScheduledLesson(lesson.id).catch(() => null);
+        if (current && guestStateFor(current) === "waiting") {
+          setLesson(current);
+          setState("waiting");
+          return;
+        }
         markRemoved(lesson.id);
         setState("ended");
       } else {
@@ -144,6 +174,7 @@ export function LessonGuestApp({ route }: { route: LessonGuestRoute }) {
           </header>
           <section className="grid flex-1 content-center">
             {state === "signing-in" || state === "loading" ? <Pending text={t("registration.lessonAccess.signingIn")} /> : null}
+            {state === "waiting" ? <Pending text={t("registration.lessonAccess.guestWaitingForStart")} /> : null}
             {state === "left" ? (
               <div className="grid gap-4">
                 <Status text={t("registration.lessonAccess.guestLeft")} />

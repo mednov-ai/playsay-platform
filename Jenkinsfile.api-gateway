@@ -29,7 +29,7 @@ spec:
         - name: GRADLE_OPTS
           value: '-Dorg.gradle.jvmargs="-Xmx768m -XX:MaxMetaspaceSize=768m" -Dorg.gradle.caching=true'
         - name: JAVA_TOOL_OPTIONS
-          value: "-XX:ActiveProcessorCount=2"
+          value: "-XX:ActiveProcessorCount=1"
       volumeMounts:
         - name: jenkins-agent-cache
           mountPath: /home/gradle/.gradle
@@ -39,8 +39,8 @@ spec:
           cpu: 450m
           memory: 1536Mi
         limits:
-          cpu: "2"
-          memory: 4Gi
+          cpu: "1"
+          memory: 3Gi
 
     - name: kaniko
       image: gcr.io/kaniko-project/executor:debug
@@ -204,7 +204,7 @@ spec:
       steps {
         container('gradle') {
           dir('backend') {
-            sh 'gradle :api-gateway:detektMain :api-gateway:test :api-gateway:bootJar :api-gateway:exportOpenApi -PlowMemoryTests -PtestForks=2 -Pkotlin.compiler.execution.strategy=in-process --no-daemon --stacktrace --max-workers=2'
+            sh 'gradle :api-gateway:detektMain :api-gateway:test :api-gateway:bootJar :api-gateway:exportOpenApi -PlowMemoryTests -PtestForks=1 -Pkotlin.compiler.execution.strategy=in-process --no-daemon --stacktrace --max-workers=1'
           }
         }
       }

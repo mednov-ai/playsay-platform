@@ -6,19 +6,26 @@ import { fileURLToPath } from "node:url";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const platformRoot = resolve(scriptDir, "../..");
-const projectRoot = resolve(platformRoot, "..");
+const infraRoot = process.env.PLAY_SAY_INFRA_ROOT ?? resolve(platformRoot, "../playsay-infra");
 const dispatcher = readFileSync(resolve(platformRoot, "Jenkinsfile.dispatcher"), "utf8");
-const webhookDispatchJobXmlPath = resolve(projectRoot, "playsay-infra/jenkins/jobs/playsay-platform-dispatch-webhook.xml");
-const developDispatchJobXmlPath = resolve(projectRoot, "playsay-infra/jenkins/jobs/playsay-platform-dispatch-develop.xml");
-const releaseDispatchJobXmlPath = resolve(projectRoot, "playsay-infra/jenkins/jobs/playsay-platform-dispatch-release.xml");
+const webhookDispatchJobXmlPath = resolve(infraRoot, "jenkins/jobs/playsay-platform-dispatch-webhook.xml");
+const developDispatchJobXmlPath = resolve(infraRoot, "jenkins/jobs/playsay-platform-dispatch-develop.xml");
+const releaseDispatchJobXmlPath = resolve(infraRoot, "jenkins/jobs/playsay-platform-dispatch-release.xml");
 
-test("dispatcher validates the four-agent operator override", () => {
+test("develop caps even a webhook request for four jobs at two, while release honors its override", () => {
   assert.match(dispatcher, /MAX_PARALLEL_MODULE_JOBS must be between 1 and 4/);
-  assert.match(dispatcher, /maxParallelModuleJobs = maxParallelText\.toInteger\(\)/);
+  assert.match(dispatcher, /def dev = env\.CI_BRANCH == 'develop'/);
+  assert.match(dispatcher, /requestedParallelism = maxParallelText\.toInteger\(\)/);
+  assert.match(dispatcher, /maxParallelModuleJobs = dev \? Math\.min\(requestedParallelism, 2\) : requestedParallelism/);
 });
 
 test("dispatcher runs downstream jobs in bounded batches and aggregates their results", () => {
-  assert.match(dispatcher, /firstJobs\.collate\(maxParallelModuleJobs\)/);
+  assert.match(dispatcher, /def gatewayJob = 'playsay-api-gateway-develop'/);
+  assert.match(dispatcher, /def webJob = 'playsay-web-app-develop'/);
+  assert.match(dispatcher, /if \(dev && jobs\.contains\(gatewayJob\)\) \{\s*jobBatches << \[gatewayJob\]/);
+  assert.match(dispatcher, /jobsToGroup = dev \? jobs\.findAll \{ it != gatewayJob && it != webJob \} : jobs/);
+  assert.match(dispatcher, /if \(!jobsToGroup\.isEmpty\(\)\) \{\s*jobBatches\.addAll\(jobsToGroup\.collate\(maxParallelModuleJobs\)\)/);
+  assert.match(dispatcher, /if \(dev && jobs\.contains\(webJob\)\) \{\s*jobBatches << \[webJob\]/);
   assert.match(dispatcher, /batchResults = parallel branches/);
   assert.match(dispatcher, /wait: true, propagate: false/);
   assert.match(dispatcher, /Downstream module job results:/);
@@ -27,7 +34,7 @@ test("dispatcher runs downstream jobs in bounded batches and aggregates their re
 });
 
 test(
-  "webhook and internal dispatcher jobs expose the same four-agent parameter",
+  "the webhook and release keep a four-job default and develop defaults to two",
   {
     skip:
       !existsSync(webhookDispatchJobXmlPath) ||
@@ -35,14 +42,14 @@ test(
       !existsSync(releaseDispatchJobXmlPath),
   },
   () => {
-    for (const dispatchJobXmlPath of [
-      webhookDispatchJobXmlPath,
-      developDispatchJobXmlPath,
-      releaseDispatchJobXmlPath,
+    for (const [dispatchJobXmlPath, expectedDefault] of [
+      [webhookDispatchJobXmlPath, "4"],
+      [developDispatchJobXmlPath, "2"],
+      [releaseDispatchJobXmlPath, "4"],
     ]) {
       const dispatchJobXml = readFileSync(dispatchJobXmlPath, "utf8");
-      assert.match(dispatchJobXml, /<name>MAX_PARALLEL_MODULE_JOBS<\/name>/);
-      assert.match(dispatchJobXml, /<defaultValue>4<\/defaultValue>/);
+      const parameter = dispatchJobXml.match(/<name>MAX_PARALLEL_MODULE_JOBS<\/name>\s*<description>[^<]*<\/description>\s*<defaultValue>([^<]+)<\/defaultValue>/);
+      assert.equal(parameter?.[1], expectedDefault);
       assert.match(dispatchJobXml, /Maximum downstream module jobs/);
       assert.match(dispatchJobXml, /<name>ACCEPTED_DEV_COMMIT<\/name>/);
     }

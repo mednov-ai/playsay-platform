@@ -13,6 +13,7 @@ import com.playsay.worksheetimport.domain.WorksheetPageDescriptor
 import com.playsay.worksheetimport.domain.WorksheetReview
 import com.playsay.worksheetimport.entity.WorksheetImportPageEntity
 import com.playsay.worksheetimport.entity.WorksheetImportSessionEntity
+import com.playsay.worksheetimport.repo.WorksheetAnalysisBudget
 import com.playsay.worksheetimport.repo.WorksheetImportPageRepository
 import com.playsay.worksheetimport.repo.WorksheetImportSessionRepository
 import com.playsay.worksheetimport.service.InMemoryWorksheetStagingStorage
@@ -44,6 +45,7 @@ class WorksheetAnalysisWorkerTest {
         storage.put(page.rasterStorageKey, raster, "image/png")
         `when`(sessions.lockById(session.id)).thenReturn(session)
         `when`(pages.findAllBySessionIdOrderByPageOrder(session.id)).thenReturn(listOf(page))
+        `when`(pages.findByIdAndSessionId(page.id, session.id)).thenReturn(page)
         val stub = StubWorksheetAnalysisProvider()
         val processor = processor(sessions, pages, storage, stub, WorksheetImportProperties())
 
@@ -76,6 +78,8 @@ class WorksheetAnalysisWorkerTest {
         `when`(sessions.lockById(session.id)).thenReturn(session)
         `when`(pages.findAllBySessionIdOrderByPageOrder(session.id)).thenReturn(listOf(worksheetPage, answerKeyPage))
 
+        listOf(worksheetPage, answerKeyPage).forEach { `when`(pages.findByIdAndSessionId(it.id, session.id)).thenReturn(it) }
+
         processor(sessions, pages, storage, StubWorksheetAnalysisProvider(), WorksheetImportProperties())
             .process(session.id, "worker")
 
@@ -99,10 +103,11 @@ class WorksheetAnalysisWorkerTest {
         storage.put(page.rasterStorageKey, raster, "image/png")
         `when`(sessions.lockById(session.id)).thenReturn(session)
         `when`(pages.findAllBySessionIdOrderByPageOrder(session.id)).thenReturn(listOf(page))
+        `when`(pages.findByIdAndSessionId(page.id, session.id)).thenReturn(page)
         val failing = object : WorksheetAnalysisProvider {
-            override fun analyzePage(page: WorksheetPageDescriptor, rasterBytes: ByteArray, mimeType: String): WorksheetPageAnalysis =
+            override fun analyzePage(page: WorksheetPageDescriptor, rasterBytes: ByteArray, mimeType: String, attempt: Int): WorksheetPageAnalysis =
                 throw WorksheetAnalysisProviderException()
-            override fun resolvePacket(orderedPageIds: List<UUID>, analyses: List<WorksheetPageAnalysis>): WorksheetPacketResolution =
+            override fun resolvePacket(orderedPageIds: List<UUID>, analyses: List<WorksheetPageAnalysis>, attempt: Int): WorksheetPacketResolution =
                 throw WorksheetAnalysisProviderException()
         }
         val properties = WorksheetImportProperties(analysis = WorksheetImportProperties.Analysis(maxRetries = 0))
@@ -135,7 +140,10 @@ class WorksheetAnalysisWorkerTest {
         storage: InMemoryWorksheetStagingStorage,
         provider: WorksheetAnalysisProvider,
         properties: WorksheetImportProperties,
-    ) = WorksheetAnalysisProcessor(sessions, pages, storage, provider, WorksheetAnalysisValidator(mapper), mapper, properties, clock)
+    ) = WorksheetAnalysisProcessor(
+        WorksheetAnalysisProgress(sessions, pages, mock(WorksheetAnalysisBudget::class.java), properties, clock, mapper),
+        storage, provider, WorksheetAnalysisValidator(mapper), properties,
+    )
 
     private fun session(worker: String) = WorksheetImportSessionEntity(
         id = UUID.randomUUID(), ownerSubject = "teacher", status = WorksheetImportStatus.ANALYZING,

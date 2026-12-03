@@ -35,12 +35,13 @@ data class WorksheetImportProperties(
     data class Analysis(
         val provider: String = "stub",
         val apiKey: String = "",
-        val model: String = "gpt-5.4-mini",
+        val model: String = "gpt-6.1-terra",
         val baseUrl: String = "https://api.openai.com/v1",
-        val reasoningEffort: String = "medium",
+        val reasoningEffort: String = "low",
         val maxVisionBytes: Int = 20 * 1024 * 1024,
         val maxResponseBytes: Int = 4 * 1024 * 1024,
-        val requestTimeout: Duration = Duration.ofSeconds(75),
+        val requestTimeout: Duration = Duration.ofSeconds(120),
+        val maxRequestsPerDay: Int = 0,
         val concurrency: Int = 2,
         val maxRetries: Int = 3,
         val lease: Duration = Duration.ofMinutes(5),
@@ -80,6 +81,8 @@ data class WorksheetImportProperties(
         require(analysis.maxResponseBytes in 1..16 * 1024 * 1024) { "worksheet analysis response bound is invalid" }
         require(!analysis.requestTimeout.isZero && !analysis.requestTimeout.isNegative) { "worksheet analysis timeout must be positive" }
         if (enabled && analysis.provider == "openai") require(analysis.apiKey.isNotBlank()) { "worksheet OpenAI API key is required" }
+        require(analysis.maxRequestsPerDay >= 0) { "worksheet daily request budget cannot be negative" }
+        require(analysis.requestTimeout < analysis.lease) { "worksheet request must end before its lease expires" }
         require(analysis.maxRetries in 0..10) { "worksheet analysis retries must be between 0 and 10" }
         require(!analysis.lease.isZero && !analysis.lease.isNegative) { "worksheet analysis lease must be positive" }
         require(!analysis.pollDelay.isZero && !analysis.pollDelay.isNegative) { "worksheet poll delay must be positive" }

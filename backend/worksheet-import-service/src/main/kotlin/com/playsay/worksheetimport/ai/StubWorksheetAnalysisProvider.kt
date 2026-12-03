@@ -28,13 +28,13 @@ import org.springframework.stereotype.Component
 
 @Component
 class StubWorksheetAnalysisProvider : WorksheetAnalysisProvider {
-    override fun analyzePage(page: WorksheetPageDescriptor, rasterBytes: ByteArray, mimeType: String): WorksheetPageAnalysis {
+    override fun analyzePage(page: WorksheetPageDescriptor, rasterBytes: ByteArray, mimeType: String, attempt: Int): WorksheetPageAnalysis {
         val marker = rasterBytes.copyOfRange(0, minOf(rasterBytes.size, 160)).toString(Charsets.UTF_8)
         val scenario = Regex("WORKSHEET_FIXTURE:([A-Z_]+)").find(marker)?.groupValues?.get(1) ?: "STATIC"
         return fixture(page.id, scenario)
     }
 
-    override fun resolvePacket(orderedPageIds: List<UUID>, analyses: List<WorksheetPageAnalysis>): WorksheetPacketResolution {
+    override fun resolvePacket(orderedPageIds: List<UUID>, analyses: List<WorksheetPageAnalysis>, attempt: Int): WorksheetPacketResolution {
         require(orderedPageIds == analyses.map { it.pageId })
         val keys = analyses.filter { it.role == WorksheetPageRole.ANSWER_KEY }
         val associations = if (keys.size == 1) {
@@ -138,6 +138,6 @@ class WorksheetAnalysisProviderRouter(
         else -> throw WorksheetAnalysisProviderException()
     }
 
-    override fun analyzePage(page: WorksheetPageDescriptor, rasterBytes: ByteArray, mimeType: String) = delegate.analyzePage(page, rasterBytes, mimeType)
-    override fun resolvePacket(orderedPageIds: List<UUID>, analyses: List<WorksheetPageAnalysis>) = delegate.resolvePacket(orderedPageIds, analyses)
+    override fun analyzePage(page: WorksheetPageDescriptor, rasterBytes: ByteArray, mimeType: String, attempt: Int) = delegate.analyzePage(page, rasterBytes, mimeType, attempt)
+    override fun resolvePacket(orderedPageIds: List<UUID>, analyses: List<WorksheetPageAnalysis>, attempt: Int) = delegate.resolvePacket(orderedPageIds, analyses, attempt)
 }

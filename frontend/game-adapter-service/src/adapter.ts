@@ -192,7 +192,7 @@ export function assertStaticMechanicsPreserved(sourceHtml: string, candidateHtml
   const sourceStyles = extractedStyles(sourceHtml);
   const candidateStyles = extractedStyles(candidateHtml);
   if (sourceStyles !== candidateStyles) {
-    throw new Error("GAME_MECHANICS_CHANGED: stylesheet declarations differ from source");
+    throw new Error("GAME_MECHANICS_CHANGED_STYLES: stylesheet declarations differ from source");
   }
 }
 

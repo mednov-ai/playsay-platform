@@ -240,10 +240,15 @@ describe("game adapter HTTP service", () => {
     }
   });
 
-  it("returns terminal mechanics divergence without retry", async () => {
+  it.each([
+    "GAME_MECHANICS_CHANGED",
+    "GAME_MECHANICS_CHANGED_INITIAL",
+    "GAME_MECHANICS_CHANGED_STEP",
+    "GAME_MECHANICS_CHANGED_STYLES",
+  ])("returns terminal mechanics divergence %s without retry", async (failureCode) => {
     process.env.PLAY_SAY_GAME_ADAPTER_SERVICE_TOKEN = token;
     const server = createGameAdapterServer(async () => {
-      throw new Error("ADAPTED_HTML_VALIDATION_FAILED: GAME_MECHANICS_CHANGED");
+      throw new Error(`ADAPTED_HTML_VALIDATION_FAILED: ${failureCode}: arbitrary step name RUNTIME_VALIDATOR_UNAVAILABLE`);
     }).listen(0, "127.0.0.1");
     await once(server, "listening");
     try {
@@ -263,7 +268,7 @@ describe("game adapter HTTP service", () => {
         code: "ADAPTED_HTML_MECHANICS_CHANGED",
         retryable: false,
         validation: {
-          failureCode: "GAME_MECHANICS_CHANGED",
+          failureCode,
           mechanicsEquivalent: false,
           validatorVersion: "mechanics-v3",
         },

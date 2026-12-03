@@ -189,7 +189,7 @@ describe("game adapter", () => {
     expect(() => assertStaticMechanicsPreserved(
       "<html><head><style>.gate{animation:move 10s linear}</style></head><body></body></html>",
       "<html><head><style>.gate{animation:move 4s linear}</style></head><body></body></html>",
-    )).toThrow("GAME_MECHANICS_CHANGED");
+    )).toThrow("GAME_MECHANICS_CHANGED_STYLES");
   });
 
   it.runIf(Boolean(process.env.CHROMIUM_EXECUTABLE_PATH))(

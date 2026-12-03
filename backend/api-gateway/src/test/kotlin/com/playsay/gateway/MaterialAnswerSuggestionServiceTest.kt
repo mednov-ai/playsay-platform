@@ -1,5 +1,6 @@
 package com.playsay.gateway
 
+import com.playsay.gateway.config.MaterialOpenAiModels
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.playsay.gateway.service.MaterialAnswerSuggestionInput
@@ -67,9 +68,8 @@ class MaterialAnswerSuggestionServiceTest {
         val provider = OpenAiMaterialAnswerSuggestionProvider(
             transport = transport,
             apiKey = "test-key",
-            model = "gpt-5.4-mini",
+            models = MaterialOpenAiModels(legacy = ""),
             baseUrl = "https://api.openai.com/v1",
-            reasoningEffort = "low",
         )
 
         provider.suggest(
@@ -89,6 +89,7 @@ class MaterialAnswerSuggestionServiceTest {
             ),
         )
 
+        assertTrue(transport.requestBody.contains("\"model\":\"gpt-6.1-terra\""))
         assertTrue(transport.requestBody.contains("Sentence/thread context: She looked at the menu ___ and decided to order ___."))
         assertTrue(transport.requestBody.contains("Block context: 1. She looked at the menu ___ and decided to order ___."))
         assertTrue(transport.requestBody.contains("2. They were discussing ___ schedule."))
@@ -101,7 +102,7 @@ class MaterialAnswerSuggestionServiceTest {
             OpenAiMaterialAnswerSuggestionProvider(
                 transport = RecordingOpenAiTransport(answerSuggestionResponse()),
                 apiKey = "test-key",
-                model = "gpt-5.4-mini",
+                models = MaterialOpenAiModels(legacy = ""),
                 baseUrl = "https://api.openai.com/v1",
                 reasoningEffort = "fast",
             )
@@ -131,7 +132,7 @@ class MaterialAnswerSuggestionServiceTest {
         val provider = OpenAiMaterialAnswerSuggestionProvider(
             transport = transport,
             apiKey = "test-key",
-            model = "gpt-5.4-mini",
+            models = MaterialOpenAiModels(legacy = ""),
             baseUrl = "https://api.openai.com/v1",
         )
 

@@ -3,4 +3,6 @@
     <include file="2026-07-11-001-ai-tutor.xml" relativeToChangelogFile="true"/>
     <include file="2026-07-11-002-vocabulary-goals.xml" relativeToChangelogFile="true"/>
     <include file="2026-07-14-001-dialog-allowances.xml" relativeToChangelogFile="true"/>
+    <include file="2026-12-03-001-voice-eligibility.xml" relativeToChangelogFile="true"/>
+    <include file="2026-12-03-002-live-calls.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

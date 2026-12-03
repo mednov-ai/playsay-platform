@@ -1,5 +1,18 @@
 package com.playsay.vocabulary.service
 
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.util.Base64
+import javax.imageio.ImageIO
+import org.springframework.http.HttpMethod
+import org.springframework.http.MediaType
+import org.springframework.test.web.client.MockRestServiceServer
+import org.springframework.test.web.client.match.MockRestRequestMatchers.method
+import org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo
+import org.springframework.test.web.client.response.MockRestResponseCreators.withStatus
+import org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess
+import org.springframework.web.client.RestClient
 import com.playsay.vocabulary.dto.LexicalCatalogScope
 import com.playsay.vocabulary.dto.LexicalContentStatus
 import com.playsay.vocabulary.dto.LexicalImageability
@@ -91,6 +104,7 @@ class VocabularyMediaServiceTest @Autowired constructor(
     fun resetFakes() {
         generator.safety = VocabularyMediaSafetyState.SAFE
         generator.fail = false
+        generator.delegate = null
         storage.failWrite = false
         storage.failRead = false
     }
@@ -113,6 +127,44 @@ class VocabularyMediaServiceTest @Autowired constructor(
         assertFalse(generator.prompts.joinToString().contains("PRIVATE"))
         assertFalse(generator.prompts.joinToString().contains("SECRET"))
         assertFalse(generator.prompts.joinToString().contains("owner-"))
+    }
+
+    @Test
+    fun `Flare card illustration reopens and a rejected regeneration keeps the approved PNG`() {
+        val mapper = jacksonObjectMapper()
+        val builder = RestClient.builder()
+        val server = MockRestServiceServer.bindTo(builder).build()
+        val endpoint = "https://provider.invalid/v1"
+        generator.delegate = ConfiguredVocabularyImageGenerator(builder, mapper, "openai", "fixture", endpoint, "")
+        val pixels = ByteArrayOutputStream()
+        ImageIO.write(BufferedImage(1024, 1024, BufferedImage.TYPE_INT_RGB), "png", pixels)
+        val encoded = Base64.getEncoder().encodeToString(pixels.toByteArray())
+        server.expect(requestTo("$endpoint/images/generations")).andExpect(method(HttpMethod.POST)).andExpect { request ->
+            val body = mapper.readTree((request as org.springframework.mock.http.client.MockClientHttpRequest).bodyAsString)
+            assertEquals("gpt-image-2.5-flare", body["model"].asText())
+            assertEquals("png", body["output_format"].asText())
+            assertEquals("opaque", body["background"].asText())
+            assertEquals("1024x1024", body["size"].asText())
+            assertEquals("low", body["quality"].asText())
+        }.andRespond(withSuccess("""{"data":[{"b64_json":"$encoded"}]}""", MediaType.APPLICATION_JSON))
+        server.expect(requestTo("$endpoint/images/generations")).andRespond(withStatus(HttpStatus.FORBIDDEN))
+        val seeded = seed("apple", "fruit", "яблоко", "lesson example", "owner")
+        media.view("owner", seeded.entry.id)
+        media.processPending()
+        val candidate = assets.findAllBySenseIdOrderByCreatedAtDesc(seeded.sense.id).single()
+        media.review("owner", true, candidate.id, VocabularyMediaReviewRequest(VocabularyMediaReviewAction.APPROVE))
+        val content = media.content("owner", seeded.entry.id, candidate.id)
+        assertEquals("image/png", content.contentType)
+        val decoded = ImageIO.read(content.bytes.inputStream())
+        assertEquals(1024, decoded.width)
+        assertEquals(1024, decoded.height)
+        assertFalse(decoded.colorModel.hasAlpha())
+
+        media.regenerate("owner", seeded.entry.id)
+        media.processPending()
+        assertEquals(candidate.id, media.view("owner", seeded.entry.id).asset?.id)
+        org.junit.jupiter.api.Assertions.assertArrayEquals(content.bytes, media.content("owner", seeded.entry.id, candidate.id).bytes)
+        server.verify()
     }
 
     @Test
@@ -310,8 +362,10 @@ class CapturingGenerator : VocabularyImageGenerator {
     val prompts = mutableListOf<VocabularyImagePrompt>()
     var safety = VocabularyMediaSafetyState.SAFE
     var fail = false
+    var delegate: VocabularyImageGenerator? = null
     override fun generate(prompt: VocabularyImagePrompt): GeneratedVocabularyImage {
         prompts += prompt
+        delegate?.let { return it.generate(prompt) }
         if (fail) throw VocabularyImageGenerationException("PROVIDER_UNAVAILABLE")
         return GeneratedVocabularyImage(byteArrayOf(1, 2, 3), "image/png", 10, 10, "TEST", "test-v1", safety, mapOf("en" to "Illustration of ${prompt.lemma}"))
     }

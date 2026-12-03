@@ -1,28 +1,18 @@
 package com.playsay.gateway.service
 
 import com.playsay.gateway.service.material.OpenAiTransportException
-
+import com.playsay.openai.decodeOpenAiIllustration
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import java.awt.Color
-import java.awt.RenderingHints
-import java.awt.image.BufferedImage
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
 import java.time.Duration
-import java.util.Base64
-import javax.imageio.IIOImage
-import javax.imageio.ImageIO
-import javax.imageio.ImageWriteParam
-import javax.imageio.stream.MemoryCacheImageOutputStream
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Component
@@ -83,14 +73,14 @@ class StubMaterialImageGenerationProvider {
 class OpenAiMaterialImageGenerationProvider(
     private val transport: OpenAiImagesTransport,
     @param:Value("\${playsay.ai.openai.api-key:}") private val apiKey: String,
-    @param:Value("\${playsay.ai.openai.image-model:gpt-image-1-mini}") private val imageModel: String,
+    @param:Value("\${playsay.ai.openai.image-model:gpt-image-2.5-flare}") private val imageModel: String,
     @param:Value("\${playsay.ai.openai.base-url:https://api.openai.com/v1}") private val baseUrl: String,
 ) {
     private val objectMapper: ObjectMapper = jacksonObjectMapper()
 
     fun generate(input: MaterialImageGenerationInput): GeneratedMaterialImage {
         val cleanApiKey = apiKey.trim()
-        val cleanModel = imageModel.trim().ifEmpty { "gpt-image-1-mini" }
+        val cleanModel = imageModel.trim().ifEmpty { "gpt-image-2.5-flare" }
         val cleanBaseUrl = baseUrl.trim().ifEmpty { "https://api.openai.com/v1" }
         if (cleanApiKey.isEmpty()) {
             throw ProjectResponseException.localized(HttpStatus.SERVICE_UNAVAILABLE, MetaData.ErrorCodes.AI_API_KEY_NOT_CONFIGURED)
@@ -117,14 +107,15 @@ class OpenAiMaterialImageGenerationProvider(
             ?: throw ProjectResponseException.localized(HttpStatus.BAD_GATEWAY, MetaData.ErrorCodes.AI_IMAGE_RESPONSE_MISSING_DATA)
         val base64Image = imageNode.get("b64_json")?.takeIf { node -> node.isTextual }?.asText()?.trim()
             ?: throw ProjectResponseException.localized(HttpStatus.BAD_GATEWAY, MetaData.ErrorCodes.AI_IMAGE_RESPONSE_MISSING_BYTES)
-        val compactBytes = compactJpegBytes(base64Image)
+        val bytes = decodeOpenAiIllustration(base64Image)
+            ?: throw ProjectResponseException.localized(HttpStatus.BAD_GATEWAY, MetaData.ErrorCodes.AI_IMAGE_GENERATION_FAILED)
 
         return GeneratedMaterialImage(
-            bytes = compactBytes,
+            bytes = bytes,
             model = cleanModel,
             prompt = prompt,
             revisedPrompt = imageNode.get("revised_prompt")?.takeIf { node -> node.isTextual }?.asText()?.trim()?.takeIf { value -> value.isNotEmpty() },
-            mimeType = "image/jpeg",
+            mimeType = "image/png",
         )
     }
 
@@ -173,44 +164,3 @@ class JavaOpenAiImagesTransport : OpenAiImagesTransport {
 
 private fun materialImageGenerationPrompt(prompt: String, _alt: String): String =
     prompt.trim().ifBlank { "A child-friendly workbook picture." }
-
-private fun compactJpegBytes(base64Image: String): ByteArray {
-    val sourceBytes = Base64.getDecoder().decode(base64Image)
-    val source = ImageIO.read(ByteArrayInputStream(sourceBytes))
-        ?: return sourceBytes
-    val canvasSize = 384
-    val canvas = BufferedImage(canvasSize, canvasSize, BufferedImage.TYPE_INT_RGB)
-    val graphics = canvas.createGraphics()
-    try {
-        graphics.color = Color.WHITE
-        graphics.fillRect(0, 0, canvasSize, canvasSize)
-        graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
-        graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY)
-        graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        val scale = minOf(canvasSize.toDouble() / source.width, canvasSize.toDouble() / source.height)
-        val width = (source.width * scale).toInt().coerceAtLeast(1)
-        val height = (source.height * scale).toInt().coerceAtLeast(1)
-        val x = (canvasSize - width) / 2
-        val y = (canvasSize - height) / 2
-        graphics.drawImage(source, x, y, width, height, null)
-    } finally {
-        graphics.dispose()
-    }
-
-    val output = ByteArrayOutputStream()
-    val writer = ImageIO.getImageWritersByFormatName("jpeg").asSequence().firstOrNull()
-        ?: return sourceBytes
-    writer.output = MemoryCacheImageOutputStream(output)
-    try {
-        val params = writer.defaultWriteParam
-        if (params.canWriteCompressed()) {
-            params.compressionMode = ImageWriteParam.MODE_EXPLICIT
-            params.compressionQuality = 0.82f
-        }
-        writer.write(null, IIOImage(canvas, null, null), params)
-    } finally {
-        writer.dispose()
-    }
-
-    return output.toByteArray()
-}

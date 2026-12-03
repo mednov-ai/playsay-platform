@@ -1,5 +1,6 @@
 package com.playsay.gateway
 
+import com.playsay.gateway.config.MaterialOpenAiModels
 import com.playsay.gateway.error.ProjectResponseException
 import com.playsay.gateway.service.MaterialHtmlGameAiInput
 import com.playsay.gateway.service.MaterialHtmlGameAiService
@@ -14,10 +15,11 @@ class MaterialHtmlGameAiServiceTest {
     @Test
     fun `translates non english candidate into an english title`() {
         val transport = StaticTransport(response("Find the Rhyme"))
-        val service = MaterialHtmlGameAiService("openai", transport, "test-key", "test-model", "https://api.openai.com/v1", "low")
+        val service = MaterialHtmlGameAiService("openai", transport, "test-key", MaterialOpenAiModels(legacy = ""), "https://api.openai.com/v1", "low")
 
         val result = service.analyze(MaterialHtmlGameAiInput("Найди рифму", true, "Match English rhyming words"))
 
+        assertTrue(transport.requestBody.contains("\"model\":\"gpt-6.1-terra\""))
         assertEquals("Find the Rhyme", result.title)
         assertEquals("AI", result.titleSource)
         assertTrue(transport.requestBody.contains("concise English game title"))
@@ -27,7 +29,7 @@ class MaterialHtmlGameAiServiceTest {
     @Test
     fun `rejects unsupported reasoning effort during construction`() {
         assertFailsWith<IllegalArgumentException> {
-            MaterialHtmlGameAiService("openai", StaticTransport(response("Find the Rhyme")), "test-key", "test-model", "https://api.openai.com/v1", "quick")
+            MaterialHtmlGameAiService("openai", StaticTransport(response("Find the Rhyme")), "test-key", MaterialOpenAiModels(legacy = ""), "https://api.openai.com/v1", "quick")
         }
     }
 
@@ -37,7 +39,7 @@ class MaterialHtmlGameAiServiceTest {
             "openai",
             StaticTransport(response("A Different AI Title")),
             "test-key",
-            "test-model",
+            MaterialOpenAiModels(legacy = ""),
             "https://api.openai.com/v1",
         )
 
@@ -53,7 +55,7 @@ class MaterialHtmlGameAiServiceTest {
             "openai",
             StaticTransport(response("Find Рифму")),
             "test-key",
-            "test-model",
+            MaterialOpenAiModels(legacy = ""),
             "https://api.openai.com/v1",
         )
 

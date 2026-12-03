@@ -21,10 +21,12 @@ class OpenAiTranslationProviderTest {
     fun `extracts all dictionary variants when a reasoning item precedes the message`() {
         val builder = RestClient.builder()
         val server = MockRestServiceServer.bindTo(builder).build()
-        val provider = OpenAiTranslationProvider(builder, jacksonObjectMapper(), "test-key", baseUrl, "gpt-5.4-mini", "low")
+        val provider = OpenAiTranslationProvider(builder, jacksonObjectMapper(), "test-key", baseUrl, "")
         server.expect(requestTo("$baseUrl/responses"))
             .andExpect(method(HttpMethod.POST))
             .andExpect(header("Authorization", "Bearer test-key"))
+            .andExpect(content().string(containsString("\"model\":\"gpt-6.1-terra\"")))
+            .andExpect(content().string(containsString("\"max_output_tokens\":1200")))
             .andExpect(content().string(containsString("vocabulary_translation_variants")))
             .andExpect(content().string(containsString("\"effort\":\"low\"")))
             .andExpect(content().string(containsString("\"maxItems\":3")))
@@ -53,7 +55,7 @@ class OpenAiTranslationProviderTest {
     fun `returns unavailable without calling OpenAI when api key is blank`() {
         val builder = RestClient.builder()
         val server = MockRestServiceServer.bindTo(builder).build()
-        val provider = OpenAiTranslationProvider(builder, jacksonObjectMapper(), " ", baseUrl, "gpt-5.4-mini")
+        val provider = OpenAiTranslationProvider(builder, jacksonObjectMapper(), " ", baseUrl, "gpt-6.1-terra")
 
         val result = provider.suggest("book", "en", "ru", null, null, emptyList())
 
@@ -65,8 +67,20 @@ class OpenAiTranslationProviderTest {
     @Test
     fun `rejects unsupported reasoning effort during construction`() {
         assertThrows(IllegalArgumentException::class.java) {
-            OpenAiTranslationProvider(RestClient.builder(), jacksonObjectMapper(), "test-key", baseUrl, "gpt-5.4-mini", "quick")
+            OpenAiTranslationProvider(RestClient.builder(), jacksonObjectMapper(), "test-key", baseUrl, "gpt-6.1-terra", "quick")
         }
+    }
+
+    @Test
+    fun `incomplete response cannot publish even when a partial variant parses`() {
+        val builder = RestClient.builder()
+        val server = MockRestServiceServer.bindTo(builder).build()
+        val provider = OpenAiTranslationProvider(builder, jacksonObjectMapper(), "test-key", baseUrl, "")
+        server.expect(requestTo("$baseUrl/responses"))
+            .andRespond(withSuccess(openAiResponse.replace("completed", "incomplete"), MediaType.APPLICATION_JSON))
+
+        assertEquals("UNAVAILABLE", provider.suggest("book", "en", "ru", null, null, emptyList()).source)
+        server.verify()
     }
 
     private companion object {

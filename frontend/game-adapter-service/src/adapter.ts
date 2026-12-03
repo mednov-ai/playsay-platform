@@ -125,15 +125,20 @@ export async function adaptGameHtml(
       },
     };
   }
-  const model = options.model?.trim() || process.env.OPENAI_MODEL?.trim() || "gpt-5.6-sol";
+  const model = options.model?.trim() || process.env.OPENAI_MODEL?.trim() || "gpt-6.2-sol";
   const sdkSource = options.sdkSource ?? await readSdkSource();
+  const maxOutputTokens = Number(process.env.OPENAI_MAX_OUTPUT_TOKENS ?? 120_000);
+  if (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 16 || maxOutputTokens > 120_000) {
+    throw new Error("OPENAI_MAX_OUTPUT_TOKENS_INVALID");
+  }
   const protectedMedia = protectMediaForAi(sourceHtml);
   const basePrompt = adaptationPrompt(protectedMedia.html);
   const generate = options.generate ?? ((prompt: string) => generateWithOpenAi(prompt, {
     apiKey: options.apiKey ?? process.env.OPENAI_API_KEY ?? "",
     baseUrl: options.baseUrl ?? process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1",
     model,
-    reasoningEffort: options.reasoningEffort ?? process.env.OPENAI_REASONING_EFFORT ?? "medium",
+    maxOutputTokens,
+    reasoningEffort: options.reasoningEffort?.trim() || process.env.OPENAI_REASONING_EFFORT?.trim() || "medium",
   }));
   const runtimeValidator = options.validateRuntime ?? validateGameRuntime;
   let prompt = basePrompt;
@@ -199,7 +204,7 @@ function extractedStyles(html: string): string {
 
 async function generateWithOpenAi(
   prompt: string,
-  options: { apiKey: string; baseUrl: string; model: string; reasoningEffort: string },
+  options: { apiKey: string; baseUrl: string; model: string; reasoningEffort: string; maxOutputTokens: number },
 ): Promise<GeneratedAdaptation> {
   if (!options.apiKey.trim()) {
     throw new Error("OPENAI_API_KEY_NOT_CONFIGURED");
@@ -216,7 +221,7 @@ async function generateWithOpenAi(
           role: "user",
         },
       ],
-      max_output_tokens: 120_000,
+      max_output_tokens: options.maxOutputTokens,
       model: options.model,
       reasoning: { effort: options.reasoningEffort },
       text: {
@@ -281,17 +286,26 @@ async function generateWithOpenAi(
     throw new Error(`OPENAI_${response.status}`);
   }
   const body = await response.json() as {
+    status?: string;
     output?: Array<{ content?: Array<{ text?: string; type?: string }> }>;
   };
+  if (body.status && body.status !== "completed") {
+    throw new Error("OPENAI_RESPONSE_INVALID");
+  }
   const text = body.output
     ?.flatMap((item) => item.content ?? [])
     .find((content) => content.type === "output_text" || content.text)?.text;
   if (!text) {
     throw new Error("OPENAI_RESPONSE_MISSING");
   }
-  const parsed = JSON.parse(text) as Partial<GeneratedAdaptation>;
+  let parsed: Partial<GeneratedAdaptation> | null;
+  try {
+    parsed = JSON.parse(text) as Partial<GeneratedAdaptation> | null;
+  } catch {
+    throw new Error("OPENAI_RESPONSE_INVALID");
+  }
   if (
-    typeof parsed.html !== "string" ||
+    !parsed || typeof parsed.html !== "string" ||
     typeof parsed.report !== "string" ||
     !parsed.validationPlan
   ) {

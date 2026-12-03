@@ -19,11 +19,11 @@ class OpenAiTranslationProvider(
     private val objectMapper: ObjectMapper,
     @param:Value("\${playsay.vocabulary.translation.api-key:}") private val apiKey: String,
     @param:Value("\${playsay.vocabulary.translation.base-url:https://api.openai.com/v1}") baseUrl: String,
-    @param:Value("\${playsay.vocabulary.translation.model:gpt-5.4-mini}") private val model: String,
-    @param:Value("\${playsay.vocabulary.translation.reasoning-effort:none}") reasoningEffort: String = "none",
+    @param:Value("\${playsay.vocabulary.translation.model:gpt-6.1-terra}") private val model: String,
+    @param:Value("\${playsay.vocabulary.translation.reasoning-effort:low}") reasoningEffort: String = "low",
 ) : TranslationProvider {
     private val client = builder.baseUrl(baseUrl.trimEnd('/')).build()
-    private val reasoningEffort = validatedOpenAiReasoningEffort(reasoningEffort, "none")
+    private val reasoningEffort = validatedOpenAiReasoningEffort(reasoningEffort, "low")
 
     override fun suggest(
         sourceText: String,
@@ -34,7 +34,7 @@ class OpenAiTranslationProvider(
         previousTranslations: List<String>,
     ): TranslationSuggestionResponse {
         val cleanApiKey = apiKey.trim()
-        val cleanModel = model.trim().ifEmpty { "gpt-5.4-mini" }
+        val cleanModel = model.trim().ifEmpty { "gpt-6.1-terra" }
         if (cleanApiKey.isEmpty()) return unavailable()
 
         val response = try {
@@ -96,6 +96,7 @@ class OpenAiTranslationProvider(
     )
 
     private fun parseSuggestion(response: JsonNode): TranslationSuggestionResponse {
+        if (response.hasNonNull("status") && response.path("status").asText() != "completed") return unavailable()
         val outputText = response.outputText() ?: return unavailable()
         val variantsNode = objectMapper.readTree(outputText).path("variants") as? ArrayNode ?: return unavailable()
         val variants = variantsNode.mapNotNull { node ->

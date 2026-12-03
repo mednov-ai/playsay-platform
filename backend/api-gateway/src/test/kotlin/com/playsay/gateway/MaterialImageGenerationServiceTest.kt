@@ -15,12 +15,12 @@ import kotlin.test.assertTrue
 
 class MaterialImageGenerationServiceTest {
     @Test
-    fun `openai image provider requests safe workbook illustration and returns compact bytes`() {
+    fun `openai image provider requests safe workbook illustration and returns opaque full size PNG`() {
         val transport = RecordingOpenAiImagesTransport(openAiImageResponse(testPngBase64()))
         val provider = OpenAiMaterialImageGenerationProvider(
             transport = transport,
             apiKey = "test-key",
-            imageModel = "gpt-image-1-mini",
+            imageModel = "",
             baseUrl = "https://api.openai.com/v1",
         )
 
@@ -31,11 +31,17 @@ class MaterialImageGenerationServiceTest {
             ),
         )
 
-        assertEquals("gpt-image-1-mini", image.model)
-        assertEquals("image/jpeg", image.mimeType)
+        assertEquals("gpt-image-2.5-flare", image.model)
+        assertEquals("image/png", image.mimeType)
+        val decoded = ImageIO.read(image.bytes.inputStream())
+        assertEquals(1024, decoded.width)
+        assertEquals(1024, decoded.height)
+        assertFalse(decoded.colorModel.hasAlpha())
         assertTrue(image.bytes.isNotEmpty())
-        assertTrue(transport.requestBody.contains("\"/images/generations\"").not())
-        assertTrue(transport.requestBody.contains("\"model\":\"gpt-image-1-mini\""))
+        assertTrue(transport.requestBody.contains("\"size\":\"1024x1024\""))
+        assertTrue(transport.requestBody.contains("\"output_format\":\"png\""))
+        assertTrue(transport.requestBody.contains("\"background\":\"opaque\""))
+        assertTrue(transport.requestBody.contains("\"model\":\"gpt-image-2.5-flare\""))
         assertTrue(transport.requestBody.contains("\"quality\":\"low\""))
         assertTrue(transport.requestBody.contains("\"prompt\":\"child-friendly workbook illustration of a fox\""))
         assertFalse(transport.requestBody.contains("owl"))
@@ -70,7 +76,7 @@ class MaterialImageGenerationServiceTest {
         """.trimIndent()
 
     private fun testPngBase64(): String {
-        val image = BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB)
+        val image = BufferedImage(1024, 1024, BufferedImage.TYPE_INT_RGB)
         val graphics = image.createGraphics()
         graphics.color = Color.WHITE
         graphics.fillRect(0, 0, 8, 8)

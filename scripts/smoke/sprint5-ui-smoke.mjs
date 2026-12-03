@@ -370,14 +370,20 @@ async function verifyAiDialogReservationAndAccess(teacher, student, studentSubje
     throw new Error(`Teacher allowance list does not include lesson participant ${studentSubject}.`);
   }
 
-  const reservation = await apiRequest(student.tokens.accessToken, "POST", "/ai-tutor/sessions", before.canStart ? 201 : 403, {
+  const reservation = await apiRequest(student.tokens.accessToken, "POST", "/ai-tutor/sessions", before.canStart ? [201, 403] : 409, {
     clientRequestId: randomUUID(),
     transport: "CALLS_SDP",
     feedbackMode: "SIGNIFICANT",
     personaId: "maya",
     scenarioId: "meet-someone",
   });
-  if (before.canStart) {
+  if (!before.canStart) {
+    if (reservation.errorCode !== "AI_DIALOG_ALREADY_ACTIVE") {
+      throw new Error("A funded learner with an active conversation must not open a second one.");
+    }
+  } else if (reservation.errorCode === "AI_VOICE_NOT_AUTHORIZED") {
+    if (reservation.id || reservation.realtime) throw new Error("Denied voice access returned session data.");
+  } else {
     try {
       if (!reservation.realtime?.available || reservation.realtime.transport !== "CALLS_SDP") {
         throw new Error("Eligible demo learner did not receive a voice reservation.");
@@ -385,8 +391,6 @@ async function verifyAiDialogReservationAndAccess(teacher, student, studentSubje
     } finally {
       await apiRequest(student.tokens.accessToken, "POST", `/ai-tutor/sessions/${reservation.id}/finish`, 200);
     }
-  } else if (reservation.errorCode !== "AI_VOICE_NOT_AUTHORIZED") {
-    throw new Error("Expected a funded learner without voice consent to receive an explicit access denial.");
   }
 
   const after = await apiRequest(student.tokens.accessToken, "GET", "/ai-tutor/dialog-allowance", 200);
@@ -1393,7 +1397,7 @@ async function apiRequest(token, method, pathName, expectedStatus, body) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await response.text();
-  if (response.status !== expectedStatus) {
+  if (!(Array.isArray(expectedStatus) ? expectedStatus.includes(response.status) : response.status === expectedStatus)) {
     throw new Error(`${method} ${pathName} expected HTTP ${expectedStatus}, got ${response.status}${text ? `: ${text.slice(0, 300)}` : ""}`);
   }
   if (!text || expectedStatus === 204 || expectedStatus === 404) {

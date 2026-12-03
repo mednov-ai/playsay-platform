@@ -29,8 +29,13 @@ internal class LiveTutorSideband(
     // WebSocket.Listener serializes onText callbacks, including replays on attachment.
     private val seenCalls = mutableSetOf<String>()
     private val seenResponses = mutableSetOf<String>()
-    private val evaluatedDelegations = mutableSetOf<String>()
-    private val awaitingContinuation = mutableSetOf<String>()
+    private val pendingAnswers = ArrayDeque<Pair<Long, String>>()
+    private val learnerText = StringBuilder()
+    private var inputEnd = -1L
+    private var activeTurn: String? = null
+    private var scoreRecorded = false
+    private var toolOutputSent = false
+    private var continued = false
     private var started = false
 
     override fun onOpen(webSocket: WebSocket) {
@@ -69,17 +74,55 @@ internal class LiveTutorSideband(
                 started = true
                 events.started(sessionId)
             }
+            "session.input_transcript.delta" -> appendLearnerSpeech(event)
+            "session.output_transcript.delta" -> {
+                val start = event.nonNegativeLong("start_ms") ?: return
+                if (!event.path("delta").textValue().isNullOrBlank() && start >= inputEnd) enqueueAnswer()
+            }
+            "session.paused" -> enqueueAnswer()
             "session.closed" -> finish(event.path("usage"))
             "response.event" -> delegated(event)
             "error" -> if (event.path("error").path("code").textValue() == "responses_validation_failed") lost()
         }
     }
 
+    private fun appendLearnerSpeech(event: JsonNode) {
+        val end = event.nonNegativeLong("end_ms") ?: return
+        val fragment = event.path("delta").textValue() ?: return
+        if (end > inputEnd && !closing.get()) {
+            inputEnd = end
+            learnerText.append(fragment.take((2000 - learnerText.length).coerceAtLeast(0)))
+        }
+    }
+
+    private fun enqueueAnswer() {
+        if (closing.get() || learnerText.isBlank()) return
+        pendingAnswers.addLast(inputEnd to learnerText.toString())
+        learnerText.setLength(0)
+        startAssessment()
+    }
+
+    private fun startAssessment() {
+        if (activeTurn != null || closing.get()) return
+        val (end, answer) = pendingAnswers.removeFirstOrNull() ?: return
+        val turnId = "learner-$end"
+        activeTurn = turnId
+        scoreRecorded = false
+        continued = false
+        toolOutputSent = false
+        send(mapOf("type" to "response.item.create", "item" to mapOf(
+            "type" to "message", "role" to "user", "content" to answer,
+        )))
+        send(mapOf("type" to "response.create", "event_id" to turnId))
+    }
+
     private fun delegated(envelope: JsonNode) {
-        val id = envelope.path("delegation_id").textValue()?.takeIf { it.length in 1..256 } ?: return
+        // Live can omit delegation_id on explicit server requests. Usage belongs to the response ID.
+        val command = envelope.path("client_event_id").textValue()
+        val schoolRequest = activeTurn != null && (command == null || command == activeTurn || command == "continue-$activeTurn")
         val event = envelope.path("event")
         when (event.path("type").textValue()) {
-            "response.output_item.done" -> toolResult(id, event.path("item"))
+            "response.output_item.done" -> toolResult(schoolRequest, event.path("item"))
             "response.completed", "response.incomplete", "response.failed" -> {
                 val response = event.path("response")
                 val responseId = response.path("id").textValue()?.takeIf { it.length in 1..256 } ?: return
@@ -87,25 +130,37 @@ internal class LiveTutorSideband(
                 val usage = response.path("usage")
                 input.addAndGet(usage.nonNegativeLong("input_tokens") ?: 0)
                 output.addAndGet(usage.nonNegativeLong("output_tokens") ?: 0)
-                if (awaitingContinuation.remove(id) && event.path("type").asText() == "response.completed" && !closing.get()) {
-                    send(mapOf("type" to "response.create"))
-                }
+                if (schoolRequest) completeAssessment(event.path("type").asText())
             }
         }
     }
 
-    private fun toolResult(delegationId: String, item: JsonNode) {
+    private fun completeAssessment(type: String) {
+        if (activeTurn == null || closing.get()) return
+        if (toolOutputSent && !continued && type == "response.completed") {
+            continued = true
+            toolOutputSent = false
+            send(mapOf("type" to "response.create", "event_id" to "continue-$activeTurn"))
+        } else {
+            activeTurn = null
+            startAssessment()
+        }
+    }
+
+    private fun toolResult(schoolRequest: Boolean, item: JsonNode) {
         if (closing.get() || item.path("type").textValue() != "function_call") return
         val callId = item.path("call_id").textValue()?.takeIf { it.length in 1..128 } ?: return
         if (!seenCalls.add(callId)) return
-        val evaluation = if (item.path("name").textValue() == LIVE_EVALUATION_TOOL) {
-            item.path("arguments").textValue()?.takeIf { it.length <= 12_000 }?.let { parseEvaluation(callId, it) }
+        val turn = activeTurn
+        val evaluation = if (schoolRequest && turn != null && !scoreRecorded && item.path("name").textValue() == LIVE_EVALUATION_TOOL) {
+            item.path("arguments").textValue()?.takeIf { it.length <= 12_000 }?.let { parseEvaluation(turn, it) }
         } else null
-        val accepted = evaluation != null && evaluatedDelegations.add(delegationId) && events.assessment(sessionId, callId, evaluation)
+        val accepted = evaluation != null && events.assessment(sessionId, evaluation.clientTurnId, evaluation)
+        if (accepted) scoreRecorded = true
         val result = mapOf("type" to "function_call_output", "call_id" to callId,
             "output" to if (accepted) """{"status":"recorded"}""" else """{"status":"skipped"}""")
         send(mapOf("type" to "response.item.create", "item" to result))
-        awaitingContinuation.add(delegationId)
+        if (schoolRequest && activeTurn != null) toolOutputSent = true
     }
 
     private fun parseEvaluation(callId: String, json: String): TurnEvaluationRequest? = runCatching {

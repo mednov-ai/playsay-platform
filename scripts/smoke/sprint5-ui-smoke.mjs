@@ -115,8 +115,8 @@ try {
   addCheck("temporary-group-lesson-created");
 
   if (!annotationOnly) {
-    await verifyAiDialogAllowanceGrantAndDebit(teacher, studentA, studentAProfile.subject);
-    addCheck("ai-dialog-allowance-grant-and-net-zero-debit");
+    await verifyAiDialogReservationAndAccess(teacher, studentA, studentAProfile.subject);
+    addCheck("ai-dialog-reservation-access-and-unchanged-balance");
   }
 
   await Promise.all([
@@ -355,12 +355,12 @@ async function verifyAiTutorPersonaSwitching(page) {
   }
 }
 
-async function verifyAiDialogAllowanceGrantAndDebit(teacher, student, studentSubject) {
+async function verifyAiDialogReservationAndAccess(teacher, student, studentSubject) {
   const before = await apiRequest(student.tokens.accessToken, "GET", "/ai-tutor/dialog-allowance", 200);
   if (!before.limited || !Number.isInteger(before.remainingDialogs) || before.maxDurationSeconds !== 600) {
     throw new Error(`Unexpected student dialog allowance: ${JSON.stringify(before)}`);
   }
-  if (!before.canStart || before.remainingDialogs < 1) {
+  if (before.remainingDialogs < 1) {
     throw new Error(`AI dialog smoke requires at least one existing demo credit: ${JSON.stringify(before)}`);
   }
 
@@ -370,26 +370,23 @@ async function verifyAiDialogAllowanceGrantAndDebit(teacher, student, studentSub
     throw new Error(`Teacher allowance list does not include lesson participant ${studentSubject}.`);
   }
 
-  const session = await apiRequest(student.tokens.accessToken, "POST", "/ai-tutor/sessions", 201, {
+  const reservation = await apiRequest(student.tokens.accessToken, "POST", "/ai-tutor/sessions", before.canStart ? 201 : 403, {
     clientRequestId: randomUUID(),
+    transport: "CALLS_SDP",
     feedbackMode: "SIGNIFICANT",
     personaId: "maya",
     scenarioId: "meet-someone",
   });
-  if (!session.realtime?.available || !session.expiresAt) {
-    throw new Error("AI dialog smoke expected live Realtime credentials and a server expiry.");
-  }
-  await apiRequest(student.tokens.accessToken, "POST", `/ai-tutor/sessions/${session.id}/finish`, 200);
-
-  const granted = await apiRequest(
-    teacher.tokens.accessToken,
-    "POST",
-    `/ai-tutor/teacher/dialog-allowances/${studentAllowance.studentUserId}/grants`,
-    200,
-    { quantity: 1, requestId: randomUUID() },
-  );
-  if (granted.remainingDialogs !== before.remainingDialogs) {
-    throw new Error(`Dialog grant did not restore the debited balance: before=${before.remainingDialogs}, after=${granted.remainingDialogs}.`);
+  if (before.canStart) {
+    try {
+      if (!reservation.realtime?.available || reservation.realtime.transport !== "CALLS_SDP") {
+        throw new Error("Eligible demo learner did not receive a voice reservation.");
+      }
+    } finally {
+      await apiRequest(student.tokens.accessToken, "POST", `/ai-tutor/sessions/${reservation.id}/finish`, 200);
+    }
+  } else if (reservation.errorCode !== "AI_VOICE_NOT_AUTHORIZED") {
+    throw new Error("Expected a funded learner without voice consent to receive an explicit access denial.");
   }
 
   const after = await apiRequest(student.tokens.accessToken, "GET", "/ai-tutor/dialog-allowance", 200);

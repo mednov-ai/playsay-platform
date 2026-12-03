@@ -121,6 +121,11 @@ class OpenAiLiveTutorProviderTest {
         val socket = requireNotNull(LiveTutorLoopbackEndpoint.peers.poll(3, TimeUnit.SECONDS))
         socket.send(mapOf("type" to "session.started"))
         assertTrue(events.start.await(3, TimeUnit.SECONDS))
+        socket.send(mapOf("type" to "session.input_transcript.delta", "delta" to "Synthetic answer", "end_ms" to 800))
+        socket.send(mapOf("type" to "session.output_transcript.delta", "delta" to "OK", "start_ms" to 900))
+        socket.send(mapOf("type" to "session.output_transcript.delta", "delta" to ".", "start_ms" to 950))
+        assertEquals("Synthetic answer", nextCommand().at("/item/content").textValue())
+        assertEquals("learner-800", nextCommand().path("event_id").textValue())
         val args = mapOf("verdict" to "ACCEPTED", "goalResult" to "MET", "category" to "CLARITY",
             "original" to "Synthetic answer", "improved" to "", "explanation" to "", "encouragement" to "Good.")
         val tool = mapOf("type" to "response.output_item.done", "item" to mapOf("type" to "function_call",
@@ -135,7 +140,7 @@ class OpenAiLiveTutorProviderTest {
         socket.nested(usage)
         assertEquals("response.item.create", nextCommand().path("type").textValue())
         assertEquals("response.create", nextCommand().path("type").textValue())
-        assertEquals(listOf("call_1"), events.evaluated.toList())
+        assertEquals(listOf("learner-800"), events.evaluated.toList())
 
         val closing = CompletableFuture.runAsync(connection::close)
         assertEquals("session.close", nextCommand().path("type").textValue())
@@ -195,7 +200,7 @@ class OpenAiLiveTutorProviderTest {
 
     private fun nextCommand(): JsonNode = mapper.readTree(assertNotNull(LiveTutorLoopbackEndpoint.sentBySchool.poll(4, TimeUnit.SECONDS)))
     private fun Session.send(body: Map<String, Any>) = basicRemote.sendText(mapper.writeValueAsString(body))
-    private fun Session.nested(event: Map<String, Any>) = send(mapOf("type" to "response.event", "delegation_id" to "d_1", "event" to event))
+    private fun Session.nested(event: Map<String, Any>) = send(mapOf("type" to "response.event", "event" to event))
 
     private class RecordingEvents : LiveTutorEvents {
         @Volatile var created: String? = null

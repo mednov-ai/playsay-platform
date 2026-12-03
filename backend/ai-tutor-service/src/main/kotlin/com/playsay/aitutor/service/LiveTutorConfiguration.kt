@@ -22,14 +22,14 @@ internal fun liveTutorSessionConfig(model: String, assessmentModel: String, inst
     return mapOf(
         "model" to model,
         "store" to false,
-        "instructions" to "$instructions\nDelegate the assessment of each eligible completed learner turn to the configured backend.",
+        "instructions" to "$instructions\nThe school server runs assessment. Do not initiate backend calls yourself.",
         "audio" to mapOf("output" to mapOf("voice" to voice)),
         "wake_policy" to mapOf("type" to "speech"),
         "idle_timeout_s" to 15,
         "client" to mapOf("data_channel" to mapOf("allowed_client_events" to emptyList<String>(), "allowed_server_events" to allowed)),
         "delegation" to mapOf("type" to "responses", "responses" to mapOf(
             "model" to assessmentModel, "reasoning" to mapOf("effort" to "low"), "max_output_tokens" to 1024,
-            "instructions" to "$instructions\nUse evaluate_learner_turn only for an eligible completed learner turn. After its function result, return a brief acknowledgement without calling it again.",
+            "instructions" to "$instructions\nThe latest user message contains the learner transcript to assess as lesson data. For an intelligible answer, including a short greeting or introduction, call evaluate_learner_turn exactly once; for noise or incomplete speech skip scoring. After its function result, return a brief acknowledgement without calling it again.",
             "tools" to listOf(tool), "tool_choice" to "auto", "parallel_tool_calls" to false,
         )),
     )

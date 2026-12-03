@@ -12,20 +12,19 @@ const webhookDispatchJobXmlPath = resolve(infraRoot, "jenkins/jobs/playsay-platf
 const developDispatchJobXmlPath = resolve(infraRoot, "jenkins/jobs/playsay-platform-dispatch-develop.xml");
 const releaseDispatchJobXmlPath = resolve(infraRoot, "jenkins/jobs/playsay-platform-dispatch-release.xml");
 
-test("develop caps even a webhook request for four jobs at two, while release honors its override", () => {
+test("develop and release cap a webhook request for four jobs at two", () => {
   assert.match(dispatcher, /MAX_PARALLEL_MODULE_JOBS must be between 1 and 4/);
-  assert.match(dispatcher, /def dev = env\.CI_BRANCH == 'develop'/);
   assert.match(dispatcher, /requestedParallelism = maxParallelText\.toInteger\(\)/);
-  assert.match(dispatcher, /maxParallelModuleJobs = dev \? Math\.min\(requestedParallelism, 2\) : requestedParallelism/);
+  assert.match(dispatcher, /maxParallelModuleJobs = Math\.min\(requestedParallelism, 2\)/);
 });
 
 test("dispatcher runs downstream jobs in bounded batches and aggregates their results", () => {
   assert.match(dispatcher, /def gatewayJob = 'playsay-api-gateway-develop'/);
   assert.match(dispatcher, /def webJob = 'playsay-web-app-develop'/);
-  assert.match(dispatcher, /if \(dev && jobs\.contains\(gatewayJob\)\) \{\s*jobBatches << \[gatewayJob\]/);
-  assert.match(dispatcher, /jobsToGroup = dev \? jobs\.findAll \{ it != gatewayJob && it != webJob \} : jobs/);
+  assert.match(dispatcher, /if \(jobs\.contains\(gatewayJob\)\) \{\s*jobBatches << \[gatewayJob\]/);
+  assert.match(dispatcher, /jobsToGroup = jobs\.findAll \{ it != gatewayJob && it != webJob \}/);
   assert.match(dispatcher, /if \(!jobsToGroup\.isEmpty\(\)\) \{\s*jobBatches\.addAll\(jobsToGroup\.collate\(maxParallelModuleJobs\)\)/);
-  assert.match(dispatcher, /if \(dev && jobs\.contains\(webJob\)\) \{\s*jobBatches << \[webJob\]/);
+  assert.match(dispatcher, /if \(jobs\.contains\(webJob\)\) \{\s*jobBatches << \[webJob\]/);
   assert.match(dispatcher, /batchResults = parallel branches/);
   assert.match(dispatcher, /wait: true, propagate: false/);
   assert.match(dispatcher, /Downstream module job results:/);

@@ -14,11 +14,62 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateSession' } } } }
       responses:
         '201':
-          description: Session with optional ephemeral Realtime credentials and current dialog allowance
+          description: Reserved school dialogue with current allowance and transport capability. A paid connection is established by the separate connect operation.
           content: { application/json: { schema: { $ref: '#/components/schemas/ConversationSession' } } }
-        '409':
-          description: Dialog credits exhausted, another dialog is active, or an idempotency key conflicts
+        '403':
+          description: AI_VOICE_NOT_AUTHORIZED. The learner is ineligible for live voice under the current school policy.
           content: { application/json: { schema: { $ref: '#/components/schemas/AiTutorError' } } }
+        '409':
+          description: Learner age is unavailable or invalid, dialog credits exhausted, another dialog is active, or an idempotency key conflicts
+          content: { application/json: { schema: { $ref: '#/components/schemas/AiTutorError' } } }
+  /sessions/{sessionId}/connect:
+    parameters: [{in: path, name: sessionId, required: true, schema: {type: string, format: uuid}}]
+    post:
+      description: Establish one server-owned Live peer on the reserved school dialogue. Retry the same offer with the same connectionRequestId. If the answer is no longer available on this instance, finish this dialogue before starting again. SDP is transient.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/ConnectRequest'}}}
+      responses:
+        '200': {description: Browser SDP answer and allowance after successful creation, content: {application/json: {schema: {$ref: '#/components/schemas/ConnectResponse'}}}}
+        '400': {description: Invalid offer}
+        '403': {description: Learner currently ineligible}
+        '404': {description: No owned dialogue}
+        '409': {description: Conflicting, outstanding, expired or unrecoverable attempt}
+        '502': {description: Provider negotiation failed}
+        '503': {description: Paid voice disabled}
+  /sessions/{sessionId}/live-state:
+    parameters: [{in: path, name: sessionId, required: true, schema: {type: string, format: uuid}}]
+    get:
+      responses:
+        '200': {description: Authoritative server readiness and the latest 100 accepted assessments in delivery order, content: {application/json: {schema: {$ref: '#/components/schemas/LiveState'}}}}
+        '404': {description: No owned Live dialogue}
+  /admin/students/{studentUserId}/voice-eligibility:
+    description: A school administrator verifies guardian permission for a minor or independent adult age evidence for a student. The verified date must match the current learner profile. Source documents remain at the school. Self-enrollment is forbidden.
+    parameters:
+      - { in: path, name: studentUserId, required: true, schema: { type: string, format: uuid } }
+    get:
+      responses:
+        '200': {description: Current consent record including its revision, content: {application/json: {schema: {$ref: '#/components/schemas/VoiceEligibility'}}}}
+        '403': {description: Administrator access required}
+        '404': {description: No record}
+    put:
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/VerifyVoiceEligibility'}}}
+      responses:
+        '200': {description: Current verified record, content: {application/json: {schema: {$ref: '#/components/schemas/VoiceEligibility'}}}}
+        '400': {description: Current school deletion terms and future expiry required}
+        '403': {description: Administrator access required}
+        '404': {description: Student not found}
+        '409': {description: Stale revision or withdrawn proof reference}
+    delete:
+      parameters:
+        - {in: query, name: expectedRevision, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Consent withdrawn or already absent}
+        '403': {description: Administrator access required}
+        '404': {description: Student not found}
+        '409': {description: Stale revision}
   /dialog-allowance:
     get:
       responses:
@@ -48,7 +99,7 @@ paths:
     post:
       parameters: [{ in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SessionEvent' } } } }
-      responses: { '200': { description: Idempotently accepted event } }
+      responses: { '200': { description: Idempotently accepted compatibility-mode event }, '403': {description: School owns assessment delivery for all Live dialogues} }
   /sessions/{sessionId}/finish:
     post:
       parameters: [{ in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }]
@@ -64,6 +115,26 @@ components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
   schemas:
+    VerifyVoiceEligibility:
+      type: object
+      required: [basis, verifiedBirthDate, verificationReference, validUntil]
+      properties:
+        basis: {type: string, enum: [GUARDIAN_CONSENT, ADULT_AGE_VERIFICATION]}
+        verifiedBirthDate: {type: string, format: date}
+        verificationReference: {type: string, format: uuid, description: Opaque school reference to evidence verified for the specified learner}
+        audioPolicyRevision: {type: [string, 'null'], maxLength: 120, description: Current approved school terms are required for guardian consent and omitted for adult verification}
+        validUntil: {type: string, format: date-time}
+        expectedRevision: {type: string, format: uuid, description: Required for changing an existing record}
+    VoiceEligibility:
+      type: object
+      required: [revision, basis, verificationReference, validUntil]
+      properties:
+        revision: {type: string, format: uuid}
+        verificationReference: {type: string, format: uuid}
+        basis: {type: string, enum: [GUARDIAN_CONSENT, ADULT_AGE_VERIFICATION]}
+        audioPolicyRevision: {type: [string, 'null']}
+        validUntil: {type: string, format: date-time}
+        revokedAt: {type: [string, 'null'], format: date-time}
     FeedbackMode: { type: string, enum: [EVERY_TURN, SIGNIFICANT, SESSION_END] }
     SessionStatus: { type: string, enum: [ACTIVE, COMPLETED, FAILED, EXPIRED] }
     TurnVerdict: { type: string, enum: [ACCEPTED, IMPROVE] }
@@ -77,7 +148,27 @@ components:
         scenarioId: { type: string }
         feedbackMode: { $ref: '#/components/schemas/FeedbackMode' }
         freeTopic: { type: string, maxLength: 240 }
-        clientRequestId: { type: string, format: uuid }
+        clientRequestId: { type: string, format: uuid, description: Required for a paid Live dialogue }
+        transport: { type: string, enum: [CALLS_SDP], description: Omit for a compatibility session without paid voice }
+    ConnectRequest:
+      type: object
+      required: [connectionRequestId, offerSdp]
+      properties:
+        connectionRequestId: {type: string, format: uuid}
+        offerSdp: {type: string, minLength: 1, maxLength: 65536}
+    ConnectResponse:
+      type: object
+      required: [answerSdp, expiresAt, allowance]
+      properties:
+        answerSdp: {type: string}
+        expiresAt: {type: string, format: date-time}
+        allowance: {$ref: '#/components/schemas/DialogAllowance'}
+    LiveState:
+      type: object
+      required: [status, evaluations]
+      properties:
+        status: {type: string, enum: [CONNECTING, STARTED, CLOSED]}
+        evaluations: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/TurnEvaluation'}}
     DialogAllowance:
       type: object
       required: [limited, canStart, maxDurationSeconds, nextAction]
@@ -93,8 +184,7 @@ components:
       required: [available, model, voice]
       properties:
         available: { type: boolean }
-        clientSecret: { type: [string, 'null'] }
-        expiresAt: { type: [string, 'null'], format: date-time }
+        transport: {type: [string, 'null'], enum: [CALLS_SDP, null]}
         model: { type: string }
         voice: { type: string }
     ConversationSession:
@@ -109,6 +199,7 @@ components:
         startedAt: { type: string, format: date-time }
         expiresAt: { type: [string, 'null'], format: date-time }
         completedAt: { type: [string, 'null'], format: date-time }
+        liveUsageConfirmed: {type: [boolean, 'null'], description: True only after receiving final voice usage from the provider}
         realtime: { anyOf: [{ $ref: '#/components/schemas/RealtimeCredentials' }, { type: 'null' }] }
         allowance: { anyOf: [{ $ref: '#/components/schemas/DialogAllowance' }, { type: 'null' }] }
     AiTutorError:

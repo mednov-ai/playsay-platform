@@ -56,12 +56,13 @@ playsay:
     analysis:
       provider: ${PLAYSAY_WORKSHEET_AI_PROVIDER:stub}
       api-key: ${PLAYSAY_AI_OPENAI_API_KEY:}
-      model: ${PLAYSAY_AI_OPENAI_MODEL:gpt-5.4-mini}
+      model: ${PLAYSAY_AI_OPENAI_MODEL:gpt-6.1-terra}
       base-url: ${PLAYSAY_AI_OPENAI_BASE_URL:https://api.openai.com/v1}
-      reasoning-effort: ${PLAYSAY_AI_WORKSHEET_REASONING:medium}
+      reasoning-effort: ${PLAYSAY_AI_WORKSHEET_REASONING:low}
       max-vision-bytes: ${PLAYSAY_WORKSHEET_AI_MAX_VISION_BYTES:20971520}
       max-response-bytes: ${PLAYSAY_WORKSHEET_AI_MAX_RESPONSE_BYTES:4194304}
-      request-timeout: ${PLAYSAY_WORKSHEET_AI_REQUEST_TIMEOUT:PT75S}
+      request-timeout: ${PLAYSAY_WORKSHEET_AI_REQUEST_TIMEOUT:PT120S}
+      max-requests-per-day: ${PLAYSAY_WORKSHEET_AI_MAX_REQUESTS_PER_DAY:0}
       concurrency: ${PLAYSAY_WORKSHEET_ANALYSIS_CONCURRENCY:2}
       max-retries: ${PLAYSAY_WORKSHEET_ANALYSIS_MAX_RETRIES:3}
       lease: ${PLAYSAY_WORKSHEET_ANALYSIS_LEASE:PT5M}

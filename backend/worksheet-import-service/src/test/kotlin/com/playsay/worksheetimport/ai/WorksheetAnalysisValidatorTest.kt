@@ -22,6 +22,32 @@ class WorksheetAnalysisValidatorTest {
     private val validator = WorksheetAnalysisValidator(mapper)
 
     @Test
+    fun `consecutive printed option numbers preserve the fruit worksheet answers on page and reconciliation`() {
+        val id = UUID.randomUUID()
+        val region = NormalizedRegion(10, 10, 100, 30)
+        val questions = listOf(listOf("apple", "desk"), listOf("banana", "chair")).mapIndexed { index, labels ->
+            val options = labels.mapIndexed { optionIndex, text ->
+                WorksheetChoiceOption("o$optionIndex", optionIndex + 1, region, text, WorksheetAnswerProvenance.VISIBLE_TEXT, 0.9, false)
+            }
+            WorksheetMultipleChoiceItem("q$index", "Choose the fruit", region, options, setOf("o0"))
+        }
+        val group = multipleChoice().copy(questions = questions)
+        val rawPage = page(id, WorksheetPageRole.WORKSHEET, listOf(group))
+        val canonical = validator.parsePage(mapper.writeValueAsString(rawPage), id)
+        val rawPacket = WorksheetPacketResolution(orderedPageIds = listOf(id), pages = listOf(rawPage), answerKeyAssociations = emptyList())
+        assertEquals(canonical, validator.parsePacket(mapper.writeValueAsString(rawPacket), listOf(id)).pages.single())
+        val canonicalQuestions = canonical.groups.single().questions
+        assertEquals(listOf(listOf(0, 1), listOf(0, 1)), canonicalQuestions.map { q -> q.options.map { it.order } })
+        assertEquals(listOf("apple", "banana"), canonicalQuestions.map { q -> q.options.single { it.id in q.correctOptionIds }.text })
+        for (wrongOrder in listOf(listOf(2, 1), listOf(1, 1), listOf(0, 2))) {
+            val bad = questions.first().copy(options = questions.first().options.mapIndexed { index, option -> option.copy(order = wrongOrder[index]) })
+            val invalid = rawPage.copy(groups = listOf(group.copy(questions = listOf(bad))))
+            val failure = assertThrows<InvalidWorksheetAnalysisException> { validator.parsePage(mapper.writeValueAsString(invalid), id) }
+            assertEquals(WorksheetAnalysisIssue.OPTION_ORDER, failure.issue)
+        }
+    }
+
+    @Test
     fun `accepts ordered multiple choice packet and key association`() {
         val worksheetId = UUID.randomUUID()
         val keyId = UUID.randomUUID()

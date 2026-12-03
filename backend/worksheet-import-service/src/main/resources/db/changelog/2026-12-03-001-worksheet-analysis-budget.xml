@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="2026-12-03-001-worksheet-analysis-budget" author="playsay">
+        <addColumn tableName="worksheet_import_session">
+            <column name="packet_attempts" type="integer" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <createTable tableName="worksheet_analysis_budget">
+            <column name="id" type="integer"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="utc_day" type="date"><constraints nullable="false"/></column>
+            <column name="reserved_calls" type="integer"><constraints nullable="false"/></column>
+        </createTable>
+        <insert tableName="worksheet_analysis_budget">
+            <column name="id" valueNumeric="1"/>
+            <column name="utc_day" valueDate="1970-01-01"/>
+            <column name="reserved_calls" valueNumeric="0"/>
+        </insert>
+    </changeSet>
+</databaseChangeLog>

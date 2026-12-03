@@ -22,6 +22,20 @@ import java.util.UUID
 import java.time.Instant
 
 interface ConversationSessionRepository : JpaRepository<ConversationSessionEntity, UUID> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from ConversationSessionEntity s where s.id = :id")
+    fun lockSession(id: UUID): ConversationSessionEntity?
+
+    @Query("select s.id from ConversationSessionEntity s where s.liveProviderId is not null and s.liveEnded = false and (s.liveCloseRetryAt is null or s.liveCloseRetryAt <= :now) and (s.liveCloseRequested = true or s.expiresAt <= :now or s.status <> com.playsay.aitutor.entity.StoredSessionStatus.ACTIVE or :disabled = true) order by s.expiresAt")
+    fun findDueLiveCalls(now: Instant, disabled: Boolean, page: org.springframework.data.domain.Pageable): List<UUID>
+
+    @Modifying
+    @Query("update ConversationSessionEntity s set s.liveCloseRequested = true where s.subject = :subject and s.liveProviderId is not null and s.liveEnded = false")
+    fun requestLiveClosure(subject: String): Int
+
+    @Query("select s.subject from ConversationSessionEntity s where s.id = :id")
+    fun ownerOf(id: UUID): String?
+
     fun findByIdAndSubject(id: UUID, subject: String): ConversationSessionEntity?
     fun findBySubjectAndClientRequestId(subject: String, clientRequestId: UUID): ConversationSessionEntity?
     fun findFirstBySubjectAndStatusOrderByStartedAtDesc(subject: String, status: StoredSessionStatus): ConversationSessionEntity?
@@ -34,6 +48,7 @@ interface ConversationSessionRepository : JpaRepository<ConversationSessionEntit
 interface SessionEventRepository : JpaRepository<SessionEventEntity, Long> {
     fun existsBySessionIdAndClientEventId(sessionId: UUID, clientEventId: String): Boolean
     fun findAllBySessionIdOrderByCreatedAtAsc(sessionId: UUID): List<SessionEventEntity>
+    fun findTop100BySessionIdOrderByIdDesc(sessionId: UUID): List<SessionEventEntity>
     fun deleteBySessionId(sessionId: UUID): Long
 }
 

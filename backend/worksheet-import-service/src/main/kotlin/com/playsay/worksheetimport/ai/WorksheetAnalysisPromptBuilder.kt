@@ -13,7 +13,11 @@ class WorksheetAnalysisPromptBuilder {
         Preserve visible content and reading order. Classify the page as WORKSHEET, ANSWER_KEY, or STATIC_REFERENCE.
         Supported learner interactions are fill gaps, matching pairs, standalone multiple choice, and flashcards.
         Keep every unsupported or uncertain learner page as STATIC_CONTENT; never drop it.
-        Use normalized integer coordinates from 0 to 1000. OCR text must be a literal transcription, not a correction.
+        Use normalized integer boxes x,y,width,height inside the 1000-by-1000 page; x+width and y+height must be at most 1000.
+        Use null for absent optional fields (including anchorId). OCR text must be a literal transcription, not a correction.
+        In each group populate only the array for its type; use [] for the others and null gapMode except on FILL_GAPS.
+        Number option and card order from 0 in visual reading order; printed question numbers are independent.
+        Each correctOptionIds entry must equal an option id on that same question. Preserve the printed option text separately.
         Printed blanks are gap regions. If a visible word is clearly intended to be hidden, preserve it as VISIBLE_TEXT answer provenance.
         Do not infer extra questions from an illustration. Do not treat attribution or watermarks as exercises.
     """.trimIndent()

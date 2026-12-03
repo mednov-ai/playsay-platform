@@ -51,7 +51,9 @@ class OpenAiWorksheetAnalysisProvider(
         val dataUrl = "data:$mimeType;base64,${Base64.getEncoder().encodeToString(rasterBytes)}"
         val request = request(
             schemaName = "worksheet_page_analysis_v1",
-            schema = pageSchema,
+            schema = pageSchema.deepCopy().also { schema ->
+                (schema.path("properties").path("pageId") as ObjectNode).put("const", page.id.toString())
+            },
             messages = listOf(
                 message("system", prompts.pageSystemPrompt()),
                 message("user", prompts.pageUserPrompt(page), dataUrl),
@@ -82,6 +84,11 @@ class OpenAiWorksheetAnalysisProvider(
             val result = parse(response.outputText() ?: throw WorksheetAnalysisProviderException())
             status = "success"
             return result
+        } catch (failure: InvalidWorksheetAnalysisException) {
+            Metrics.counter(
+                "playsay.worksheet.import.analysis.invalid.output", "phase", phase, "reason", failure.issue.name.lowercase(),
+            ).increment()
+            throw failure
         } finally {
             val tags = Tags.of("phase", phase, "repeat", repeat, "status", status)
             recordUsage(usage, tags)
@@ -189,13 +196,15 @@ class OpenAiWorksheetAnalysisProvider(
     }
 
     private fun JsonNode.outputText(): String? {
-        get("output_text")?.takeIf(JsonNode::isTextual)?.asText()?.trim()?.takeIf(String::isNotEmpty)?.let { return it }
-        (get("output") as? ArrayNode)?.forEach { item ->
-            (item.get("content") as? ArrayNode)?.forEach { content ->
-                content.get("text")?.takeIf(JsonNode::isTextual)?.asText()?.trim()?.takeIf(String::isNotEmpty)?.let { return it }
-            }
+        if (path("status").asText() == "incomplete") throw InvalidWorksheetAnalysisException(WorksheetAnalysisIssue.INCOMPLETE_RESPONSE)
+        val parts = path("output").filter { it.path("type").asText() == "message" && it.path("role").asText() == "assistant" }
+            .flatMap { it.path("content") }
+        if (parts.any { it.path("type").asText() == "refusal" }) throw InvalidWorksheetAnalysisException(WorksheetAnalysisIssue.REFUSAL)
+        val text = parts.filter { it.path("type").asText() == "output_text" && it.path("text").isTextual }
+            .joinToString("") { it.path("text").textValue() }
+        return text.takeIf { it.isNotBlank() } ?: get("output_text")?.takeIf(JsonNode::isTextual)?.textValue()?.takeIf {
+            it.isNotBlank()
         }
-        return null
     }
 
     private companion object {

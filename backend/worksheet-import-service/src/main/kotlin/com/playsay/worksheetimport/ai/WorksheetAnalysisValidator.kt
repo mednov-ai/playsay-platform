@@ -16,7 +16,13 @@ import java.nio.charset.StandardCharsets
 import java.util.UUID
 import org.springframework.stereotype.Component
 
-class InvalidWorksheetAnalysisException : RuntimeException("Worksheet analysis output is invalid.")
+enum class WorksheetAnalysisIssue {
+    JSON_SHAPE, SCHEMA_VERSION, PAGE_ID, PAGE_ORDER, PAGE_CONTENT, ANSWER_KEY, GROUP_CONTENT,
+    OPTION_ORDER, OPTION_REFERENCE, REGION, CONFIDENCE, DUPLICATE_ID, TEXT, SIZE, INCOMPLETE_RESPONSE, REFUSAL,
+}
+
+class InvalidWorksheetAnalysisException(val issue: WorksheetAnalysisIssue = WorksheetAnalysisIssue.JSON_SHAPE) :
+    RuntimeException("Worksheet analysis output is invalid.")
 
 @Component
 class WorksheetAnalysisValidator(
@@ -28,24 +34,39 @@ class WorksheetAnalysisValidator(
         requireBounded(raw)
         val analysis = runCatching { strictMapper.readValue(raw, WorksheetPageAnalysis::class.java) }
             .getOrElse { throw InvalidWorksheetAnalysisException() }
-        validatePage(analysis, expectedPageId)
-        return analysis
+        return canonicalPage(analysis).also { validatePage(it, expectedPageId) }
     }
 
     fun parsePacket(raw: String, expectedPageIds: List<UUID>): WorksheetPacketResolution {
         requireBounded(raw)
         val resolution = runCatching { strictMapper.readValue(raw, WorksheetPacketResolution::class.java) }
             .getOrElse { throw InvalidWorksheetAnalysisException() }
-        validatePacket(resolution, expectedPageIds)
-        return resolution
+        return resolution.copy(pages = resolution.pages.map(::canonicalPage)).also { validatePacket(it, expectedPageIds) }
     }
 
+    private fun canonicalPage(page: WorksheetPageAnalysis) = page.copy(groups = page.groups.map { group ->
+        group.copy(
+            questions = group.questions.map { question ->
+                question.copy(options = canonicalOrder(question.options, { it.order }) { option, index -> option.copy(order = index) })
+            },
+            cards = canonicalOrder(group.cards, { it.order }) { card, index -> card.copy(order = index) },
+        )
+    })
+
+    // A printed 1..N sequence denotes the same visual order as 0 until N. Never sort or infer missing indices.
+    private fun <T> canonicalOrder(items: List<T>, order: (T) -> Int, indexed: (T, Int) -> T): List<T> =
+        if (items.isNotEmpty() && items.indices.all { order(items[it]) == it + 1 }) {
+            items.mapIndexed { index, item -> indexed(item, index) }
+        } else {
+            items
+        }
+
     fun validatePage(page: WorksheetPageAnalysis, expectedPageId: UUID = page.pageId) {
-        valid(page.schemaVersion == WORKSHEET_ANALYSIS_SCHEMA_VERSION)
-        valid(page.pageId == expectedPageId)
+        valid(page.schemaVersion == WORKSHEET_ANALYSIS_SCHEMA_VERSION, WorksheetAnalysisIssue.SCHEMA_VERSION)
+        valid(page.pageId == expectedPageId, WorksheetAnalysisIssue.PAGE_ID)
         confidence(page.roleConfidence)
-        valid(page.sections.distinct().size == page.sections.size && page.sections.size <= 100)
-        valid(page.words.size <= 5_000 && page.groups.size <= 100)
+        valid(page.sections.distinct().size == page.sections.size && page.sections.size <= 100, WorksheetAnalysisIssue.PAGE_CONTENT)
+        valid(page.words.size <= 5_000 && page.groups.size <= 100, WorksheetAnalysisIssue.SIZE)
         unique(page.words.map { it.id })
         page.words.forEach { word ->
             text(word.text, 500, allowEmpty = false)
@@ -54,21 +75,21 @@ class WorksheetAnalysisValidator(
         }
         unique(page.groups.map { it.id })
         page.groups.forEach(::group)
-        if (page.role != WorksheetPageRole.WORKSHEET) valid(page.groups.isEmpty())
+        if (page.role != WorksheetPageRole.WORKSHEET) valid(page.groups.isEmpty(), WorksheetAnalysisIssue.PAGE_CONTENT)
     }
 
     fun validatePacket(packet: WorksheetPacketResolution, expectedPageIds: List<UUID>) {
-        valid(packet.schemaVersion == WORKSHEET_ANALYSIS_SCHEMA_VERSION)
-        valid(packet.orderedPageIds == expectedPageIds && expectedPageIds.isNotEmpty() && expectedPageIds.size <= 200)
+        valid(packet.schemaVersion == WORKSHEET_ANALYSIS_SCHEMA_VERSION, WorksheetAnalysisIssue.SCHEMA_VERSION)
+        valid(packet.orderedPageIds == expectedPageIds && expectedPageIds.isNotEmpty() && expectedPageIds.size <= 200, WorksheetAnalysisIssue.PAGE_ORDER)
         unique(packet.orderedPageIds.map(UUID::toString))
-        valid(packet.pages.map { it.pageId } == expectedPageIds)
+        valid(packet.pages.map { it.pageId } == expectedPageIds, WorksheetAnalysisIssue.PAGE_ORDER)
         packet.pages.forEach { validatePage(it, it.pageId) }
         unique(packet.answerKeyAssociations.map { "${it.worksheetPageId}:${it.answerKeyPageId}" })
         val byId = packet.pages.associateBy { it.pageId }
         packet.answerKeyAssociations.forEach { association ->
-            valid(association.worksheetPageId != association.answerKeyPageId)
-            valid(byId[association.worksheetPageId]?.role == WorksheetPageRole.WORKSHEET)
-            valid(byId[association.answerKeyPageId]?.role == WorksheetPageRole.ANSWER_KEY)
+            valid(association.worksheetPageId != association.answerKeyPageId, WorksheetAnalysisIssue.ANSWER_KEY)
+            valid(byId[association.worksheetPageId]?.role == WorksheetPageRole.WORKSHEET, WorksheetAnalysisIssue.ANSWER_KEY)
+            valid(byId[association.answerKeyPageId]?.role == WorksheetPageRole.ANSWER_KEY, WorksheetAnalysisIssue.ANSWER_KEY)
             confidence(association.confidence)
         }
     }
@@ -118,9 +139,9 @@ class WorksheetAnalysisValidator(
                     question.promptRegion?.let(::region)
                     valid(question.options.size in 2..20)
                     unique(question.options.map { it.id })
-                    valid(question.options.map { it.order } == question.options.indices.toList())
+                    valid(question.options.map { it.order } == question.options.indices.toList(), WorksheetAnalysisIssue.OPTION_ORDER)
                     val optionIds = question.options.map { it.id }.toSet()
-                    valid(question.correctOptionIds.isNotEmpty() && question.correctOptionIds.all(optionIds::contains))
+                    valid(question.correctOptionIds.isNotEmpty() && question.correctOptionIds.all(optionIds::contains), WorksheetAnalysisIssue.OPTION_REFERENCE)
                     question.options.forEach { option ->
                         text(option.text, 1_000, false)
                         option.region?.let(::region)
@@ -132,7 +153,7 @@ class WorksheetAnalysisValidator(
                 valid(group.gapMode == null && group.gaps.isEmpty() && group.pairs.isEmpty() && group.questions.isEmpty() && group.cards.isNotEmpty())
                 valid(group.cards.size <= 100)
                 unique(group.cards.map { it.id })
-                valid(group.cards.map { it.order } == group.cards.indices.toList())
+                valid(group.cards.map { it.order } == group.cards.indices.toList(), WorksheetAnalysisIssue.OPTION_ORDER)
                 group.cards.forEach { card -> side(card.front); side(card.back) }
             }
         }
@@ -159,18 +180,18 @@ class WorksheetAnalysisValidator(
     }
 
     private fun region(region: NormalizedRegion) {
-        valid(region.x in 0..999 && region.y in 0..999)
-        valid(region.width in 1..1_000 && region.height in 1..1_000)
-        valid(region.x + region.width <= 1_000 && region.y + region.height <= 1_000)
+        valid(region.x in 0..999 && region.y in 0..999, WorksheetAnalysisIssue.REGION)
+        valid(region.width in 1..1_000 && region.height in 1..1_000, WorksheetAnalysisIssue.REGION)
+        valid(region.x + region.width <= 1_000 && region.y + region.height <= 1_000, WorksheetAnalysisIssue.REGION)
         region.anchorId?.let { text(it, 120, false) }
     }
 
-    private fun confidence(value: Double) = valid(value.isFinite() && value in 0.0..1.0)
-    private fun unique(values: List<String>) = valid(values.distinct().size == values.size)
-    private fun text(value: String, max: Int, allowEmpty: Boolean) = valid(value.length <= max && (allowEmpty || value.isNotBlank()))
-    private fun requireBounded(raw: String) = valid(raw.toByteArray(StandardCharsets.UTF_8).size in 2..MAX_OUTPUT_BYTES)
-    private fun valid(condition: Boolean) {
-        if (!condition) throw InvalidWorksheetAnalysisException()
+    private fun confidence(value: Double) = valid(value.isFinite() && value in 0.0..1.0, WorksheetAnalysisIssue.CONFIDENCE)
+    private fun unique(values: List<String>) = valid(values.distinct().size == values.size, WorksheetAnalysisIssue.DUPLICATE_ID)
+    private fun text(value: String, max: Int, allowEmpty: Boolean) = valid(value.length <= max && (allowEmpty || value.isNotBlank()), WorksheetAnalysisIssue.TEXT)
+    private fun requireBounded(raw: String) = valid(raw.toByteArray(StandardCharsets.UTF_8).size in 2..MAX_OUTPUT_BYTES, WorksheetAnalysisIssue.SIZE)
+    private fun valid(condition: Boolean, issue: WorksheetAnalysisIssue = WorksheetAnalysisIssue.GROUP_CONTENT) {
+        if (!condition) throw InvalidWorksheetAnalysisException(issue)
     }
 
     private companion object {

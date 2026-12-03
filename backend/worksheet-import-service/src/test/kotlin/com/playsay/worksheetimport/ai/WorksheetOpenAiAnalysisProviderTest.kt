@@ -23,6 +23,25 @@ class WorksheetOpenAiAnalysisProviderTest {
     private val mapper = jacksonObjectMapper().findAndRegisterModules()
 
     @Test
+    fun `parses only completed assistant output text even when reasoning contains text or a message is split`() {
+        val id = UUID.randomUUID()
+        val page = WorksheetPageAnalysis(pageId = id, role = WorksheetPageRole.STATIC_REFERENCE, roleConfidence = 1.0,
+            sections = listOf(WorksheetSectionType.STATIC_CONTENT), words = emptyList(), groups = emptyList())
+        val raw = mapper.writeValueAsString(page)
+        val chunks = raw.chunked(raw.length / 2).map { mapOf("type" to "output_text", "text" to it) }
+        val body = mapOf("status" to "completed", "output" to listOf(
+            mapOf("type" to "reasoning", "content" to listOf(mapOf("type" to "reasoning_text", "text" to "not a result"))),
+            mapOf("type" to "message", "role" to "assistant", "content" to chunks),
+        ))
+        val transport = RecordingTransport(mapper.writeValueAsString(body), mapper.writeValueAsString(body + ("status" to "incomplete")))
+        val provider = provider(transport)
+        val descriptor = WorksheetPageDescriptor(id, UUID.randomUUID(), 0, 0, 1, 1, "unused")
+        assertEquals(page, provider.analyzePage(descriptor, byteArrayOf(1), "image/jpeg"))
+        val failure = assertFailsWith<InvalidWorksheetAnalysisException> { provider.analyzePage(descriptor, byteArrayOf(1), "image/jpeg") }
+        assertEquals(WorksheetAnalysisIssue.INCOMPLETE_RESPONSE, failure.issue)
+    }
+
+    @Test
     fun `sends only a bounded raster and validates page and packet responses`() {
         val pageId = UUID.randomUUID()
         val page = WorksheetPageAnalysis(
@@ -42,6 +61,8 @@ class WorksheetOpenAiAnalysisProviderTest {
         assertEquals(packet, provider.resolvePacket(listOf(pageId), listOf(page)))
 
         assertTrue(transport.requests.first().contains("data:image/png;base64,"))
+        val pageIdSchema = mapper.readTree(transport.requests.first()).at("/text/format/schema/properties/pageId")
+        assertEquals(pageId.toString(), pageIdSchema.path("const").asText())
         assertFalse(transport.requests.first().contains("private-key"))
         assertFalse(transport.requests.first().contains("%PDF"))
         assertTrue(transport.requests.all { it.contains("\"strict\":true") })
@@ -85,6 +106,8 @@ class WorksheetOpenAiAnalysisProviderTest {
             assertFailsWith<WorksheetAnalysisProviderException> { provider.resolvePacket(emptyList(), emptyList()) }
 
             val tags = arrayOf("phase", "page", "status", "failure", "repeat", "true")
+            assertEquals(1.0, registry.get("playsay.worksheet.import.analysis.invalid.output")
+                .tags("phase", "page", "reason", "json_shape").counter().count())
             val tokens = registry.get("playsay.worksheet.import.analysis.tokens")
             assertEquals(29.0, tokens.tags(*tags).tag("kind", "input_tokens").counter().count())
             assertEquals(7.0, registry.get("playsay.worksheet.import.analysis.tokens").tags(*tags).tag("kind", "output_tokens").counter().count())

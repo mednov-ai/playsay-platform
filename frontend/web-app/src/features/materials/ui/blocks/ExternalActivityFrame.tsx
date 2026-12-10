@@ -63,9 +63,19 @@ export function externalActivityPoint({
   };
 }
 
-export function shouldSendExternalActivityPointerInput(action: "move" | "down" | "up") {
-  return action !== "move";
+/**
+ * Press and release always reach the provider. Movement does only while a button is held and the
+ * host extension supports the drag path; hover movement stays a cursor-only update.
+ */
+export function shouldSendExternalActivityPointerInput(
+  action: "move" | "down" | "up",
+  buttonHeld = false,
+  dragInput = false,
+) {
+  return action !== "move" || (buttonHeld && dragInput);
 }
+
+export const externalActivityPointerMoveIntervalMs = 33;
 
 export function ExternalActivityFrame({ block, sync }: { block: MaterialEditorBlock; sync: MaterialExternalActivitySync }) {
   const { t } = useAppTranslation();
@@ -74,6 +84,10 @@ export function ExternalActivityFrame({ block, sync }: { block: MaterialEditorBl
   const mobileInputRef = useRef<HTMLInputElement | null>(null);
   const retryButtonRef = useRef<HTMLButtonElement | null>(null);
   const lastMoveRef = useRef(0);
+  const buttonHeldRef = useRef(false);
+  const heldButtonRef = useRef<"left" | "middle" | "right">("left");
+  // Latest held-button position skipped by the move throttle; flushed before the release.
+  const pendingDragMoveRef = useRef<Extract<ExternalActivityInput, { type: "pointer" }> | null>(null);
   const pendingWheelInputRef = useRef<Extract<ExternalActivityInput, { type: "scroll" }> | null>(null);
   const wheelFrameRef = useRef<number | null>(null);
   const [cursorFrame, setCursorFrame] = useState<{ height: number; left: number; top: number; width: number } | null>(null);
@@ -154,12 +168,8 @@ export function ExternalActivityFrame({ block, sync }: { block: MaterialEditorBl
   function pointer(event: PointerEvent<HTMLDivElement>, action: "move" | "down" | "up") {
     const position = point(event);
     if (!position) return;
-    const now = performance.now();
-    if (action === "move" && now - lastMoveRef.current < 33) return;
-    lastMoveRef.current = now;
-    sync.sendCursor(position.normalizedX, position.normalizedY);
-    if (!shouldSendExternalActivityPointerInput(action)) return;
-    sync.sendInput({
+    const dragInput = Boolean(active?.dragInput);
+    const input: Extract<ExternalActivityInput, { type: "pointer" }> = {
       type: "pointer",
       action,
       normalizedX: position.normalizedX,
@@ -170,7 +180,38 @@ export function ExternalActivityFrame({ block, sync }: { block: MaterialEditorBl
       sourceWidth: position.sourceWidth,
       button: event.button === 1 ? "middle" : event.button === 2 ? "right" : "left",
       clickCount: event.detail || 1,
-    });
+    };
+    const now = performance.now();
+    if (action === "move" && now - lastMoveRef.current < externalActivityPointerMoveIntervalMs) {
+      if (buttonHeldRef.current && dragInput) pendingDragMoveRef.current = { ...input, button: heldButtonRef.current };
+      return;
+    }
+    lastMoveRef.current = now;
+    sync.sendCursor(position.normalizedX, position.normalizedY);
+    if (action === "down") {
+      buttonHeldRef.current = true;
+      heldButtonRef.current = input.button ?? "left";
+      pendingDragMoveRef.current = null;
+    }
+    if (action === "up") {
+      const pendingMove = pendingDragMoveRef.current;
+      pendingDragMoveRef.current = null;
+      if (pendingMove && buttonHeldRef.current && dragInput) sync.sendInput(pendingMove);
+      buttonHeldRef.current = false;
+    }
+    if (!shouldSendExternalActivityPointerInput(action, buttonHeldRef.current, dragInput)) return;
+    if (action === "move") {
+      pendingDragMoveRef.current = null;
+      sync.sendInput({ ...input, button: heldButtonRef.current });
+      return;
+    }
+    sync.sendInput(input);
+  }
+
+  function releaseInterruptedPointer(event: PointerEvent<HTMLDivElement>) {
+    // A cancelled gesture must not leave the provider with a pressed button.
+    if (!buttonHeldRef.current) return;
+    pointer(event, "up");
   }
 
   function keyboard(event: KeyboardEvent<HTMLElement>, action: "down" | "up") {
@@ -248,6 +289,8 @@ export function ExternalActivityFrame({ block, sync }: { block: MaterialEditorBl
         }}
         onPointerMove={(event) => pointer(event, "move")}
         onPointerUp={(event) => pointer(event, "up")}
+        onPointerCancel={releaseInterruptedPointer}
+        onLostPointerCapture={releaseInterruptedPointer}
         onWheel={(event) => {
           const position = point(event);
           if (position) queueWheelInput({

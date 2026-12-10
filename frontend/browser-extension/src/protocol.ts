@@ -78,6 +78,25 @@ export function parsePageCommand(value: unknown): PageCommand | null {
   return candidate as PageCommand;
 }
 
+export type ExtensionReadyEvent = {
+  version: 1;
+  type: "EXTENSION_READY";
+  extensionVersion: string;
+};
+
+/** A page probe asking whether the extension bridge is present on this page. */
+export function isPingCommand(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as { version?: unknown; type?: unknown };
+  return candidate.version === 1
+    && candidate.type === "PING"
+    && hasOnlyKeys(candidate, ["version", "type"]);
+}
+
+export function extensionReadyEvent(extensionVersion: string): ExtensionReadyEvent {
+  return { version: 1, type: "EXTENSION_READY", extensionVersion };
+}
+
 export function inputResult(
   command: Pick<PageCommand, "eventId" | "sessionId">,
   result: InputResultCode,

@@ -290,6 +290,7 @@ export type MaterialExternalActivitySync = {
     studentsLocked: boolean;
     errorCode?: string;
     visible: boolean;
+    dragInput?: boolean;
   } | null;
   cursors: Array<{ identity: string; name: string; color: string; x: number; y: number }>;
   diagnostics?: Array<{ timestamp: string; correlationId: string; stage: string; transport: string; result: string }>;

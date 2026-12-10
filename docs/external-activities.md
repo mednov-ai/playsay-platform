@@ -85,14 +85,14 @@ For `EXTENSION_NOT_DETECTED`, verify that the unpacked extension is installed an
 
 ## Manual smoke matrix
 
-Before production promotion, the dev web build contract and complete browser acceptance matrix must pass on `https://dev.online.honey.school/`. After a separately authorized promotion, repeat a bounded canary on both `https://online.honeyschool.ru/` and `https://online.honey.school/`. Record only the displayed extension version, stable status/result codes, lifecycle outcome, and non-sensitive build identity. Exercise the installed `0.1.9` candidate shown on `chrome://extensions`, and repeat the core flow with a `0.1.8` teacher installation to confirm compatibility. Cover student-first launch before teacher connection, provider start, teacher and participant input with a returned result, Return to lesson, and immediate relaunch.
+Before production promotion, the dev web build contract and complete browser acceptance matrix must pass on `https://dev.online.honey.school/`. After a separately authorized promotion, repeat a bounded canary on both `https://online.honeyschool.ru/` and `https://online.honey.school/`. Record only the displayed extension version, stable status/result codes, lifecycle outcome, and non-sensitive build identity. Exercise the current extension version and confirm it on `chrome://extensions`. Teachers receive the newest version at rollout, so a live check with an older one is not required. Cover student-first launch before teacher connection, provider start, teacher and participant input with a returned result, Return to lesson, and immediate relaunch.
 
 For each guaranteed provider, test with one teacher and three students in a group `SHARED` lesson:
 
 1. Open the exact representative URL and perform the extension action.
 2. Confirm video and site audio on all four clients.
 3. Click/select an answer from each participant and verify one shared state.
-4. Test pointer movement, drag-and-drop (with 0.1.9), fast repeated clicks, typed text, keyboard input, and scroll; verify named cursors.
+4. Test pointer movement, drag-and-drop, fast repeated clicks, typed text, keyboard input, and scroll; verify named cursors.
 5. Lock students and verify only teacher input applies; then unlock.
 6. Close the activity as the teacher and verify it closes for everyone; verify a student has no control that closes a running activity.
 7. Close the provider tab and detach the debugger to verify localized error states.

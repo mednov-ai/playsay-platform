@@ -52,6 +52,25 @@ export const externalActivityVideoContentHint = "detail";
 export const externalActivityExtensionDetectionMs = 2_000;
 export const externalActivityExtensionAcknowledgementMs = 10_000;
 
+const frameRefreshDelayMs = 50;
+const frameRefreshHoldMs = 300;
+
+/**
+ * Chrome can drop a tab change painted right after another frame and then send nothing until the next
+ * change. Attaching a new consumer to the captured track makes it deliver the current picture.
+ */
+function requestFreshFrame(track: MediaStreamTrack) {
+  const copy = track.clone();
+  const video = document.createElement("video");
+  video.muted = true;
+  video.srcObject = new MediaStream([copy]);
+  void video.play().catch(() => undefined);
+  window.setTimeout(() => {
+    video.srcObject = null;
+    copy.stop();
+  }, frameRefreshHoldMs);
+}
+
 /**
  * livekit-client remembers a data publish that failed because the transport did not exist yet and
  * rejects every later one with the same error, so nothing may be published before the room connects.
@@ -101,6 +120,7 @@ export function useExternalActivitySession({
   const bridgeSeenRef = useRef(false);
   // Drag-path movement is best effort: no acknowledgement timer, fallback or degraded state.
   const bestEffortEventsRef = useRef(new Set<string>());
+  const frameRefreshTimerRef = useRef<number | null>(null);
   const blocksRef = useRef(blocks);
   const handledInputEventsRef = useRef(new Set<string>());
   const inputResultsRef = useRef(new Map<string, ExternalActivityInputResultCode>());
@@ -165,7 +185,18 @@ export function useExternalActivitySession({
     }
   }, []);
 
+  const scheduleFrameRefresh = useCallback(() => {
+    if (frameRefreshTimerRef.current !== null) window.clearTimeout(frameRefreshTimerRef.current);
+    frameRefreshTimerRef.current = window.setTimeout(() => {
+      frameRefreshTimerRef.current = null;
+      const track = localStreamRef.current?.getVideoTracks()[0];
+      if (track) requestFreshFrame(track);
+    }, frameRefreshDelayMs);
+  }, []);
+
   const clearInputTimers = useCallback(() => {
+    if (frameRefreshTimerRef.current !== null) window.clearTimeout(frameRefreshTimerRef.current);
+    frameRefreshTimerRef.current = null;
     pendingInputsRef.current.forEach(({ ackTimer, fallbackTimer }) => {
       window.clearTimeout(ackTimer);
       if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
@@ -695,6 +726,7 @@ export function useExternalActivitySession({
         const pending = pendingInputsRef.current.get(eventId);
         inputResultsRef.current.set(eventId, result);
         settleInput(eventId, result, pending?.transport);
+        if (result === "DISPATCHED") scheduleFrameRefresh();
         if (pending?.origin === "participant") {
           broadcastInputResult(current.blockId, current.sessionId, eventId, result);
         }

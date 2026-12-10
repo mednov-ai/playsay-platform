@@ -52,7 +52,7 @@ describe("external activity classroom protocol", () => {
         mandatory: {
           chromeMediaSource: "tab",
           chromeMediaSourceId: "stream-1",
-          maxFrameRate: 30,
+          maxFrameRate: 60,
           maxHeight: 1080,
           maxWidth: 1920,
         },

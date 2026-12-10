@@ -245,7 +245,9 @@ export function externalActivityExtensionErrorCode(
   return "EXTENSION_ERROR_UNKNOWN";
 }
 
-export const externalActivityCaptureBounds = { maxFrameRate: 30, maxHeight: 1080, maxWidth: 1920 } as const;
+// At 30 fps Chrome drops a change painted right after another frame and delivers it about 200 ms later.
+// The published frame rate stays limited by the encoder.
+export const externalActivityCaptureBounds = { maxFrameRate: 60, maxHeight: 1080, maxWidth: 1920 } as const;
 
 export function externalActivityCaptureConstraints(streamId: string): MediaStreamConstraints {
   const source = { chromeMediaSource: "tab", chromeMediaSourceId: streamId };

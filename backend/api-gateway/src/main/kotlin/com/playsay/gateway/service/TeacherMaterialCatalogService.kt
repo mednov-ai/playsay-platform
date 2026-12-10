@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 
 @Service
+@Suppress("LongParameterList")
 class TeacherMaterialCatalogService(
     private val repo: TeacherMaterialCatalogRepo,
     private val materials: LessonMaterialCatalogService,

@@ -21,6 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.util.UUID
 
 @Service
+@Suppress("LongParameterList")
 class CatalogEnrichmentEditor(
     private val catalog: LessonMaterialCatalogService,
     private val materials: LessonMaterialRepo,
@@ -127,11 +128,7 @@ class CatalogEnrichmentEditor(
     fun bulk(actor: JwtAuthenticationToken, request: com.playsay.gateway.dto.CatalogBulkEdit): com.playsay.gateway.dto.CatalogBulkResult {
         catalog.requireMaterialManager(actor)
         val ids = request.materialIds.distinct()
-        val entry = vocabulary.entry(request.field, request.concept)
-        val replacement = request.replacementConcept?.let { vocabulary.entry(request.field, it) ?: invalid() }
-        if (ids.isEmpty() || ids.size > 100 || request.field !in CatalogConcepts.controlled || entry == null ||
-            request.operation !in setOf("ADD", "REPLACE", "REMOVE") || ((request.operation == "REPLACE") != (replacement != null)) ||
-            replacement?.concept == entry.concept) invalid()
+        val (entry, replacement) = bulkTarget(request, ids.size)
         val editor = catalog.currentUserId(actor)
         val admin = actor.authorities.any { it.authority == MetaData.Authorities.ADMIN }
         val changed = mutableListOf<UUID>(); val unchanged = mutableListOf<UUID>(); val skipped = mutableListOf<UUID>()
@@ -139,31 +136,62 @@ class CatalogEnrichmentEditor(
             val material = materials.lockById(id)
             val editable = material != null && material.status != "ARCHIVED" && (admin || material.ownerTeacherUserId == editor) &&
                 runCatching { requireLessonAccess(actor, json.readTree(material.sourceMeta)) }.isSuccess
-            if (!editable) { skipped += id; continue }
-            val current = values.list(id, true)
-            fun state(concept: String) = current.filter { it.field == request.field && it.concept == concept }
-            fun present(concept: String) = state(concept).any { it.source != "REJECTED" } || legacyTag(material!!, request.field, concept)
-            fun teacherValue(target: com.playsay.gateway.dto.CatalogVocabularyEntry) =
-                CatalogEnrichmentValue("", target.field, target.concept, target.labelEn, target.labelRu, "", "", "TEACHER")
-            fun reject(concept: String) {
-                state(concept).filter { it.source != "REJECTED" }.forEach { values.save(id, it.copy(source = "REJECTED", revision = ""), editor) }
-                if (state(concept).none { it.pageId.isEmpty() }) {
-                    values.save(id, CatalogEnrichmentValue("", request.field, concept, concept, concept, "", "", "REJECTED"), editor)
-                }
+            when {
+                !editable -> skipped += id
+                BulkChange(id, material!!, request.field, editor).apply(request.operation, entry, replacement) -> changed += id
+                else -> unchanged += id
             }
-            val done = when (request.operation) {
-                "ADD" -> if (state(entry.concept).any { it.pageId.isEmpty() && it.source == "TEACHER" }) false
-                    else { values.save(id, teacherValue(entry), editor); true }
-                "REMOVE" -> if (!present(entry.concept)) false else { reject(entry.concept); true }
-                else -> if (!present(entry.concept)) false else {
-                    reject(entry.concept)
-                    if (state(replacement!!.concept).none { it.pageId.isEmpty() && it.source == "TEACHER" }) values.save(id, teacherValue(replacement), editor)
-                    true
-                }
-            }
-            (if (done) changed else unchanged) += id
         }
         return com.playsay.gateway.dto.CatalogBulkResult(changed, unchanged, skipped)
+    }
+
+    /** Validates a bulk request and resolves its controlled value and, for REPLACE, the replacement value. */
+    private fun bulkTarget(
+        request: com.playsay.gateway.dto.CatalogBulkEdit, count: Int,
+    ): Pair<com.playsay.gateway.dto.CatalogVocabularyEntry, com.playsay.gateway.dto.CatalogVocabularyEntry?> {
+        val entry = vocabulary.entry(request.field, request.concept)
+        val replacement = request.replacementConcept?.let { vocabulary.entry(request.field, it) ?: invalid() }
+        val shapeValid = count in 1..100 && request.field in CatalogConcepts.controlled && entry != null &&
+            request.operation in setOf("ADD", "REPLACE", "REMOVE")
+        if (!shapeValid || (request.operation == "REPLACE") != (replacement != null) || replacement?.concept == entry!!.concept) invalid()
+        return entry to replacement
+    }
+
+    /** One material's change inside a bulk edit; [apply] reports whether anything was written. */
+    private inner class BulkChange(
+        private val id: UUID,
+        private val material: com.playsay.gateway.entity.LessonMaterialEntity,
+        private val field: String,
+        private val editor: UUID,
+    ) {
+        private val current = values.list(id, true)
+
+        fun apply(
+            operation: String, entry: com.playsay.gateway.dto.CatalogVocabularyEntry,
+            replacement: com.playsay.gateway.dto.CatalogVocabularyEntry?,
+        ): Boolean = when (operation) {
+            "ADD" -> addTeacherValue(entry)
+            "REMOVE" -> present(entry.concept).also { if (it) reject(entry.concept) }
+            else -> present(entry.concept).also { if (it) { reject(entry.concept); addTeacherValue(replacement!!) } }
+        }
+
+        private fun state(concept: String) = current.filter { it.field == field && it.concept == concept }
+
+        private fun present(concept: String) =
+            state(concept).any { it.source != "REJECTED" } || legacyTag(material, field, concept)
+
+        private fun addTeacherValue(target: com.playsay.gateway.dto.CatalogVocabularyEntry): Boolean {
+            if (state(target.concept).any { it.pageId.isEmpty() && it.source == "TEACHER" }) return false
+            values.save(id, CatalogEnrichmentValue("", target.field, target.concept, target.labelEn, target.labelRu, "", "", "TEACHER"), editor)
+            return true
+        }
+
+        private fun reject(concept: String) {
+            state(concept).filter { it.source != "REJECTED" }.forEach { values.save(id, it.copy(source = "REJECTED", revision = ""), editor) }
+            if (state(concept).none { it.pageId.isEmpty() }) {
+                values.save(id, CatalogEnrichmentValue("", field, concept, concept, concept, "", "", "REJECTED"), editor)
+            }
+        }
     }
 
     private fun legacyTag(material: com.playsay.gateway.entity.LessonMaterialEntity, field: String, concept: String): Boolean {

@@ -37,6 +37,7 @@ internal object CatalogConcepts {
 }
 
 @Component
+@Suppress("LongParameterList")
 class CatalogPageClassifier(
     private val transport: OpenAiResponsesTransport,
     @param:Value("\${playsay.ai.provider:stub}") private val provider: String,
@@ -117,26 +118,35 @@ class CatalogPageClassifier(
         val values = result.path("values")
         require(values.isArray && values.size() <= 20) { "INVALID_OUTPUT" }
         val ocr = if (withImage) result.path("ocrTask").textValue().orEmpty().take(500) else ""
-        return values.mapNotNull { node ->
-            val field = node.path("field").textValue().orEmpty()
-            val concept = node.path("concept").textValue().orEmpty()
-            val en = node.path("en").textValue().orEmpty().trim()
-            val ru = node.path("ru").textValue().orEmpty().trim()
-            val evidence = node.path("evidence").textValue().orEmpty().trim()
-            if (field in CatalogConcepts.controlled && concept !in known[field].orEmpty()) {
-                // The classifier never creates vocabulary: an unknown concept becomes a candidate for an editor.
-                require(en.length in 1..240) { "INVALID_OUTPUT" }
-                unmapped?.add(field to en)
-                return@mapNotNull null
-            }
-            require(CatalogConcepts.validKey(field, concept, known) && en.length in 1..240 && ru.length in 1..240 && evidence.length <= 480) { "INVALID_OUTPUT" }
-            if (field == "LEVEL") {
-                require(CatalogConcepts.validLevel(en) && en == ru && evidence.isNotBlank()) { "INVALID_LEVEL" }
-                val quote = node.path("taskQuote").textValue().orEmpty().trim()
-                if (quote.length !in 3..240 || (quote !in text && quote !in ocr)) return@mapNotNull null
-            }
-            CatalogEnrichmentValue(pageId, field, concept, en, ru, evidence, pageId, "AI")
-        }.distinctBy { it.field to it.concept }
+        return values.mapNotNull { node -> value(node, pageId, known, text, ocr, unmapped) }
+            .distinctBy { it.field to it.concept }
+    }
+
+    private fun value(
+        node: JsonNode, pageId: String, known: Map<String, Collection<String>>, text: String, ocr: String,
+        unmapped: MutableList<Pair<String, String>>?,
+    ): CatalogEnrichmentValue? {
+        val field = node.path("field").textValue().orEmpty()
+        val concept = node.path("concept").textValue().orEmpty()
+        val en = node.path("en").textValue().orEmpty().trim()
+        val ru = node.path("ru").textValue().orEmpty().trim()
+        val evidence = node.path("evidence").textValue().orEmpty().trim()
+        if (field in CatalogConcepts.controlled && concept !in known[field].orEmpty()) {
+            // The classifier never creates vocabulary: an unknown concept becomes a candidate for an editor.
+            require(en.length in 1..240) { "INVALID_OUTPUT" }
+            unmapped?.add(field to en)
+            return null
+        }
+        require(CatalogConcepts.validKey(field, concept, known) && en.length in 1..240 && ru.length in 1..240 && evidence.length <= 480) { "INVALID_OUTPUT" }
+        if (field == "LEVEL" && !levelGrounded(node, en, ru, evidence, text, ocr)) return null
+        return CatalogEnrichmentValue(pageId, field, concept, en, ru, evidence, pageId, "AI")
+    }
+
+    /** A level must be a valid CEFR value with an explanation and a task quote found on the page or in its OCR text. */
+    private fun levelGrounded(node: JsonNode, en: String, ru: String, evidence: String, text: String, ocr: String): Boolean {
+        require(CatalogConcepts.validLevel(en) && en == ru && evidence.isNotBlank()) { "INVALID_LEVEL" }
+        val quote = node.path("taskQuote").textValue().orEmpty().trim()
+        return quote.length in 3..240 && (quote in text || quote in ocr)
     }
 
     companion object {

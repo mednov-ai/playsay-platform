@@ -25,6 +25,7 @@ private data class Budget(val day: LocalDate, val calls: Int, val hour: Long, va
 private data class Job(val signature: String, val version: String, val state: String, val cursor: Int)
 
 @Service
+@Suppress("LongParameterList")
 class CatalogEnrichmentQueue(
     private val jdbc: JdbcTemplate,
     private val materials: LessonMaterialRepo,

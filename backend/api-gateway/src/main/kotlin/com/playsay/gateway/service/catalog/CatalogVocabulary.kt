@@ -92,25 +92,8 @@ class CatalogVocabulary(private val jdbc: JdbcTemplate, private val clock: Clock
             (field != null && field !in CatalogConcepts.controlled) || (request.source != "SEARCH" && field == null)) invalid()
         val result = when (request.action) {
             "REJECT" -> null
-            "MERGE" -> {
-                val target = entry(request.targetField ?: field ?: invalid(), request.targetConcept ?: invalid()) ?: invalid()
-                if (field != null && field != target.field) invalid()
-                val synonyms = (target.synonyms + term).distinct()
-                jdbc.update("update catalog_vocabulary set synonyms=? where field=? and concept=?",
-                    join(synonyms), target.field, target.concept)
-                target.copy(synonyms = synonyms)
-            }
-            "ACCEPT" -> {
-                val targetField = field ?: request.targetField?.takeIf { it in CatalogConcepts.controlled } ?: invalid()
-                val labelEn = request.labelEn?.trim().orEmpty().take(240)
-                val labelRu = request.labelRu?.trim().orEmpty().take(240)
-                val concept = slug(labelEn)
-                if (labelEn.isEmpty() || labelRu.isEmpty() || concept.isEmpty() || entry(targetField, concept) != null) invalid()
-                val synonyms = listOf(term).filter { it != labelEn.lowercase() && it != labelRu.lowercase() }
-                jdbc.update("insert into catalog_vocabulary(field,concept,label_en,label_ru,synonyms) values (?,?,?,?,?)",
-                    targetField, concept, labelEn, labelRu, join(synonyms))
-                CatalogVocabularyEntry(targetField, concept, labelEn, labelRu, synonyms)
-            }
+            "MERGE" -> merge(request, field, term)
+            "ACCEPT" -> accept(request, field, term)
             else -> invalid()
         }
         val key = field.orEmpty()
@@ -120,6 +103,27 @@ class CatalogVocabulary(private val jdbc: JdbcTemplate, private val clock: Clock
         jdbc.update("delete from catalog_vocabulary_candidate where field=? and term=?", key, term)
         cache = null
         return result
+    }
+
+    private fun merge(request: CatalogVocabularyDecision, field: String?, term: String): CatalogVocabularyEntry {
+        val target = entry(request.targetField ?: field ?: invalid(), request.targetConcept ?: invalid()) ?: invalid()
+        if (field != null && field != target.field) invalid()
+        val synonyms = (target.synonyms + term).distinct()
+        jdbc.update("update catalog_vocabulary set synonyms=? where field=? and concept=?",
+            join(synonyms), target.field, target.concept)
+        return target.copy(synonyms = synonyms)
+    }
+
+    private fun accept(request: CatalogVocabularyDecision, field: String?, term: String): CatalogVocabularyEntry {
+        val targetField = field ?: request.targetField?.takeIf { it in CatalogConcepts.controlled } ?: invalid()
+        val labelEn = request.labelEn?.trim().orEmpty().take(240)
+        val labelRu = request.labelRu?.trim().orEmpty().take(240)
+        val concept = slug(labelEn)
+        if (labelEn.isEmpty() || labelRu.isEmpty() || concept.isEmpty() || entry(targetField, concept) != null) invalid()
+        val synonyms = listOf(term).filter { it != labelEn.lowercase() && it != labelRu.lowercase() }
+        jdbc.update("insert into catalog_vocabulary(field,concept,label_en,label_ru,synonyms) values (?,?,?,?,?)",
+            targetField, concept, labelEn, labelRu, join(synonyms))
+        return CatalogVocabularyEntry(targetField, concept, labelEn, labelRu, synonyms)
     }
 
     /** Renaming changes only the displayed labels; stored classifications and teacher decisions keep the concept code. */

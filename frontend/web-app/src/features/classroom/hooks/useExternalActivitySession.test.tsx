@@ -26,6 +26,7 @@ const room = {
     handlers.set(event, eventHandlers);
   }),
   remoteParticipants: new Map<string, unknown>(),
+  state: "connected",
 };
 
 vi.mock("@livekit/components-react", () => ({
@@ -69,6 +70,7 @@ describe("useExternalActivitySession", () => {
     room.localParticipant.publishTrack.mockClear();
     room.localParticipant.unpublishTrack.mockClear();
     room.remoteParticipants.clear();
+    room.state = "connected";
     vi.stubGlobal("MediaStream", class {
       constructor(public tracks: MediaStreamTrack[] = []) {}
       getTracks() { return this.tracks; }
@@ -94,6 +96,28 @@ describe("useExternalActivitySession", () => {
     });
     expect(postMessage).not.toHaveBeenCalled();
     postMessage.mockRestore();
+  });
+
+  // LiveKit caches a failed first data publish, so one sent before the room connects blocks all later ones.
+  it.each([
+    [true, "HOST_IDLE"],
+    [false, "REQUEST_STATE"],
+  ] as const)("waits for the room connection before its first data message (host: %s)", (isHost, type) => {
+    room.state = "connecting";
+    const { unmount } = renderHook(() => useExternalActivitySession({
+      blocks: [block],
+      enabled: true,
+      isHost,
+      participantColor: "#ff5c00",
+      participantName: "Participant",
+    }));
+    expect(publishData).not.toHaveBeenCalled();
+
+    room.state = "connected";
+    act(() => emit(RoomEvent.Connected));
+
+    expect(decodedMessages().map((message) => message.type)).toEqual([type]);
+    unmount();
   });
 
   it("uses the 0.1.8 acknowledgement to distinguish extension readiness from detection timeout", async () => {

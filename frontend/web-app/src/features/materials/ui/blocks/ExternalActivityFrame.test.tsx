@@ -211,6 +211,31 @@ describe("ExternalActivityFrame", () => {
       expect(sendInput).not.toHaveBeenCalled();
     });
 
+    it("shows where a fast cursor movement ended", () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const { sendCursor, sendInput, surface } = renderSurface(true);
+        fireEvent.pointerMove(surface, { clientX: 128, clientY: 72, pointerId: 1 });
+        now += 5;
+        fireEvent.pointerMove(surface, { clientX: 320, clientY: 180, pointerId: 1 });
+        now += 5;
+        fireEvent.pointerMove(surface, { clientX: 640, clientY: 360, pointerId: 1 });
+        expect(sendCursor).toHaveBeenCalledTimes(1);
+        now += 33;
+        vi.advanceTimersByTime(33);
+        expect(sendCursor.mock.calls).toEqual([[0.1, 0.1], [0.5, 0.5]]);
+        expect(sendInput).not.toHaveBeenCalled();
+
+        now += 5;
+        fireEvent.pointerMove(surface, { clientX: 320, clientY: 180, pointerId: 1 });
+        cleanup();
+        vi.advanceTimersByTime(100);
+        expect(sendCursor).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("keeps press/release-only input when the host lacks drag support", () => {
       const { sendInput, surface } = renderSurface(undefined);
       fireEvent.pointerDown(surface, { clientX: 100, clientY: 100, button: 0, pointerId: 1 });

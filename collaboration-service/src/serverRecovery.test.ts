@@ -5,6 +5,9 @@ import { once } from "node:events";
 import { SignJWT } from "jose";
 import { WebSocket } from "ws";
 import * as decoding from "lib0/decoding";
+import * as encoding from "lib0/encoding";
+import * as syncProtocol from "y-protocols/sync";
+import * as Y from "yjs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { encodeRecovery } from "./recoveryProtocol.js";
 
@@ -39,7 +42,7 @@ async function startServer(mode: "off" | "shadow" | "primary" = "primary") {
   await new Promise<void>(resolve => reservation.close(() => resolve()));
   child = spawn(process.execPath, ["--import", "tsx", "src/server.ts"], {
     cwd: process.cwd(), stdio: "ignore",
-    env: { ...process.env, PORT: String(port), PLAYSAY_API_BASE_URL: `http://127.0.0.1:${apiPort}`, COLLABORATION_SERVICE_TOKEN: secret, COLLABORATION_TOKEN_SECRET: secret, COLLABORATION_RECOVERY_PROBES_ENABLED: "true", GAME_REALTIME_MODE: mode, SNAPSHOT_INTERVAL_MS: "50" },
+    env: { ...process.env, PORT: String(port), PLAYSAY_API_BASE_URL: `http://127.0.0.1:${apiPort}`, COLLABORATION_SERVICE_TOKEN: secret, COLLABORATION_TOKEN_SECRET: secret, COLLABORATION_RECOVERY_PROBES_ENABLED: "true", EXTERNAL_ACTIVITY_REALTIME_ENABLED: "true", GAME_REALTIME_MODE: mode, SNAPSHOT_INTERVAL_MS: "50" },
   });
   for (let i = 0; i < 100; i++) {
     if (await fetch(`http://127.0.0.1:${port}/healthz`).then(r => r.ok).catch(() => false)) return;
@@ -144,4 +147,27 @@ it("refuses game negotiation while off", async () => {
   const sender = await connect("document-fixture", "playsay-game-v1");
   const [error] = await once(sender, "error");
   expect(error.message).toMatch(/503/);
+});
+
+it("announces saved material only to document sockets", async () => {
+  const editor = await connect(); await waitControl(editor, "hello");
+  const otherChannels = await Promise.all(["playsay-external-activity-v1", "playsay-game-v1"].map(async (protocol) => {
+    const socket = await connect("document-fixture", protocol);
+    const frames: Uint8Array[] = [];
+    socket.on("message", (raw: Buffer) => frames.push(new Uint8Array(raw)));
+    await once(socket, "open");
+    expect(socket.protocol).toBe(protocol);
+    return frames;
+  }));
+  const isSaveNotice = (bytes: Uint8Array) => Buffer.from(bytes).includes("material-persisted");
+  const saved = new Promise<void>((resolve) => {
+    editor.on("message", (raw: Buffer) => { if (isSaveNotice(new Uint8Array(raw))) resolve(); });
+  });
+  const doc = new Y.Doc(); doc.getText("text").insert(0, "answer");
+  const encoder = encoding.createEncoder(); encoding.writeVarUint(encoder, 0);
+  syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(doc));
+  editor.send(encoding.toUint8Array(encoder));
+  await saved;
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(otherChannels.map(frames => frames.filter(isSaveNotice).length)).toEqual([0, 0]);
 });

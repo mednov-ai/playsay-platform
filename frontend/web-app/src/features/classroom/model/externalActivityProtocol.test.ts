@@ -5,12 +5,15 @@ import {
   externalActivityInputReliable,
   externalActivitySessionIdFromTrackName,
   externalActivityExtensionErrorCode,
+  extensionSupportsDragPath,
   extensionSupportsTrustedInput,
   externalActivityParticipantPhase,
   externalActivityTrackName,
+  externalActivityWireInput,
   isCurrentExternalActivityCapture,
   parseExternalActivityMessage,
   parseExtensionEvent,
+  parseExtensionReady,
   participantCanHostExternalActivity,
 } from "./externalActivityProtocol";
 
@@ -42,10 +45,18 @@ describe("external activity classroom protocol", () => {
     expect(externalActivityParticipantPhase("ACTIVE")).toBe("ACTIVE");
   });
 
-  it("uses Chrome tab-capture constraints without incompatible camera constraints", () => {
+  it("uses bounded Chrome tab-capture constraints without incompatible camera constraints", () => {
     expect(externalActivityCaptureConstraints("stream-1")).toEqual({
       audio: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: "stream-1" } },
-      video: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: "stream-1" } },
+      video: {
+        mandatory: {
+          chromeMediaSource: "tab",
+          chromeMediaSourceId: "stream-1",
+          maxFrameRate: 30,
+          maxHeight: 1080,
+          maxWidth: 1920,
+        },
+      },
     });
   });
 
@@ -101,6 +112,42 @@ describe("external activity classroom protocol", () => {
     expect(extensionSupportsTrustedInput("0.1.8")).toBe(true);
     expect(extensionSupportsTrustedInput("0.2.0")).toBe(true);
     expect(extensionSupportsTrustedInput("invalid")).toBe(false);
+  });
+
+  it("sends only version-1 protocol fields to the extension and relay", () => {
+    const source = { sourceHeight: 720, sourceWidth: 1280 };
+    const position = { x: 1, y: 2, normalizedX: 0.1, normalizedY: 0.2 };
+    expect(externalActivityWireInput({ type: "pointer", action: "move", ...position, ...source, button: "left", clickCount: 1 }))
+      .toEqual({ type: "pointer", action: "move", ...position, button: "left", clickCount: 1 });
+    expect(externalActivityWireInput({ type: "scroll", ...position, ...source, deltaX: 0, deltaY: 5 }))
+      .toEqual({ type: "scroll", ...position, deltaX: 0, deltaY: 5 });
+    expect(Object.keys(externalActivityWireInput({ type: "key", action: "up", key: "a", code: "", text: "", modifiers: 0 })))
+      .toEqual(["type", "action", "key", "modifiers"]);
+    expect(externalActivityWireInput({ type: "key", action: "down", key: "a", code: "KeyA", text: "a" }))
+      .toEqual({ type: "key", action: "down", key: "a", code: "KeyA", text: "a" });
+  });
+
+  it("enables the drag path only for 0.1.9 and later", () => {
+    expect(extensionSupportsDragPath("0.1.7")).toBe(false);
+    expect(extensionSupportsDragPath("0.1.8")).toBe(false);
+    expect(extensionSupportsDragPath("0.1.9")).toBe(true);
+    expect(extensionSupportsDragPath("0.2.0")).toBe(true);
+    expect(extensionSupportsDragPath("1.0")).toBe(false);
+    expect(extensionSupportsDragPath(undefined)).toBe(false);
+  });
+
+  it("reads the extension bridge announcement", () => {
+    expect(parseExtensionReady({ version: 1, type: "EXTENSION_READY", extensionVersion: "0.1.9" })).toBe("0.1.9");
+    expect(parseExtensionReady({ version: 1, type: "EXTENSION_READY" })).toBe("");
+    expect(parseExtensionReady({ version: 1, type: "AWAITING_ACTION", extensionVersion: "0.1.9" })).toBeNull();
+    expect(parseExtensionReady({ version: 2, type: "EXTENSION_READY" })).toBeNull();
+  });
+
+  it("accepts only a boolean drag capability in host state", () => {
+    const state = { version: 1, type: "HOST_STATE", sessionId: "s1", blockId: "b1", phase: "ACTIVE" };
+    expect(parseExternalActivityMessage({ ...state, dragInput: true })?.dragInput).toBe(true);
+    expect(parseExternalActivityMessage(state)?.dragInput).toBeUndefined();
+    expect(parseExternalActivityMessage({ ...state, dragInput: "yes" })).toBeNull();
   });
 
   it("rejects a late capture after either session or generation changes", () => {

@@ -1407,20 +1407,23 @@
 .playsay-external-activity-cursor i {
   width: 0;
   height: 0;
-  border-top: 1rem solid var(--playsay-cursor-color, #ff5c00);
-  border-right: 0.7rem solid transparent;
-  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.45));
+  border-top: 1.6rem solid var(--playsay-cursor-color, #ff5c00);
+  border-right: 1.1rem solid transparent;
+  /* A white edge keeps the pointer visible on provider pages of any colour. */
+  filter: drop-shadow(1px 0 0 #ffffff) drop-shadow(-1px 0 0 #ffffff) drop-shadow(0 1px 0 #ffffff) drop-shadow(0 -1px 0 #ffffff) drop-shadow(0 1px 2px rgb(0 0 0 / 0.55));
 }
 
 .playsay-external-activity-cursor b {
   width: max-content;
-  max-width: 9rem;
+  max-width: 11rem;
   overflow: hidden;
-  border-radius: 0.35rem;
+  border: 2px solid #ffffff;
+  border-radius: 0.45rem;
   background: var(--playsay-cursor-color, #ff5c00);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
   color: #ffffff;
-  font-size: 0.65rem;
-  padding: 0.15rem 0.35rem;
+  font-size: 0.85rem;
+  padding: 0.15rem 0.45rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

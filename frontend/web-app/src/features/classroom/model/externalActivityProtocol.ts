@@ -245,6 +245,14 @@ export function externalActivityExtensionErrorCode(
   return "EXTENSION_ERROR_UNKNOWN";
 }
 
+const externalActivityHostCursorColor = "#2574ff";
+
+/** Participant colours come from a hash and can coincide, so the teacher's cursor has its own. */
+export function externalActivityCursorColor(participantColor: string, isHost: boolean): string {
+  if (isHost) return externalActivityHostCursorColor;
+  return participantColor === externalActivityHostCursorColor ? "#e04f7a" : participantColor;
+}
+
 export const externalActivityCaptureBounds = { maxFrameRate: 30, maxHeight: 1080, maxWidth: 1920 } as const;
 
 export function externalActivityCaptureConstraints(streamId: string): MediaStreamConstraints {

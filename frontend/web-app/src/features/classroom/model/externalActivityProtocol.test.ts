@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   externalActivityCaptureConstraints,
   externalActivityCaptureErrorCode,
+  externalActivityCursorColor,
   externalActivityInputReliable,
   externalActivitySessionIdFromTrackName,
   externalActivityExtensionErrorCode,
@@ -18,6 +19,13 @@ import {
 } from "./externalActivityProtocol";
 
 describe("external activity classroom protocol", () => {
+  it("reserves one cursor colour for the teacher", () => {
+    const palette = ["#ff5c00", "#00a878", "#2574ff", "#b547ff", "#e04f7a", "#0e9384"];
+    expect(new Set(palette.map((color) => externalActivityCursorColor(color, true)))).toEqual(new Set(["#2574ff"]));
+    expect(palette.map((color) => externalActivityCursorColor(color, false))).not.toContain("#2574ff");
+    expect(externalActivityCursorColor("#ff5c00", false)).toBe("#ff5c00");
+  });
+
   it("reports a safe browser capture error name without exposing its message", () => {
     expect(externalActivityCaptureErrorCode(new DOMException("private device detail", "NotReadableError")))
       .toBe("CAPTURE_START_FAILED");

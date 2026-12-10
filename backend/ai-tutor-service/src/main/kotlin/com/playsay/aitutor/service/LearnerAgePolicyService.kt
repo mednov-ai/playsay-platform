@@ -23,8 +23,11 @@ class LearnerAgePolicyService(
             return AgePolicy.ADULT
         }
 
-        val birthDate = studentProfiles.findByUserId(user.id)?.birthDate
-            ?: throw ResponseStatusException(HttpStatus.CONFLICT, "Birth date is required in the learner profile")
+        return forBirthDate(studentProfiles.findByUserId(user.id)?.birthDate)
+    }
+
+    fun forBirthDate(date: LocalDate?): AgePolicy {
+        val birthDate = date ?: throw ResponseStatusException(HttpStatus.CONFLICT, "Birth date is required in the learner profile")
         val today = LocalDate.now(clock)
         if (!birthDate.isBefore(today) || birthDate.isBefore(today.minusYears(MAX_AGE.toLong()))) {
             throw ResponseStatusException(HttpStatus.CONFLICT, "Birth date in the learner profile is invalid")

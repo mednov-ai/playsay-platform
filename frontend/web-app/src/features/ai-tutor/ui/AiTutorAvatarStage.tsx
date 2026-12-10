@@ -170,7 +170,7 @@ function useAudioReactiveMouth({ activity, audioContext, audioStream, enabled, r
     const stage = stageRef.current;
     if (!stage) return;
     stage.dataset.mouthFrame = "neutral";
-    if (!enabled || reducedMotion || activity !== "speaking" || !audioStream || (!audioContext && typeof AudioContext === "undefined")) return;
+    if (!enabled || reducedMotion || (activity !== "speaking" && activity !== "listening") || !audioStream || (!audioContext && typeof AudioContext === "undefined")) return;
 
     let activeAudioContext: AudioContext | null = null;
     let ownsAudioContext = false;
@@ -204,6 +204,7 @@ function useAudioReactiveMouth({ activity, audioContext, audioStream, enabled, r
         if (nextFrame !== mouthFrame) {
           mouthFrame = nextFrame;
           stage.dataset.mouthFrame = nextFrame;
+          stage.dataset.speaking = String(nextFrame !== "neutral");
         }
         lastSampleAt = timestamp;
       }

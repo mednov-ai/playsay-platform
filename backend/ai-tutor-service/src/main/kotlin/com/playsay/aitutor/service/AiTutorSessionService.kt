@@ -8,6 +8,8 @@ import com.playsay.aitutor.entity.StoredSessionStatus
 import com.playsay.aitutor.repo.ConversationSessionRepository
 import com.playsay.aitutor.repo.SessionEventRepository
 import com.playsay.aitutor.repo.LearnerVocabularyEntryRepository
+import org.springframework.http.HttpStatus
+import org.springframework.web.server.ResponseStatusException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -19,7 +21,7 @@ class AiTutorSessionService(
     private val catalog: AiTutorCatalogService,
     private val sessions: ConversationSessionRepository,
     private val events: SessionEventRepository,
-    private val realtime: RealtimeCredentialService,
+    private val live: TutorLiveCalls,
     private val agePolicies: LearnerAgePolicyService,
     private val allowances: DialogAllowanceService,
     private val objectMapper: ObjectMapper,
@@ -34,21 +36,16 @@ class AiTutorSessionService(
         val vocabularyGoals = runCatching { vocabularyEntries.findTop5ByOwnerSubjectAndStatusOrderByUpdatedAtDesc(subject).map { it.sourceText } }.getOrDefault(emptyList())
         require(scenario.freeConversation || request.freeTopic.isNullOrBlank()) { "Free topic is supported only for free conversation" }
 
-        request.clientRequestId
-            ?.let { requestId -> sessions.findBySubjectAndClientRequestId(subject, requestId) }
-            ?.let { existing ->
-                return resumeIdempotent(existing, subject, persona, scenario, request, vocabularyGoals)
-            }
-
         val preparation = allowances.prepareForSession(subject, request.clientRequestId)
         preparation.existingSession?.let { existing ->
-            return resumeIdempotent(existing, subject, persona, scenario, request, vocabularyGoals)
+            return resumeIdempotent(existing, subject, agePolicy, persona, request)
         }
-        val account = preparation.account
+        val capabilities = live.capabilities(subject, agePolicy, request, persona.voice)
         val startedAt = clock.instant()
         val entity = sessions.saveAndFlush(
             ConversationSessionEntity(
                 subject = subject,
+                liveTransport = capabilities.transport?.name,
                 personaId = persona.id,
                 scenarioId = scenario.id,
                 feedbackMode = request.feedbackMode.name,
@@ -60,18 +57,13 @@ class AiTutorSessionService(
                 vocabularyGoalsJson = objectMapper.writeValueAsString(vocabularyGoals),
             ),
         )
-        val credentials = realtime.create(persona.voice, instructions(persona, scenario, request, vocabularyGoals))
-        if (credentials.available && account != null) {
-            allowances.consume(account, subject, entity.id)
-            entity.dialogCreditConsumed = true
-            sessions.save(entity)
-        }
-        return entity.toResponse(credentials, allowances.currentAllowance(subject))
+        return entity.toResponse(capabilities, allowances.currentAllowance(subject))
     }
 
     @Transactional
     fun appendEvent(subject: String, sessionId: UUID, request: SessionEventRequest): ConversationSessionResponse {
         val session = ownedActiveSession(subject, sessionId)
+        if (session.liveTransport != null) throw ResponseStatusException(HttpStatus.FORBIDDEN, "Live assessments are submitted by the school")
         validateEvaluation(request.turnEvaluation)
         if (!events.existsBySessionIdAndClientEventId(sessionId, request.clientEventId)) {
             events.save(
@@ -88,8 +80,13 @@ class AiTutorSessionService(
 
     @Transactional
     fun finish(subject: String, sessionId: UUID): ConversationSessionResponse {
-        val session = sessions.findByIdAndSubject(sessionId, subject) ?: error("Session not found")
-        if (session.status == StoredSessionStatus.COMPLETED || session.status == StoredSessionStatus.EXPIRED) {
+        val session = sessions.lockSession(sessionId)?.takeIf { it.subject == subject }
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found")
+        live.closeAfterCommit(session)
+        if (session.status != StoredSessionStatus.ACTIVE) {
+            if (session.status == StoredSessionStatus.COMPLETED && session.summaryJson == "{}") {
+                session.summaryJson = objectMapper.writeValueAsString(buildSummary(session))
+            }
             return session.toResponse(allowance = allowances.currentAllowance(subject))
         }
         val completedAt = clock.instant()
@@ -126,7 +123,7 @@ class AiTutorSessionService(
     }
 
     private fun ownedActiveSession(subject: String, id: UUID): ConversationSessionEntity =
-        (sessions.findByIdAndSubject(id, subject) ?: error("Session not found")).also { session ->
+        (sessions.findByIdAndSubject(id, subject) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found")).also { session ->
             if (session.status == StoredSessionStatus.ACTIVE &&
                 !DialogAllowanceService.effectiveExpiry(session.startedAt, session.expiresAt).isAfter(clock.instant())
             ) {
@@ -138,18 +135,18 @@ class AiTutorSessionService(
     private fun resumeIdempotent(
         session: ConversationSessionEntity,
         subject: String,
+        agePolicy: AgePolicy,
         persona: TutorPersonaResponse,
-        scenario: ConversationScenarioResponse,
         request: CreateSessionRequest,
-        vocabularyGoals: List<String>,
     ): ConversationSessionResponse {
-        if (!session.matches(request)) {
+        if (!session.matches(request) || (session.liveTransport != null && request.transport == null)) {
             throw AiTutorResponseException(
                 org.springframework.http.HttpStatus.CONFLICT,
                 AiTutorErrorCodes.DIALOG_REQUEST_CONFLICT,
                 "The client request id was already used for another dialog",
             )
         }
+        val capabilities = live.capabilities(subject, agePolicy, request, persona.voice, session.liveTransport != null)
         if (session.status != StoredSessionStatus.ACTIVE ||
             !DialogAllowanceService.effectiveExpiry(session.startedAt, session.expiresAt).isAfter(clock.instant())
         ) {
@@ -160,14 +157,7 @@ class AiTutorSessionService(
                 "The idempotent dialog request is no longer active",
             )
         }
-        val account = if (session.dialogCreditConsumed) null else allowances.prepareForSession(subject, request.clientRequestId).account
-        val credentials = realtime.create(persona.voice, instructions(persona, scenario, request, vocabularyGoals))
-        if (credentials.available && !session.dialogCreditConsumed && account != null) {
-            allowances.consume(account, subject, session.id)
-            session.dialogCreditConsumed = true
-            sessions.save(session)
-        }
-        return session.toResponse(credentials, allowances.currentAllowance(subject))
+        return session.toResponse(capabilities, allowances.currentAllowance(subject))
     }
 
     private fun expire(session: ConversationSessionEntity) {
@@ -212,22 +202,6 @@ class AiTutorSessionService(
         )
     }
 
-    private fun instructions(persona: TutorPersonaResponse, scenario: ConversationScenarioResponse, request: CreateSessionRequest, vocabularyGoals: List<String>): String =
-        """
-        You are ${persona.name}, a supportive English conversation tutor. Stay in English unless the learner asks for brief help.
-        Scenario: ${request.freeTopic?.takeIf { it.isNotBlank() } ?: scenario.title}. Target level: ${scenario.cefrLevel}.
-        Conversation goal: ${scenario.conversationGoal}. Success criteria: ${scenario.successCriteria.joinToString("; ")}.
-        Turn goals in order: ${scenario.turnGoals.joinToString("; ")}.
-        Learner vocabulary goals: ${vocabularyGoals.joinToString("; ").ifBlank { "none" }}. Invite natural use of these words when relevant; never force an unnatural turn.
-        Evaluate meaning and task completion, not exact wording. Multiple semantically correct answers are valid.
-        Use ACCEPTED when the answer is relevant, understandable, and sufficiently correct even if a native speaker might phrase it differently.
-        Use IMPROVE only for a material grammar/vocabulary problem, unclear meaning, or failure to address the current goal.
-        Feedback mode: ${request.feedbackMode}.
-        For EVERY_TURN call evaluate_learner_turn after every completed learner turn. For SIGNIFICANT call it only for IMPROVE. For SESSION_END call it after every completed turn but never mention the result aloud or interrupt the conversation.
-        For CHILD and TEEN policies, keep topics and language age-appropriate and never request personal contact details.
-        Never evaluate accent or pronunciation. If audio is unclear, ask the learner to repeat and do not evaluate that turn.
-        """.trimIndent()
-
     private fun ConversationSessionEntity.toResponse(
         credentials: RealtimeCredentialsResponse? = null,
         allowance: DialogAllowanceResponse? = null,
@@ -241,6 +215,7 @@ class AiTutorSessionService(
         expiresAt = DialogAllowanceService.effectiveExpiry(startedAt, expiresAt),
         completedAt = completedAt,
         realtime = credentials,
+        liveUsageConfirmed = liveTransport?.let { liveUsageSeconds != null },
         summary = summaryJson.takeUnless { it == "{}" }?.let { json ->
             runCatching { objectMapper.readValue(json, SessionSummaryResponse::class.java) }.getOrNull()
         },

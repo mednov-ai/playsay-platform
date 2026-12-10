@@ -34,8 +34,15 @@ playsay:
   user-data:
     service-token: ${PLAYSAY_USER_DATA_SERVICE_TOKEN:}
   ai-tutor:
+    minors:
+      audio-policy-revision: ${PLAYSAY_AI_TUTOR_MINOR_AUDIO_POLICY_REVISION:}
+      safety-eval-revision: ${PLAYSAY_AI_TUTOR_MINOR_SAFETY_EVAL_REVISION:}
+      zdr-approval-revision: ${PLAYSAY_AI_TUTOR_MINOR_ZDR_APPROVAL_REVISION:}
+      zdr-below-age: ${PLAYSAY_AI_TUTOR_MINOR_ZDR_BELOW_AGE:18}
     realtime:
       provider: ${PLAYSAY_AI_TUTOR_REALTIME_PROVIDER:stub}
       api-key: ${PLAYSAY_AI_TUTOR_OPENAI_API_KEY:}
       base-url: ${PLAYSAY_AI_TUTOR_OPENAI_BASE_URL:https://api.openai.com/v1}
-      model: ${PLAYSAY_AI_TUTOR_REALTIME_MODEL:gpt-realtime-2.1}
+    live:
+      model: ${PLAYSAY_AI_TUTOR_LIVE_MODEL:gpt-live-1.1}
+      assessment-model: ${PLAYSAY_AI_TUTOR_LIVE_ASSESSMENT_MODEL:gpt-6-luna}

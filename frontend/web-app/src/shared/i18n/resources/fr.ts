@@ -806,8 +806,8 @@ export const fr = {
     },
     evaluation: { accepted: "Accepté", improve: "Améliorons la réponse" },
     summary: { title: "Conversation terminée", body: "Acceptées : {{accepted}} · Améliorées : {{improved}} · Objectifs atteints : {{goals}}", focus: "Prochain axe : {{issues}}" },
-    session: { live: "Conversation", prompt: "Parlez naturellement. Votre professeur vous écoute.", repeat: "Répéter", continue: "Continuer", finish: "Terminer", saved: "La conversation a été enregistrée.", demoNotice: "La voix Realtime n’est pas configurée dans cet environnement ; l’interface est prête pour l’activation du fournisseur." },
-    errors: { catalog: "Impossible de charger les sujets.", start: "Impossible de démarrer la conversation.", finish: "Impossible de terminer la conversation.", connection: "La connexion vocale a été interrompue. Terminez la session et recommencez." },
+    session: { live: "Conversation", prompt: "Parlez naturellement. Votre professeur vous écoute.", repeat: "Répéter", continue: "Continuer", finish: "Terminer", saved: "La conversation a été enregistrée.", connecting: "Connexion au micro et au tuteur…", cancel: "Annuler", cancelled: "Connexion annulée.", enableSound: "Activer le son du tuteur", unconfirmed: "La conversation est terminée. La confirmation de la consommation finale est en attente.", demoNotice: "La pratique orale est indisponible pour le moment." },
+    errors: { catalog: "Impossible de charger les sujets.", start: "Impossible de démarrer la conversation.", finish: "Impossible de terminer la conversation.", microphone: "Autorisez le micro dans votre navigateur, puis recommencez.", eligibility: "La pratique orale est indisponible pour ce compte. Contactez votre professeur.", repeat: "Cet appareil ne dispose pas de voix anglaise locale. Lisez la phrase corrigée à voix haute.", connection: "La connexion vocale est terminée. Vous pouvez commencer une nouvelle conversation." },
   },
   schedule: {
     guestAccess: {

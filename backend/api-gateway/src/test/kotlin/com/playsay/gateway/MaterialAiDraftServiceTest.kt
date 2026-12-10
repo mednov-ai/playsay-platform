@@ -1,5 +1,6 @@
 package com.playsay.gateway
 
+import com.playsay.gateway.config.MaterialOpenAiModels
 import com.playsay.gateway.controller.*
 import com.playsay.gateway.dto.*
 import com.playsay.gateway.error.ProjectResponseException
@@ -21,7 +22,7 @@ class MaterialAiDraftServiceTest {
         val openAi = OpenAiMaterialAiDraftProvider(
             transport = RecordingOpenAiTransport(openAiResponse(openAiDraftJson())),
             apiKey = "",
-            model = "gpt-5.4-mini",
+            models = MaterialOpenAiModels(legacy = ""),
             baseUrl = "https://api.openai.com/v1",
         )
         val input = MaterialAiDraftInput("Topic", "Discuss pets", "en", "A1")
@@ -43,9 +44,8 @@ class MaterialAiDraftServiceTest {
         val provider = OpenAiMaterialAiDraftProvider(
             transport = transport,
             apiKey = "test-key",
-            model = "gpt-5.4-mini",
+            models = MaterialOpenAiModels(legacy = ""),
             baseUrl = "https://api.openai.com/v1",
-            reasoningEffort = "high",
         )
 
         val draft = provider.draft(
@@ -62,13 +62,14 @@ class MaterialAiDraftServiceTest {
         assertEquals("PRIVATE", draft.visibility)
         assertEquals("DRAFT", draft.status)
         assertEquals("openai", draft.sourceMeta["provider"].asText())
-        assertEquals("gpt-5.4-mini", draft.sourceMeta["model"].asText())
-        assertEquals("high", draft.sourceMeta["reasoningEffort"].asText())
+        assertTrue(transport.requestBody.contains("\"model\":\"gpt-6.2-sol\""))
+        assertEquals("gpt-6.2-sol", draft.sourceMeta["model"].asText())
+        assertEquals("medium", draft.sourceMeta["reasoningEffort"].asText())
         assertEquals("text", draft.document["pages"][0]["blocks"][0]["type"].asText())
         assertTrue(transport.requestBody.contains("\"text\""))
         assertTrue(transport.requestBody.contains("\"json_schema\""))
         assertTrue(transport.requestBody.contains("\"strict\":true"))
-        assertTrue(transport.requestBody.contains("\"reasoning\":{\"effort\":\"high\"}"))
+        assertTrue(transport.requestBody.contains("\"reasoning\":{\"effort\":\"medium\"}"))
         assertTrue(!transport.requestBody.contains("\"anyOf\""))
     }
 
@@ -78,7 +79,7 @@ class MaterialAiDraftServiceTest {
             OpenAiMaterialAiDraftProvider(
                 transport = RecordingOpenAiTransport(openAiResponse(openAiDraftJson())),
                 apiKey = "test-key",
-                model = "gpt-5.4-mini",
+                models = MaterialOpenAiModels(legacy = ""),
                 baseUrl = "https://api.openai.com/v1",
                 reasoningEffort = "turbo",
             )
@@ -91,7 +92,7 @@ class MaterialAiDraftServiceTest {
         val provider = OpenAiMaterialAiDraftProvider(
             transport = transport,
             apiKey = "test-key",
-            model = "gpt-5.4-mini",
+            models = MaterialOpenAiModels(legacy = ""),
             baseUrl = "https://api.openai.com/v1",
         )
         val dataUrl = "data:image/png;base64,iVBORw0KGgo="
@@ -131,7 +132,7 @@ class MaterialAiDraftServiceTest {
         val provider = OpenAiMaterialAiDraftProvider(
             transport = transport,
             apiKey = "test-key",
-            model = "gpt-5.4-mini",
+            models = MaterialOpenAiModels(legacy = ""),
             baseUrl = "https://api.openai.com/v1",
         )
 
@@ -162,7 +163,7 @@ class MaterialAiDraftServiceTest {
         val provider = OpenAiMaterialAiDraftProvider(
             transport = transport,
             apiKey = "test-key",
-            model = "gpt-5.4-mini",
+            models = MaterialOpenAiModels(legacy = ""),
             baseUrl = "https://api.openai.com/v1",
         )
 
@@ -188,7 +189,7 @@ class MaterialAiDraftServiceTest {
         val provider = OpenAiMaterialAiDraftProvider(
             transport = transport,
             apiKey = "test-key",
-            model = "gpt-5.4-mini",
+            models = MaterialOpenAiModels(legacy = ""),
             baseUrl = "https://api.openai.com/v1",
         )
 

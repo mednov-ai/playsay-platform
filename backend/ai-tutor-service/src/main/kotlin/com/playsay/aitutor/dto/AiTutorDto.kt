@@ -45,14 +45,26 @@ data class CreateSessionRequest(
     val feedbackMode: FeedbackMode = FeedbackMode.SIGNIFICANT,
     @field:Size(max = 240) val freeTopic: String? = null,
     val clientRequestId: UUID? = null,
+    val transport: TutorTransport? = null,
 )
+
+enum class TutorTransport { CALLS_SDP }
+enum class TutorLiveStatus { CONNECTING, STARTED, CLOSED }
+
+data class TutorLiveStateResponse(val status: TutorLiveStatus, val evaluations: List<TurnEvaluationRequest>)
+
+data class TutorConnectRequest(
+    val connectionRequestId: UUID,
+    @field:NotBlank @field:Size(max = 65536) val offerSdp: String,
+)
+
+data class TutorConnectResponse(val answerSdp: String, val expiresAt: Instant, val allowance: DialogAllowanceResponse)
 
 data class RealtimeCredentialsResponse(
     val available: Boolean,
-    val clientSecret: String? = null,
-    val expiresAt: Instant? = null,
     val model: String,
     val voice: String,
+    val transport: TutorTransport? = null,
 )
 
 data class ConversationSessionResponse(
@@ -65,6 +77,7 @@ data class ConversationSessionResponse(
     val expiresAt: Instant?,
     val completedAt: Instant?,
     val realtime: RealtimeCredentialsResponse? = null,
+    val liveUsageConfirmed: Boolean? = null,
     val summary: SessionSummaryResponse? = null,
     val vocabularyGoals: List<String> = emptyList(),
     val allowance: DialogAllowanceResponse? = null,

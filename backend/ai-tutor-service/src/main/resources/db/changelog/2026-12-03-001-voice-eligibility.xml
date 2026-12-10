@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="2026-12-03-001-voice-eligibility" author="codex">
+        <createTable tableName="ai_tutor_voice_eligibility">
+            <column name="student_user_id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="revision" type="UUID"><constraints nullable="false"/></column>
+            <column name="verification_reference" type="UUID"><constraints nullable="false"/></column>
+            <column name="basis" type="VARCHAR(32)"><constraints nullable="false"/></column>
+            <column name="verified_birth_date" type="DATE"><constraints nullable="false"/></column>
+            <column name="audio_policy_revision" type="VARCHAR(120)"/>
+            <column name="valid_until" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+            <column name="revoked_at" type="TIMESTAMP WITH TIME ZONE"/>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="ai_tutor_voice_eligibility" baseColumnNames="student_user_id"
+            referencedTableName="app_user" referencedColumnNames="id" constraintName="fk_ai_tutor_voice_eligibility_learner" onDelete="CASCADE"/>
+    </changeSet>
+</databaseChangeLog>

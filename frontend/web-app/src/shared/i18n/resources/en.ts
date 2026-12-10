@@ -806,8 +806,8 @@ export const en = {
     },
     evaluation: { accepted: "Accepted", improve: "Let's improve it" },
     summary: { title: "Conversation complete", body: "Accepted: {{accepted}} · Improved: {{improved}} · Goals met: {{goals}}", focus: "Focus next: {{issues}}" },
-    session: { live: "Conversation", prompt: "Speak naturally. Your tutor is listening.", repeat: "Repeat", continue: "Continue", finish: "Finish", saved: "The conversation was saved.", demoNotice: "Realtime voice is not configured in this environment; the session shell is ready for provider activation." },
-    errors: { catalog: "Could not load conversation topics.", start: "Could not start the conversation.", finish: "Could not finish the conversation.", connection: "The voice connection was interrupted. You can finish and start again." },
+    session: { live: "Conversation", prompt: "Speak naturally. Your tutor is listening.", repeat: "Repeat", continue: "Continue", finish: "Finish", saved: "The conversation was saved.", connecting: "Connecting your microphone and tutor…", cancel: "Cancel", cancelled: "Connection cancelled.", enableSound: "Enable tutor audio", unconfirmed: "The conversation ended. Final usage is awaiting confirmation.", demoNotice: "Voice practice is unavailable right now." },
+    errors: { catalog: "Could not load conversation topics.", start: "Could not start the conversation.", finish: "Could not finish the conversation.", microphone: "Allow microphone access in your browser, then start again.", eligibility: "Voice practice is unavailable for this account. Contact your teacher.", repeat: "This device has no local English voice for replay. Read the corrected phrase aloud.", connection: "The voice connection ended. You can start a new conversation." },
   },
   schedule: {
     guestAccess: {

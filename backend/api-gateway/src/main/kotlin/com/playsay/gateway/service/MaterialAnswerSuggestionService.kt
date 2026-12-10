@@ -3,6 +3,7 @@ package com.playsay.gateway.service
 import com.playsay.gateway.service.material.OpenAiResponsesTransport
 import com.playsay.gateway.service.material.OpenAiTransportException
 
+import com.playsay.gateway.config.MaterialOpenAiModels
 import com.playsay.openai.validatedOpenAiReasoningEffort
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -80,16 +81,16 @@ class StubMaterialAnswerSuggestionProvider {
 class OpenAiMaterialAnswerSuggestionProvider(
     private val transport: OpenAiResponsesTransport,
     @param:Value("\${playsay.ai.openai.api-key:}") private val apiKey: String,
-    @param:Value("\${playsay.ai.openai.model:gpt-5.4-mini}") private val model: String,
+    private val models: MaterialOpenAiModels,
     @param:Value("\${playsay.ai.openai.base-url:https://api.openai.com/v1}") private val baseUrl: String,
-    @param:Value("\${playsay.ai.openai.reasoning.answer-suggestion:medium}") reasoningEffort: String = "medium",
+    @param:Value("\${playsay.ai.openai.reasoning.answer-suggestion:low}") reasoningEffort: String = "low",
 ) {
     private val objectMapper: ObjectMapper = jacksonObjectMapper()
-    private val reasoningEffort = validatedOpenAiReasoningEffort(reasoningEffort, "medium")
+    private val reasoningEffort = validatedOpenAiReasoningEffort(reasoningEffort, "low")
 
     fun suggest(input: MaterialAnswerSuggestionInput): List<MaterialAnswerSuggestion> {
         val cleanApiKey = apiKey.trim()
-        val cleanModel = model.trim().ifEmpty { "gpt-5.4-mini" }
+        val cleanModel = models.answerSuggestion
         val cleanBaseUrl = baseUrl.trim().ifEmpty { "https://api.openai.com/v1" }
         if (cleanApiKey.isEmpty()) {
             throw ProjectResponseException.localized(HttpStatus.SERVICE_UNAVAILABLE, MetaData.ErrorCodes.AI_API_KEY_NOT_CONFIGURED)

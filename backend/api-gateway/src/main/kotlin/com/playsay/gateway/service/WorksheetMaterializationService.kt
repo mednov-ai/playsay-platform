@@ -19,7 +19,6 @@ import java.security.MessageDigest
 import java.time.Clock
 import java.util.HexFormat
 import java.util.UUID
-import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 import org.springframework.stereotype.Service
@@ -32,7 +31,7 @@ data class WorksheetFetchedAsset(
 )
 
 interface WorksheetMaterializationPersistence {
-    fun existingMaterialId(sessionId: UUID): UUID?
+    fun existingMaterialId(sessionId: UUID, ownerSubject: String): UUID?
     fun persist(
         bundle: WorksheetMaterializationBundle,
         ownerUserId: UUID,
@@ -52,7 +51,13 @@ class WorksheetMaterializationPersistenceService(
     private val clock: Clock,
 ) : WorksheetMaterializationPersistence {
     @Transactional(readOnly = true)
-    override fun existingMaterialId(sessionId: UUID): UUID? = links.findById(sessionId).orElse(null)?.materialId
+    override fun existingMaterialId(sessionId: UUID, ownerSubject: String): UUID? {
+        val link = links.findById(sessionId).orElse(null) ?: return null
+        if (link.ownerSubject != ownerSubject) {
+            throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.WORKSHEET_IMPORT_REQUEST_FAILED)
+        }
+        return link.materialId
+    }
 
     @Transactional
     override fun persist(
@@ -62,7 +67,7 @@ class WorksheetMaterializationPersistenceService(
         sourceMeta: JsonNode,
         assets: List<WorksheetFetchedAsset>,
     ): UUID {
-        links.findById(bundle.sessionId).orElse(null)?.let { return it.materialId }
+        existingMaterialId(bundle.sessionId, bundle.ownerSubject)?.let { return it }
         val materialId = stableMaterialId(bundle.sessionId)
         val now = clock.instant()
         materials.saveAndFlush(
@@ -142,12 +147,14 @@ class WorksheetMaterializationService(
         catalog.requireMaterialManager(authentication)
         if (!rightsConfirmed) invalid()
         val bearer = authentication.token.tokenValue
-        persistence.existingMaterialId(sessionId)?.let { materialId ->
+        val ownerSubject = authentication.token.subject?.takeIf { it.isNotBlank() }
+            ?: throw ProjectResponseException.localized(HttpStatus.FORBIDDEN, MetaData.ErrorCodes.WORKSHEET_IMPORT_REQUEST_FAILED)
+        persistence.existingMaterialId(sessionId, ownerSubject)?.let { materialId ->
             runCatching { client.acknowledgeMaterialization(sessionId, revision, materialId, bearer) }
             return materialId
         }
         val bundle = client.materializationBundle(sessionId, revision, true, bearer)
-        if (bundle.sessionId != sessionId || bundle.revision != revision || bundle.ownerSubject != authentication.token.subject) invalid()
+        if (bundle.sessionId != sessionId || bundle.revision != revision || bundle.ownerSubject != ownerSubject) invalid()
         val document = objectMapper.valueToTree<JsonNode>(bundle.document)
         val sourceMeta = objectMapper.valueToTree<JsonNode>(bundle.sourceMeta)
         documentValidator.validate(document)
@@ -167,7 +174,7 @@ class WorksheetMaterializationService(
             runCatching { client.acknowledgeMaterialization(sessionId, revision, persistedId, bearer) }
             return persistedId
         } catch (failure: RuntimeException) {
-            val winner = persistence.existingMaterialId(sessionId)
+            val winner = persistence.existingMaterialId(sessionId, ownerSubject)
             if (winner != null) {
                 runCatching { client.acknowledgeMaterialization(sessionId, revision, winner, bearer) }
                 return winner

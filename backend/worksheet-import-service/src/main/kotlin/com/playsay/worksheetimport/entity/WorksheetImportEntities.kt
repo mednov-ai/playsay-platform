@@ -27,6 +27,7 @@ class WorksheetImportSessionEntity(
     @Column(columnDefinition = "TEXT") var analysis: String? = null,
     @Column(columnDefinition = "TEXT") var review: String? = null,
     @Column(name = "failure_class", length = 80) var failureClass: String? = null,
+    @Column(name = "packet_attempts", nullable = false) var packetAttempts: Int = 0,
     @Column(name = "retry_count", nullable = false) var retryCount: Int = 0,
     @Column(name = "lease_owner", length = 120) var leaseOwner: String? = null,
     @Column(name = "lease_until") var leaseUntil: Instant? = null,

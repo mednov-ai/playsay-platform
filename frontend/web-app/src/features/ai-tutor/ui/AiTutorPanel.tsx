@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Clock3, Loader2, MessageCircle, Mic, PhoneOff, Plus, RefreshCw, RotateCcw, Search, Sparkles } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import {
-  appendTurnEvaluation,
   createAiTutorSession,
   fetchAiTutorCatalog,
   fetchDialogAllowance,
@@ -35,6 +34,22 @@ type AiTutorPanelProps = {
   onOpenProfile: () => void;
 };
 
+type DialogAttempt = {
+  controller: AbortController;
+  id?: string;
+  shell?: AiTutorSession;
+  ending?: Promise<AiTutorSession>;
+};
+
+function endAttempt(attempt: DialogAttempt, keepalive = false) {
+  if (!attempt.id) return undefined;
+  attempt.ending ??= finishAiTutorSession(attempt.id, keepalive).catch((error: unknown) => {
+    attempt.ending = undefined;
+    throw error;
+  });
+  return attempt.ending;
+}
+
 export function AiTutorPanel({ appProfile, onOpenProfile }: AiTutorPanelProps) {
   const { t } = useAppTranslation();
   const [feedbackMode, setFeedbackMode] = useState<FeedbackMode>("SIGNIFICANT");
@@ -53,21 +68,53 @@ export function AiTutorPanel({ appProfile, onOpenProfile }: AiTutorPanelProps) {
   const [message, setMessage] = useState<string | null>(null);
   const [avatarActivity, setAvatarActivity] = useState<AvatarActivity>("idle");
   const [remoteAudioStream, setRemoteAudioStream] = useState<MediaStream | null>(null);
-  const [evaluation, setEvaluation] = useState<TurnEvaluation | null>(null);
+  const [evaluations, setEvaluations] = useState<TurnEvaluation[]>([]);
+  const evaluation = evaluations[0] ?? null;
   const [summary, setSummary] = useState<NonNullable<AiTutorSession["summary"]> | null>(null);
   const avatarAudioContext = useRef<AudioContext | null>(null);
   const realtime = useRef<RealtimeConversation | null>(null);
-  const pendingStartRequestId = useRef<string | null>(null);
+  const attemptRef = useRef<DialogAttempt | null>(null);
+  const mounted = useRef(false);
+  const pendingStart = useRef<{ key: string; id: string } | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [voiceActive, setVoiceActive] = useState(false);
+  const [resumeAudio, setResumeAudio] = useState<(() => void) | null>(null);
   const isStudent = appProfile?.roles.includes("STUDENT") ?? false;
   const canManageDialogAllowances = appProfile?.roles.some((role) => role === "TEACHER" || role === "ADMIN") ?? false;
   const needsBirthDate = isStudent && !appProfile?.birthDate;
   const canLoadCatalog = Boolean(appProfile) && !needsBirthDate;
   const agePolicy = agePolicyFromBirthDate(appProfile?.birthDate);
 
-  useEffect(() => () => {
-    realtime.current?.close();
-    closeAvatarAudioContext();
-  }, []);
+  useEffect(() => {
+    mounted.current = true;
+    const release = () => {
+      const current = attemptRef.current;
+      attemptRef.current = null;
+      current?.controller.abort();
+      if (current) void endAttempt(current, true)?.catch(() => undefined);
+      realtime.current = null;
+      closeAvatarAudioContext();
+      pendingStart.current = null;
+    };
+    const resetDisplay = () => {
+      setSession(null);
+      setEvaluations([]);
+      setConnecting(false);
+      setLoading(false);
+      setVoiceActive(false);
+      setResumeAudio(null);
+      setRemoteAudioStream(null);
+      setAvatarActivity("idle");
+    };
+    resetDisplay();
+    const onPageHide = () => { release(); resetDisplay(); };
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      mounted.current = false;
+      window.removeEventListener("pagehide", onPageHide);
+      release();
+    };
+  }, [appProfile?.subject]);
 
   useEffect(() => {
     if (!canLoadCatalog) {
@@ -121,104 +168,116 @@ export function AiTutorPanel({ appProfile, onOpenProfile }: AiTutorPanelProps) {
   const selectedPersona = personas.find(({ id }) => id === personaId);
 
   async function start() {
-    if (allowance && !allowance.canStart) return;
+    if (attemptRef.current || (allowance && !allowance.canStart)) return;
+    const attempt: DialogAttempt = { controller: new AbortController() };
+    attemptRef.current = attempt;
+    const current = () => attemptRef.current === attempt;
+    const options = { personaId, scenarioId, feedbackMode, freeTopic: selectedScenario?.freeConversation ? freeTopic : undefined };
+    const key = JSON.stringify(options);
+    if (pendingStart.current?.key !== key) pendingStart.current = { key, id: crypto.randomUUID() };
     closeAvatarAudioContext();
+    // Voice enumeration can be asynchronous on first access.
+    window.speechSynthesis?.getVoices();
     if (typeof AudioContext !== "undefined") {
       try {
         avatarAudioContext.current = new AudioContext();
         void avatarAudioContext.current.resume().catch(() => undefined);
-      } catch {
-        avatarAudioContext.current = null;
-      }
+      } catch { avatarAudioContext.current = null; }
     }
-    setLoading(true);
-    const clientRequestId = pendingStartRequestId.current ?? crypto.randomUUID();
-    pendingStartRequestId.current = clientRequestId;
-    let createdSession: AiTutorSession | null = null;
+    setConnecting(true);
+    setMessage(null);
+    setEvaluations([]);
+    setSummary(null);
     try {
-      const created = await createAiTutorSession({
-        personaId,
-        scenarioId,
-        feedbackMode,
-        freeTopic: selectedScenario?.freeConversation ? freeTopic : undefined,
-        clientRequestId,
-      });
-      createdSession = created;
-      setSummary(null);
+      const created = await createAiTutorSession({ ...options, clientRequestId: pendingStart.current.id });
+      attempt.id = created.id;
+      attempt.shell = created;
+      if (!current()) { await endAttempt(attempt, true); return; }
+      pendingStart.current = null;
       setAllowance(created.allowance ?? allowance);
-      if (created.realtime?.available && created.realtime.clientSecret) {
-        realtime.current = await connectRealtimeConversation({
-          clientSecret: created.realtime.clientSecret,
-          model: created.realtime.model,
-          onActivityChange: setAvatarActivity,
-          onError: () => setMessage(t("aiTutor.errors.connection")),
-          onEvaluation: (next, eventId) => {
-            const turnEvaluation = { ...next, clientTurnId: eventId };
-            if (feedbackMode !== "SESSION_END") setEvaluation(turnEvaluation);
-            void appendTurnEvaluation(created.id, eventId, turnEvaluation);
-          },
-          onRemoteAudioStream: setRemoteAudioStream,
-        });
-        setSession(created);
-        pendingStartRequestId.current = null;
-        setMessage(null);
+      if (created.realtime?.available !== true || created.realtime.transport !== "CALLS_SDP") {
+        await finish(attempt, "aiTutor.session.demoNotice");
+        return;
+      }
+      const connection = await connectRealtimeConversation({
+        sessionId: created.id,
+        signal: attempt.controller.signal,
+        onActivityChange: (value) => { if (current()) setAvatarActivity(value); },
+        onEvaluation: (value) => { if (current() && feedbackMode !== "SESSION_END") setEvaluations((items) => [...items, value]); },
+        onPlaybackBlocked: (resume) => { if (current()) setResumeAudio(() => resume); },
+        onRemoteAudioStream: (value) => { if (current()) setRemoteAudioStream(value); },
+        onEnd: (confirmed) => { if (current()) void finish(attempt, confirmed ? "aiTutor.session.saved" : "aiTutor.errors.connection"); },
+      });
+      if (!current() || attempt.ending) { connection.close(); return; }
+      realtime.current = connection;
+      setVoiceActive(true);
+      setSession({ ...created, expiresAt: connection.connected.expiresAt });
+      setAllowance(connection.connected.allowance);
+      setConnecting(false);
+    } catch (error) {
+      if (!current()) return;
+      const microphoneDenied = error instanceof DOMException && ["NotAllowedError", "NotFoundError", "NotReadableError"].includes(error.name);
+      if (attempt.id) {
+        await finish(attempt, microphoneDenied ? "aiTutor.errors.microphone" : "aiTutor.errors.connection");
       } else {
+        if (error instanceof ApiError && error.status > 0 && error.status < 500) pendingStart.current = null;
+        const exhausted = error instanceof ApiError && error.errorCode === "AI_DIALOG_CREDITS_EXHAUSTED";
+        const activeElsewhere = error instanceof ApiError && error.errorCode === "AI_DIALOG_ALREADY_ACTIVE";
+        const denied = error instanceof ApiError && error.status === 403;
+        setMessage(t(exhausted ? "aiTutor.allowance.student.exhausted" : activeElsewhere ? "aiTutor.allowance.student.activeElsewhere"
+          : denied ? "aiTutor.errors.eligibility" : "aiTutor.errors.start"));
+        attemptRef.current = null;
+        setConnecting(false);
         closeAvatarAudioContext();
-        setSession(created);
-        pendingStartRequestId.current = null;
-        setMessage(t("aiTutor.session.demoNotice"));
+        if (exhausted || activeElsewhere) void fetchDialogAllowance().then(setAllowance).catch(() => undefined);
       }
-    } catch (caught) {
-      closeAvatarAudioContext();
-      realtime.current?.close();
-      realtime.current = null;
-      setRemoteAudioStream(null);
-      if (createdSession) {
-        pendingStartRequestId.current = null;
-        const completed = await finishAiTutorSession(createdSession.id).catch(() => null);
-        const refreshed = completed?.allowance ?? await fetchDialogAllowance().catch(() => allowance);
-        setAllowance(refreshed);
-        setSession(null);
-        setMessage(t("aiTutor.errors.connection"));
-      } else if (caught instanceof ApiError && caught.errorCode === "AI_DIALOG_CREDITS_EXHAUSTED") {
-        setSession(null);
-        pendingStartRequestId.current = null;
-        const refreshed = await fetchDialogAllowance().catch(() => null);
-        if (refreshed) setAllowance(refreshed);
-        setMessage(t("aiTutor.allowance.student.exhausted"));
-      } else if (caught instanceof ApiError && caught.errorCode === "AI_DIALOG_ALREADY_ACTIVE") {
-        setSession(null);
-        pendingStartRequestId.current = null;
-        setMessage(t("aiTutor.allowance.student.activeElsewhere"));
-      } else {
-        setSession(null);
-        setMessage(t("aiTutor.errors.start"));
-      }
-    } finally {
-      setLoading(false);
     }
   }
 
-  async function finish() {
-    if (!session) return;
-    realtime.current?.close();
-    realtime.current = null;
-    closeAvatarAudioContext();
-    setAvatarActivity("idle");
-    setRemoteAudioStream(null);
+  async function finish(attempt = attemptRef.current, notice = "aiTutor.session.saved") {
+    if (!attempt || attempt !== attemptRef.current || attempt.ending) return;
+    if (!attempt.id) {
+      attemptRef.current = null;
+      attempt.controller.abort();
+      setConnecting(false);
+      pendingStart.current = null;
+      closeAvatarAudioContext();
+      return;
+    }
+    // Stop the microphone immediately. The server finalizes the Live call and its usage.
+    const connection = realtime.current;
+    connection?.mute();
+    if (!connection) attempt.controller.abort();
+    setConnecting(false);
     setLoading(true);
+    setVoiceActive(false);
+    setResumeAudio(null);
     try {
-      const completed = await finishAiTutorSession(session.id);
-      setSummary(completed.summary ?? null);
-      const refreshedAllowance = completed.allowance ?? await fetchDialogAllowance().catch(() => allowance);
-      setAllowance(refreshedAllowance);
+      let completed = await endAttempt(attempt);
+      if (completed?.liveUsageConfirmed === false && connection && attemptRef.current === attempt) {
+        await connection.waitForClose();
+        if (attemptRef.current === attempt) completed = await finishAiTutorSession(attempt.id).catch(() => completed);
+      }
+      if (attemptRef.current !== attempt) return;
       setSession(null);
-      setEvaluation(null);
-      setMessage(t("aiTutor.session.saved"));
+      setEvaluations([]);
+      setSummary(notice === "aiTutor.session.saved" ? completed?.summary ?? null : null);
+      if (completed?.allowance) setAllowance(completed.allowance);
+      setMessage(t(notice === "aiTutor.session.saved" && completed?.liveUsageConfirmed === false ? "aiTutor.session.unconfirmed" : notice));
+      attemptRef.current = null;
     } catch {
+      if (attemptRef.current !== attempt) return;
+      if (attempt.shell) setSession(attempt.shell);
       setMessage(t("aiTutor.errors.finish"));
     } finally {
-      setLoading(false);
+      attempt.controller.abort();
+      if (mounted.current && (!attemptRef.current || attemptRef.current === attempt)) {
+        realtime.current = null;
+        closeAvatarAudioContext();
+        setRemoteAudioStream(null);
+        setAvatarActivity("idle");
+        setLoading(false);
+      }
     }
   }
 
@@ -244,7 +303,7 @@ export function AiTutorPanel({ appProfile, onOpenProfile }: AiTutorPanelProps) {
           audioContext={avatarAudioContext.current}
           audioStream={remoteAudioStream}
           persona={selectedPersona}
-          sessionActive={Boolean(session)}
+          sessionActive={voiceActive}
         />
         <div className="flex flex-col gap-5 p-5 sm:p-7">
           <header>
@@ -258,14 +317,22 @@ export function AiTutorPanel({ appProfile, onOpenProfile }: AiTutorPanelProps) {
 
           {needsBirthDate ? (
             <ProfileRequired onOpenProfile={onOpenProfile} />
+          ) : connecting ? (
+            <div className="grid justify-items-start gap-3">
+              <p className="flex items-center gap-2 text-sm" role="status"><Loader2 aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />{t("aiTutor.session.connecting")}</p>
+              <Button onClick={() => void finish(attemptRef.current, "aiTutor.session.cancelled")} type="button" variant="outline">{t("aiTutor.session.cancel")}</Button>
+            </div>
           ) : session ? (
             <ActiveSession
               evaluation={evaluation}
               feedbackMode={feedbackMode}
               loading={loading}
-              onClearEvaluation={() => setEvaluation(null)}
+              onClearEvaluation={() => setEvaluations((items) => items.slice(1))}
               onFinish={() => void finish()}
-              onRepeat={() => realtime.current?.repeat()}
+              onRepeat={() => {
+                if (evaluation) realtime.current?.repeat(evaluation.improved, selectedPersona?.accent === "STANDARD_BRITISH" ? "en-GB" : "en-US",
+                  () => setMessage(t("aiTutor.errors.repeat")));
+              }}
               scenario={selectedScenario}
               expiresAt={session.expiresAt}
             />
@@ -289,6 +356,7 @@ export function AiTutorPanel({ appProfile, onOpenProfile }: AiTutorPanelProps) {
               summary={summary}
             />
           )}
+          {resumeAudio ? <Button className="self-start" onClick={resumeAudio} type="button" variant="outline">{t("aiTutor.session.enableSound")}</Button> : null}
           {message ? <p className="rounded-xl bg-muted px-3 py-2 text-sm" role="status">{message}</p> : null}
         </div>
         </div>

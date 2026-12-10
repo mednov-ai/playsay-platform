@@ -40,7 +40,8 @@ export type AiTutorSession = {
   startedAt: string;
   expiresAt?: string | null;
   completedAt?: string;
-  realtime?: { available: boolean; clientSecret?: string; model: string; voice: string };
+  liveUsageConfirmed?: boolean | null;
+  realtime?: { available: boolean; transport?: "CALLS_SDP" | null; model: string; voice: string };
   summary?: { acceptedTurns: number; improvedTurns: number; goalsMet: number; recurringIssues: string[]; recommendedScenarioId: string };
   allowance?: DialogAllowance | null;
 };
@@ -63,9 +64,9 @@ export function createAiTutorSession(input: {
   scenarioId: string;
   feedbackMode: FeedbackMode;
   freeTopic?: string;
-  clientRequestId?: string;
+  clientRequestId: string;
 }) {
-  return apiJson<AiTutorSession>("/api/ai-tutor/sessions", { method: "POST", body: JSON.stringify(input) }, authConfig, 201);
+  return apiJson<AiTutorSession>("/api/ai-tutor/sessions", { method: "POST", signal: AbortSignal.timeout(15_000), body: JSON.stringify({ ...input, transport: "CALLS_SDP" }) }, authConfig, 201);
 }
 
 export function fetchTeacherDialogAllowances() {
@@ -80,13 +81,23 @@ export function grantTeacherDialogCredits(studentUserId: string, quantity: numbe
   );
 }
 
-export function finishAiTutorSession(sessionId: string) {
-  return apiJson<AiTutorSession>(`/api/ai-tutor/sessions/${sessionId}/finish`, { method: "POST" }, authConfig);
+export function finishAiTutorSession(sessionId: string, keepalive = false) {
+  return apiJson<AiTutorSession>(`/api/ai-tutor/sessions/${encodeURIComponent(sessionId)}/finish`, {
+    method: "POST", keepalive, signal: AbortSignal.timeout(12_000),
+  }, authConfig);
 }
 
-export function appendTurnEvaluation(sessionId: string, clientEventId: string, turnEvaluation: TurnEvaluation) {
-  return apiJson<AiTutorSession>(`/api/ai-tutor/sessions/${sessionId}/events`, {
-    method: "POST",
-    body: JSON.stringify({ clientEventId, type: "TURN_EVALUATION", turnEvaluation }),
+export type TutorLiveState = { status: "CONNECTING" | "STARTED" | "CLOSED"; evaluations: TurnEvaluation[] };
+export type TutorConnectResponse = { answerSdp: string; expiresAt: string; allowance: DialogAllowance };
+
+export function connectAiTutorSession(sessionId: string, connectionRequestId: string, offerSdp: string, signal: AbortSignal) {
+  return apiJson<TutorConnectResponse>(`/api/ai-tutor/sessions/${encodeURIComponent(sessionId)}/connect`, {
+    method: "POST", body: JSON.stringify({ connectionRequestId, offerSdp }), signal,
+  }, authConfig);
+}
+
+export function fetchTutorLiveState(sessionId: string, signal: AbortSignal) {
+  return apiJson<TutorLiveState>(`/api/ai-tutor/sessions/${encodeURIComponent(sessionId)}/live-state`, {
+    method: "GET", cache: "no-store", signal,
   }, authConfig);
 }

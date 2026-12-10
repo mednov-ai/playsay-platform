@@ -806,8 +806,8 @@ export const de = {
     },
     evaluation: { accepted: "Angenommen", improve: "Verbessern wir es" },
     summary: { title: "Gespräch beendet", body: "Angenommen: {{accepted}} · Verbessert: {{improved}} · Ziele erreicht: {{goals}}", focus: "Nächster Fokus: {{issues}}" },
-    session: { live: "Gespräch", prompt: "Sprich natürlich. Dein Tutor hört zu.", repeat: "Wiederholen", continue: "Weiter", finish: "Beenden", saved: "Das Gespräch wurde gespeichert.", demoNotice: "Realtime-Sprache ist in dieser Umgebung nicht konfiguriert; die Sitzung ist für die Provider-Aktivierung bereit." },
-    errors: { catalog: "Gesprächsthemen konnten nicht geladen werden.", start: "Das Gespräch konnte nicht gestartet werden.", finish: "Das Gespräch konnte nicht beendet werden.", connection: "Die Sprachverbindung wurde unterbrochen. Beende die Sitzung und starte erneut." },
+    session: { live: "Gespräch", prompt: "Sprich natürlich. Dein Tutor hört zu.", repeat: "Wiederholen", continue: "Weiter", finish: "Beenden", saved: "Das Gespräch wurde gespeichert.", connecting: "Mikrofon und Tutor werden verbunden…", cancel: "Abbrechen", cancelled: "Verbindung abgebrochen.", enableSound: "Ton der Lehrkraft einschalten", unconfirmed: "Das Gespräch ist beendet. Die endgültige Nutzung wird noch bestätigt.", demoNotice: "Die Sprechübung ist derzeit nicht verfügbar." },
+    errors: { catalog: "Gesprächsthemen konnten nicht geladen werden.", start: "Das Gespräch konnte nicht gestartet werden.", finish: "Das Gespräch konnte nicht beendet werden.", microphone: "Erlaube den Mikrofonzugriff im Browser und starte erneut.", eligibility: "Für dieses Konto ist die Sprechübung nicht verfügbar. Wende dich an deine Lehrkraft.", repeat: "Auf diesem Gerät ist keine lokale englische Stimme verfügbar. Lies den korrigierten Satz laut vor.", connection: "Die Sprachverbindung wurde beendet. Du kannst ein neues Gespräch starten." },
   },
   schedule: {
     guestAccess: {

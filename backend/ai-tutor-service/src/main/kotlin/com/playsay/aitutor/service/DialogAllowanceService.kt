@@ -157,6 +157,7 @@ class DialogAllowanceService(
     fun prepareForSession(subject: String, clientRequestId: UUID?): DialogSessionPreparation {
         val candidate = requireUser(subject)
         val locked = users.lockById(candidate.id) ?: throw accessDenied("Learner profile is unavailable")
+        closedRequest(subject, clientRequestId)?.let { return DialogSessionPreparation(existingSession = it) }
         var idempotentSession: ConversationSessionEntity? = null
         sessions.findFirstBySubjectAndStatusOrderByStartedAtDesc(subject, StoredSessionStatus.ACTIVE)
             ?.let { activeSession ->
@@ -189,6 +190,11 @@ class DialogAllowanceService(
         }
         return DialogSessionPreparation(account = account, existingSession = idempotentSession)
     }
+
+    private fun closedRequest(subject: String, requestId: UUID?): ConversationSessionEntity? =
+        requestId?.let { sessions.findBySubjectAndClientRequestId(subject, it) }?.takeIf {
+            it.status != StoredSessionStatus.ACTIVE || !effectiveExpiry(it.startedAt, it.expiresAt).isAfter(clock.instant())
+        }
 
     @Transactional(propagation = Propagation.MANDATORY)
     fun consume(account: DialogCreditAccountEntity, subject: String, sessionId: UUID) {
@@ -329,7 +335,7 @@ class DialogAllowanceService(
         private const val ADMIN_ROLE = "ADMIN"
 
         fun effectiveExpiry(startedAt: Instant, expiresAt: Instant?): Instant =
-            expiresAt ?: startedAt.plus(DIALOG_DURATION)
+            minOf(expiresAt ?: Instant.MAX, startedAt.plus(DIALOG_DURATION))
     }
 }
 

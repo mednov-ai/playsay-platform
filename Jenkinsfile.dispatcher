@@ -275,20 +275,26 @@ spec:
           if (!(maxParallelText ==~ /^[1-4]$/)) {
             error 'MAX_PARALLEL_MODULE_JOBS must be between 1 and 4.'
           }
-          def maxParallelModuleJobs = maxParallelText.toInteger()
+          def requestedParallelism = maxParallelText.toInteger()
+          def maxParallelModuleJobs = Math.min(requestedParallelism, 2)
           def jobs = (env.AFFECTED_JOBS ?: '').split(',').collect { it.trim() }.findAll { it }
           if (jobs.isEmpty()) {
             echo 'No downstream jobs needed for this change.'
             return
           }
 
-          // DEV web smoke uses the live API, collaboration and keyboard services.
-          // Keep it in a separate final batch when any other target is changing.
+          // Run the memory-intensive gateway alone, then run web smoke against the updated services.
+          def gatewayJob = 'playsay-api-gateway-develop'
           def webJob = 'playsay-web-app-develop'
-          def deferDevWeb = env.CI_BRANCH == 'develop' && jobs.size() > 1 && jobs.contains(webJob)
-          def firstJobs = deferDevWeb ? jobs.findAll { it != webJob } : jobs
-          def jobBatches = firstJobs.collate(maxParallelModuleJobs)
-          if (deferDevWeb) {
+          def jobBatches = []
+          if (jobs.contains(gatewayJob)) {
+            jobBatches << [gatewayJob]
+          }
+          def jobsToGroup = jobs.findAll { it != gatewayJob && it != webJob }
+          if (!jobsToGroup.isEmpty()) {
+            jobBatches.addAll(jobsToGroup.collate(maxParallelModuleJobs))
+          }
+          if (jobs.contains(webJob)) {
             jobBatches << [webJob]
           }
 

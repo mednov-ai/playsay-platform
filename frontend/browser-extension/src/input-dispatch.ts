@@ -76,7 +76,7 @@ export function createInputDispatcher({
       const nextMask = pointerButtonMask(input);
       if (nextMask >= 0) session.pressedButtons = nextMask;
     }
-    const trusted = trustedInputCommand(input, viewport, session.pressedButtons ?? 0);
+    const trusted = trustedInputCommand(input, viewport, session.pressedButtons ?? 0, command.frameAspect);
     try {
       await sendCommand(session.targetTabId, trusted.method, trusted.params);
       return finish(inputResult(command, "DISPATCHED", viewport.revision));

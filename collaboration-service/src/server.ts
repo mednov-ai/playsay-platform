@@ -41,6 +41,7 @@ import { assertGameLifecycleUpdate, encodeGameLifecycle, isHtmlGameStopMessage, 
 import { decodeProbe, encodeRecovery, messageRecovery } from "./recoveryProtocol.js";
 
 import { assertWhiteboardSync, loadWhiteboardPolicy, applyWhiteboardCamera, messageWhiteboard, messageWhiteboardPersistence } from "./whiteboardAuthorization.js";
+import { closeAfterAccessFailure } from "./accessCheck.js";
 import { requireMaterialAccess } from "./materialAuthorization.js";
 
 const messageSync = 0;
@@ -161,10 +162,10 @@ async function main(): Promise<void> {
     void rooms.get(claims.yjsDocumentId)?.then(room => {
       if (room.claims.documentId !== claims.documentId) return;
       if (outcome === "saved" && claims.documentKind === "LESSON_WHITEBOARD" && snapshot) {
-        for (const ws of room.connections.keys()) if (ws.readyState === ws.OPEN) sendWhiteboardControl(ws, messageWhiteboardPersistence, { type: "persisted", version: 1, contentEpoch: claims.contentEpoch, stateVector: snapshot.stateVectorBase64, deleteSet: snapshot.deleteSetBase64 });
+        for (const ws of room.connections.keys()) if (isYjsSocket(ws) && ws.readyState === ws.OPEN) sendWhiteboardControl(ws, messageWhiteboardPersistence, { type: "persisted", version: 1, contentEpoch: claims.contentEpoch, stateVector: snapshot.stateVectorBase64, deleteSet: snapshot.deleteSetBase64 });
       } else if (outcome === "saved" && claims.documentKind !== "LESSON_GAME" && snapshot) {
         for (const ws of room.connections.keys()) {
-          sendMaterialPersistence(ws, claims.documentId, snapshot, backpressurePolicy, metrics);
+          if (isYjsSocket(ws)) sendMaterialPersistence(ws, claims.documentId, snapshot, backpressurePolicy, metrics);
         }
       } else if (outcome === "document_invalid") {
         room.invalid = true;
@@ -472,7 +473,7 @@ function bindWebSocket(
       if (checking || ws.readyState !== ws.OPEN) return;
       const claims = connectionClaims.get(ws); if (!claims) { ws.close(1008); return; }
       checking = true;
-      void loadWhiteboardPolicy(whiteboardConfig, claims).catch(() => ws.close(1008, "whiteboard access expired")).finally(() => { checking = false; });
+      void loadWhiteboardPolicy(whiteboardConfig, claims).catch((error: unknown) => closeAfterAccessFailure(ws, error, "whiteboard access expired")).finally(() => { checking = false; });
     }, 5000);
     policyTimer.unref(); ws.once("close", () => clearInterval(policyTimer));
   }
@@ -483,7 +484,7 @@ function bindWebSocket(
       const claims = connectionClaims.get(ws); if (!claims) { ws.close(1008); return; }
       checking = true;
       void requireMaterialAccess(whiteboardConfig, claims)
-        .catch(() => ws.close(1008, "material access expired"))
+        .catch((error: unknown) => closeAfterAccessFailure(ws, error, "material access expired"))
         .finally(() => { checking = false; });
     }, 5_000);
     policyTimer.unref(); ws.once("close", () => clearInterval(policyTimer));
@@ -535,7 +536,7 @@ function enqueueMessage(room: CollaborationRoom, ws: WebSocket, message: RawData
     if (![messageSync, messageAwareness, messageRecovery].includes(bytes[0])) throw new Error("invalid whiteboard channel");
     assertWhiteboardSync(room.doc, bytes, claims, policy);
     processMessage(room, ws, message, bp, externalBp, metrics);
-  }).catch(() => ws.close(1008, "whiteboard update denied")).finally(() => { room.inboundCount--; room.inboundBytes -= queued; });
+  }).catch((error: unknown) => closeAfterAccessFailure(ws, error, "whiteboard update denied")).finally(() => { room.inboundCount--; room.inboundBytes -= queued; });
 }
 
 function processMessage(

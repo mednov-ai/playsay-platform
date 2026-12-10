@@ -26,6 +26,7 @@ const room = {
     handlers.set(event, eventHandlers);
   }),
   remoteParticipants: new Map<string, unknown>(),
+  state: "connected",
 };
 
 vi.mock("@livekit/components-react", () => ({
@@ -69,6 +70,7 @@ describe("useExternalActivitySession", () => {
     room.localParticipant.publishTrack.mockClear();
     room.localParticipant.unpublishTrack.mockClear();
     room.remoteParticipants.clear();
+    room.state = "connected";
     vi.stubGlobal("MediaStream", class {
       constructor(public tracks: MediaStreamTrack[] = []) {}
       getTracks() { return this.tracks; }
@@ -94,6 +96,28 @@ describe("useExternalActivitySession", () => {
     });
     expect(postMessage).not.toHaveBeenCalled();
     postMessage.mockRestore();
+  });
+
+  // LiveKit caches a failed first data publish, so one sent before the room connects blocks all later ones.
+  it.each([
+    [true, "HOST_IDLE"],
+    [false, "REQUEST_STATE"],
+  ] as const)("waits for the room connection before its first data message (host: %s)", (isHost, type) => {
+    room.state = "connecting";
+    const { unmount } = renderHook(() => useExternalActivitySession({
+      blocks: [block],
+      enabled: true,
+      isHost,
+      participantColor: "#ff5c00",
+      participantName: "Participant",
+    }));
+    expect(publishData).not.toHaveBeenCalled();
+
+    room.state = "connected";
+    act(() => emit(RoomEvent.Connected));
+
+    expect(decodedMessages().map((message) => message.type)).toEqual([type]);
+    unmount();
   });
 
   it("uses the 0.1.8 acknowledgement to distinguish extension readiness from detection timeout", async () => {
@@ -265,6 +289,37 @@ describe("useExternalActivitySession", () => {
       type: "INPUT",
       sessionId: "session-1",
     });
+  });
+
+  it("sends a student cursor in a colour that differs from the teacher's", async () => {
+    const teacher = {
+      identity: "teacher",
+      metadata: JSON.stringify({ playsayRole: "TEACHER" }),
+      name: "Teacher",
+      trackPublications: new Map(),
+    };
+    const { result } = renderHook(() => useExternalActivitySession({
+      blocks: [block],
+      enabled: true,
+      isHost: false,
+      participantColor: "#2574ff",
+      participantName: "Student",
+      trustedHostIdentity: "teacher",
+    }));
+    act(() => emit(RoomEvent.DataReceived, new TextEncoder().encode(JSON.stringify({
+      version: 1,
+      type: "HOST_STATE",
+      sessionId: "session-1",
+      blockId: block.id,
+      phase: "ACTIVE",
+      studentsLocked: false,
+      visible: true,
+    })), teacher, undefined, "playsay.external-activity.host.v1"));
+    publishData.mockClear();
+
+    act(() => result.current.sendCursor(0.5, 0.5));
+    await waitFor(() => expect(publishData).toHaveBeenCalledTimes(1));
+    expect(decodedMessages()[0]).toMatchObject({ type: "CURSOR", cursor: { color: "#e04f7a" } });
   });
 
   it("reuses the same event id when uncertain fast-lane delivery falls back to LiveKit", async () => {
@@ -596,6 +651,44 @@ describe("useExternalActivitySession", () => {
     expect(result.current.mediaStream).not.toBeNull();
   });
 
+  it("keeps the host's drag, lock and visibility state when the video track arrives", () => {
+    const publication = {
+      setSubscribed: vi.fn(),
+      track: { mediaStreamTrack: {} as MediaStreamTrack },
+      trackName: "playsay-external-activity-session-1-video",
+    };
+    const teacher = {
+      identity: "teacher",
+      metadata: JSON.stringify({ playsayRole: "TEACHER" }),
+      name: "Teacher",
+      trackPublications: new Map([["video", publication]]),
+    };
+    const { result } = renderHook(() => useExternalActivitySession({
+      blocks: [block],
+      enabled: true,
+      isHost: false,
+      participantColor: "#ff5c00",
+      participantName: "Student",
+      trustedHostIdentity: "teacher",
+    }));
+    act(() => emit(RoomEvent.DataReceived, new TextEncoder().encode(JSON.stringify({
+      version: 1,
+      type: "HOST_STATE",
+      sessionId: "session-1",
+      blockId: block.id,
+      phase: "ACTIVE",
+      studentsLocked: true,
+      visible: false,
+      dragInput: true,
+    })), teacher, undefined, "playsay.external-activity.host.v1"));
+    expect(result.current.active).toMatchObject({ dragInput: true, studentsLocked: true });
+
+    room.remoteParticipants.set("teacher", teacher);
+    act(() => emit(RoomEvent.TrackSubscribed, publication.track, publication, teacher));
+
+    expect(result.current.active).toMatchObject({ dragInput: true, phase: "ACTIVE", studentsLocked: true, visible: false });
+  });
+
   it("explicitly subscribes to a trusted published activity video track", () => {
     const publication = {
       setSubscribed: vi.fn(),
@@ -751,7 +844,7 @@ describe("useExternalActivitySession detection and drag path", () => {
   }
 
   async function activeHost(extensionVersion: string) {
-    const videoTrack = { stop: vi.fn() } as unknown as MediaStreamTrack;
+    const videoTrack = { getSettings: () => ({ height: 1080, width: 1920 }), stop: vi.fn() } as unknown as MediaStreamTrack;
     const stream = {
       getAudioTracks: () => [],
       getTracks: () => [videoTrack],
@@ -764,7 +857,7 @@ describe("useExternalActivitySession detection and drag path", () => {
     act(() => dispatchExtensionEvent({ version: 1, type: "AWAITING_ACTION", sessionId, extensionVersion }));
     act(() => dispatchExtensionEvent({ version: 1, type: "CAPTURE_READY", sessionId, streamId: "stream-1" }));
     await waitFor(() => expect(hook.result.current.active?.phase).toBe("ACTIVE"));
-    return { ...hook, sessionId };
+    return { ...hook, sessionId, videoTrack };
   }
 
   it("probes the page bridge and reports a missing extension within the detection window", async () => {
@@ -813,21 +906,21 @@ describe("useExternalActivitySession detection and drag path", () => {
     unmount();
   });
 
-  it("publishes the activity video for readable text with a lower simulcast layer", async () => {
+  it("publishes smooth activity video that keeps its resolution and has a lower simulcast layer", async () => {
     const { unmount } = await activeHost("0.1.9");
     const [track, options] = room.localParticipant.publishTrack.mock.calls[0] as unknown as [
       { contentHint?: string },
       { degradationPreference?: string; name?: string; screenShareEncoding?: { maxFramerate?: number }; screenShareSimulcastLayers?: Array<{ width: number; height: number; encoding: { maxFramerate?: number } }>; simulcast?: boolean; source?: string },
     ];
-    expect(track.contentHint).toBe("detail");
+    expect(track.contentHint).toBe("motion");
     expect(options).toMatchObject({
       degradationPreference: "maintain-resolution",
-      screenShareEncoding: { maxFramerate: 24 },
+      screenShareEncoding: { maxFramerate: 30 },
       simulcast: true,
       source: "screen_share",
     });
     expect(options.name).toMatch(/^playsay-external-activity-.+-video$/);
-    expect(options.screenShareSimulcastLayers?.map(({ width, height, encoding }) => [width, height, encoding.maxFramerate])).toEqual([[960, 540, 10]]);
+    expect(options.screenShareSimulcastLayers?.map(({ width, height, encoding }) => [width, height, encoding.maxFramerate])).toEqual([[960, 540, 30]]);
     unmount();
   });
 
@@ -852,6 +945,42 @@ describe("useExternalActivitySession detection and drag path", () => {
     act(() => dispatchExtensionEvent({ version: 1, type: "INPUT_RESULT", sessionId, eventId: command!.eventId, result: "DEBUGGER_FAILED" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
     expect(result.current.inputStatus).toBeNull();
+    unmount();
+  });
+
+  it.each([["0.1.9", undefined], ["0.1.10", 1920 / 1080]])("sends the captured frame aspect only to an extension that accepts it (%s)", async (version, aspect) => {
+    const postMessage = vi.spyOn(window, "postMessage");
+    const { result, unmount } = await activeHost(version);
+    postMessage.mockClear();
+    act(() => result.current.sendInput({ type: "pointer", action: "down", x: 10, y: 20, button: "left", clickCount: 1 }));
+    const { command } = postMessage.mock.calls[0]![0] as { command: { frameAspect?: number } };
+    expect(command.frameAspect).toBe(aspect);
+    unmount();
+  });
+
+  it("asks Chrome for a fresh frame after dispatched input, once per burst", async () => {
+    const postMessage = vi.spyOn(window, "postMessage");
+    const { result, unmount, videoTrack } = await activeHost("0.1.10");
+    const copy = { stop: vi.fn() };
+    const clone = vi.fn(() => copy);
+    Object.assign(videoTrack, { clone });
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.useFakeTimers();
+    postMessage.mockClear();
+    act(() => {
+      result.current.sendInput({ type: "key", action: "down", key: "a", text: "a" });
+      result.current.sendInput({ type: "key", action: "up", key: "a", text: "" });
+    });
+    const sessionId = result.current.active!.sessionId;
+    const eventIds = postMessage.mock.calls.map(([data]) => (data as { command: { eventId: string } }).command.eventId);
+    expect(eventIds).toHaveLength(2);
+    act(() => eventIds.forEach((eventId) => dispatchExtensionEvent({ version: 1, type: "INPUT_RESULT", sessionId, eventId, result: "DISPATCHED" })));
+    expect(clone).not.toHaveBeenCalled();
+
+    act(() => { vi.advanceTimersByTime(50); });
+    expect(clone).toHaveBeenCalledTimes(1);
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(copy.stop).toHaveBeenCalledTimes(1);
     unmount();
   });
 

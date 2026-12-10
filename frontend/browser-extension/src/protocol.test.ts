@@ -115,4 +115,12 @@ describe("extension protocol", () => {
       sessions[2],
     ]);
   });
+
+  it("accepts a bounded frame aspect on input commands only", () => {
+    const command = { version: 1, sessionId: "s", nonce: "n" };
+    const input = { ...command, type: "INPUT", eventId: "e", input: { type: "pointer", action: "down", x: 1, y: 1 } };
+    expect(parsePageCommand({ ...input, frameAspect: 16 / 9 })).not.toBeNull();
+    for (const frameAspect of [0, -1, 11, "1.7", null]) expect(parsePageCommand({ ...input, frameAspect })).toBeNull();
+    expect(parsePageCommand({ ...command, type: "STOP", frameAspect: 16 / 9 })).toBeNull();
+  });
 });

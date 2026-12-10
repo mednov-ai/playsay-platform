@@ -1,11 +1,12 @@
 import { CollaborationSuspensionContext } from "../model/collaborationSuspension";
 import { useRoomContext } from "@livekit/components-react";
-import { RoomEvent, Track, VideoPreset, type RemoteParticipant, type RemoteTrack, type RemoteTrackPublication, type TrackPublishOptions } from "livekit-client";
+import { ConnectionState, RoomEvent, Track, VideoPreset, type RemoteParticipant, type RemoteTrack, type RemoteTrackPublication, type TrackPublishOptions } from "livekit-client";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { MaterialEditorBlock, MaterialExternalActivitySync } from "../../materials/model/materialDocument";
 import {
   externalActivityCaptureErrorCode,
   externalActivityCaptureConstraints,
+  externalActivityCursorColor,
   externalActivityCursorTopic,
   externalActivityExtensionChannel,
   externalActivityExtensionErrorCode,
@@ -19,6 +20,7 @@ import {
   externalActivityTrackPrefix,
   externalActivityWireInput,
   extensionSupportsDragPath,
+  extensionSupportsFrameAspect,
   extensionSupportsTrustedInput,
   isCurrentExternalActivityCapture,
   parseExternalActivityMessage,
@@ -35,21 +37,51 @@ import {
 import { createExternalActivityDiagnostics } from "../model/externalActivityDiagnostics";
 
 // Worksheets are text: keep resolution under pressure and give constrained receivers a low layer.
+// Chrome slows the capture itself, and so the teacher's own picture, to the fastest active layer.
+// Often only the low layer is active, so it must keep the full capture frame rate.
 export const externalActivityVideoPublishOptions = {
   degradationPreference: "maintain-resolution",
   screenShareEncoding: {
     maxBitrate: 2_500_000,
-    maxFramerate: 24,
+    maxFramerate: 30,
   },
-  screenShareSimulcastLayers: [new VideoPreset(960, 540, 600_000, 10)],
+  screenShareSimulcastLayers: [new VideoPreset(960, 540, 600_000, 30)],
   simulcast: true,
   videoCodec: "vp8",
 } satisfies TrackPublishOptions;
 
-export const externalActivityVideoContentHint = "detail";
+// With "detail" the encoder dropped more than half of the frames while a page scrolled.
+export const externalActivityVideoContentHint = "motion";
 
 export const externalActivityExtensionDetectionMs = 2_000;
 export const externalActivityExtensionAcknowledgementMs = 10_000;
+
+const frameRefreshDelayMs = 50;
+const frameRefreshHoldMs = 300;
+
+/**
+ * Chrome can drop a tab change painted right after another frame and then send nothing until the next
+ * change. Attaching a new consumer to the captured track makes it deliver the current picture.
+ */
+function requestFreshFrame(track: MediaStreamTrack) {
+  const copy = track.clone();
+  const video = document.createElement("video");
+  video.muted = true;
+  video.srcObject = new MediaStream([copy]);
+  void video.play().catch(() => undefined);
+  window.setTimeout(() => {
+    video.srcObject = null;
+    copy.stop();
+  }, frameRefreshHoldMs);
+}
+
+/**
+ * livekit-client remembers a data publish that failed because the transport did not exist yet and
+ * rejects every later one with the same error, so nothing may be published before the room connects.
+ */
+function roomAcceptsData(state: ConnectionState): boolean {
+  return state === ConnectionState.Connected || state === ConnectionState.SignalReconnecting;
+}
 
 export function useExternalActivitySession({
   blocks,
@@ -86,11 +118,13 @@ export function useExternalActivitySession({
   const activeRef = useRef<ExternalActivityState | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const extensionNonceRef = useRef<string | null>(null);
+  const sendFrameAspectRef = useRef(false);
   const extensionTimerRef = useRef<number | null>(null);
   const detectionTimerRef = useRef<number | null>(null);
   const bridgeSeenRef = useRef(false);
   // Drag-path movement is best effort: no acknowledgement timer, fallback or degraded state.
   const bestEffortEventsRef = useRef(new Set<string>());
+  const frameRefreshTimerRef = useRef<number | null>(null);
   const blocksRef = useRef(blocks);
   const handledInputEventsRef = useRef(new Set<string>());
   const inputResultsRef = useRef(new Map<string, ExternalActivityInputResultCode>());
@@ -109,13 +143,19 @@ export function useExternalActivitySession({
   useEffect(() => { activeRef.current = active; }, [active]);
 
   const publish = useCallback(async (message: ExternalActivityMessage, topic: string, reliable: boolean) => {
-    if (!enabled) return;
+    if (!enabled || !roomAcceptsData(room.state)) return;
     const bytes = new TextEncoder().encode(JSON.stringify(message));
     await room.localParticipant.publishData(bytes, { reliable, topic }).catch(() => undefined);
-  }, [enabled, room.localParticipant]);
+  }, [enabled, room]);
 
   const postExtensionCommand = useCallback((command: Record<string, unknown>) => {
-    window.postMessage({ channel: externalActivityPageChannel, command }, window.location.origin);
+    const settings = command.type === "INPUT" && sendFrameAspectRef.current
+      ? localStreamRef.current?.getVideoTracks()[0]?.getSettings()
+      : undefined;
+    const framed = settings?.width && settings.height
+      ? { ...command, frameAspect: settings.width / settings.height }
+      : command;
+    window.postMessage({ channel: externalActivityPageChannel, command: framed }, window.location.origin);
   }, []);
 
   const broadcastState = useCallback((state: ExternalActivityState) => {
@@ -149,7 +189,18 @@ export function useExternalActivitySession({
     }
   }, []);
 
+  const scheduleFrameRefresh = useCallback(() => {
+    if (frameRefreshTimerRef.current !== null) window.clearTimeout(frameRefreshTimerRef.current);
+    frameRefreshTimerRef.current = window.setTimeout(() => {
+      frameRefreshTimerRef.current = null;
+      const track = localStreamRef.current?.getVideoTracks()[0];
+      if (track) requestFreshFrame(track);
+    }, frameRefreshDelayMs);
+  }, []);
+
   const clearInputTimers = useCallback(() => {
+    if (frameRefreshTimerRef.current !== null) window.clearTimeout(frameRefreshTimerRef.current);
+    frameRefreshTimerRef.current = null;
     pendingInputsRef.current.forEach(({ ackTimer, fallbackTimer }) => {
       window.clearTimeout(ackTimer);
       if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
@@ -507,6 +558,7 @@ export function useExternalActivitySession({
         if (retryTimer !== null) window.clearInterval(retryTimer);
         return;
       }
+      if (!roomAcceptsData(room.state)) return;
       retryCount += 1;
       void publish({ version: 1, type: "REQUEST_STATE", sessionId: "current", blockId: "current" }, externalActivityHostTopic, true);
     }, 1_000);
@@ -515,12 +567,14 @@ export function useExternalActivitySession({
       clearRemoteSession();
       stateResponseReceivedRef.current = false;
     };
+    room.on(RoomEvent.Connected, announceOrRequestState);
     room.on(RoomEvent.ParticipantConnected, announceOrRequestState);
     room.on(RoomEvent.ParticipantDisconnected, handleParticipantDisconnected);
     room.on(RoomEvent.Reconnected, announceOrRequestState);
     announceOrRequestState();
     return () => {
       if (retryTimer !== null) window.clearInterval(retryTimer);
+      room.off(RoomEvent.Connected, announceOrRequestState);
       room.off(RoomEvent.ParticipantConnected, announceOrRequestState);
       room.off(RoomEvent.ParticipantDisconnected, handleParticipantDisconnected);
       room.off(RoomEvent.Reconnected, announceOrRequestState);
@@ -554,14 +608,21 @@ export function useExternalActivitySession({
             publication.setSubscribed(true);
             continue;
           }
+          // The track proves only that the session is active. Lock, visibility and drag support come
+          // from the host state, so keep what is known and ask for it when nothing is.
+          const known = current?.sessionId === sessionId && current.hostIdentity ? current : null;
           const discovered: ExternalActivityState = {
             blockId: block.id,
             sessionId,
             hostIdentity: participant.identity,
             phase: "ACTIVE",
-            studentsLocked: false,
-            visible: true,
+            studentsLocked: known?.studentsLocked ?? false,
+            visible: known?.visible ?? true,
+            ...(known?.dragInput === undefined ? {} : { dragInput: known.dragInput }),
           };
+          if (!known) {
+            void publish({ version: 1, type: "REQUEST_STATE", sessionId: "current", blockId: "current" }, externalActivityHostTopic, true);
+          }
           stateResponseReceivedRef.current = true;
           activeRef.current = discovered;
           setActive(discovered);
@@ -576,7 +637,7 @@ export function useExternalActivitySession({
       room.off(RoomEvent.TrackPublished, discoverPublishedSession);
       room.off(RoomEvent.TrackSubscribed, discoverPublishedSession);
     };
-  }, [enabled, isHost, room, trustedHostIdentity]);
+  }, [enabled, isHost, publish, room, trustedHostIdentity]);
 
   useEffect(() => {
     if (!enabled || !isHost) return undefined;
@@ -596,6 +657,7 @@ export function useExternalActivitySession({
       if (extensionEvent.type === "AWAITING_ACTION" && awaitingAcknowledgement) {
         bridgeSeenRef.current = true;
         clearTimers();
+        sendFrameAspectRef.current = extensionSupportsFrameAspect(extensionEvent.extensionVersion);
         const { errorCode: _previousError, ...settled } = current;
         broadcastState(extensionSupportsTrustedInput(extensionEvent.extensionVersion)
           ? { ...settled, phase: "AWAITING_ACTION", dragInput: extensionSupportsDragPath(extensionEvent.extensionVersion) }
@@ -668,6 +730,7 @@ export function useExternalActivitySession({
         const pending = pendingInputsRef.current.get(eventId);
         inputResultsRef.current.set(eventId, result);
         settleInput(eventId, result, pending?.transport);
+        if (result === "DISPATCHED") scheduleFrameRefresh();
         if (pending?.origin === "participant") {
           broadcastInputResult(current.blockId, current.sessionId, eventId, result);
         }
@@ -885,9 +948,10 @@ export function useExternalActivitySession({
   const sendCursor = useCallback((x: number, y: number) => {
     const current = activeRef.current;
     if (!current || current.phase !== "ACTIVE") return;
+    const color = externalActivityCursorColor(participantColor, isHost);
     if (realtime?.publish({
       blockId: current.blockId,
-      color: participantColor,
+      color,
       identity: room.localParticipant.identity,
       kind: "external-cursor",
       name: participantName,
@@ -900,9 +964,9 @@ export function useExternalActivitySession({
       type: "CURSOR",
       sessionId: current.sessionId,
       blockId: current.blockId,
-      cursor: { x, y, name: participantName, color: participantColor },
+      cursor: { x, y, name: participantName, color },
     }, externalActivityCursorTopic, false);
-  }, [participantColor, participantName, publish, realtime, room.localParticipant.identity]);
+  }, [isHost, participantColor, participantName, publish, realtime, room.localParticipant.identity]);
 
   const reload = useCallback(() => {
     const current = activeRef.current;

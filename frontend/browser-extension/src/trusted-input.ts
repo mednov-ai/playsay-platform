@@ -7,10 +7,17 @@ export type TrustedInputCommand = {
   params: Record<string, unknown>;
 };
 
+/** Chrome performs the action of a non-text key only when the event carries its virtual key code. */
+const virtualKeyCodes: Readonly<Record<string, number>> = {
+  Backspace: 8, Tab: 9, Enter: 13, Escape: 27, PageUp: 33, PageDown: 34, End: 35, Home: 36,
+  ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Delete: 46,
+};
+
 export function trustedInputCommand(
   input: ExternalInput,
   viewport: TrustedViewport,
   pressedButtons = 0,
+  frameAspect?: number,
 ): TrustedInputCommand {
   if (input.type === "key") {
     const params: Record<string, unknown> = {
@@ -19,15 +26,18 @@ export function trustedInputCommand(
       code: input.code ?? "",
       modifiers: input.modifiers ?? 0,
     };
-    if (input.action === "down" && input.text) {
-      params.text = input.text;
-      params.unmodifiedText = input.text;
+    if (Object.hasOwn(virtualKeyCodes, input.key)) params.windowsVirtualKeyCode = virtualKeyCodes[input.key];
+    const text = input.key === "Enter" ? "\r" : input.text;
+    if (input.action === "down" && text) {
+      params.text = text;
+      params.unmodifiedText = text;
     }
     return { method: "Input.dispatchKeyEvent", params };
   }
 
-  const x = coordinate(input.normalizedX, input.x, viewport.width);
-  const y = coordinate(input.normalizedY, input.y, viewport.height);
+  const shown = visibleFraction(viewport, frameAspect);
+  const x = coordinate(withoutBars(input.normalizedX, shown.width), input.x, viewport.width);
+  const y = coordinate(withoutBars(input.normalizedY, shown.height), input.y, viewport.height);
   if (input.type === "scroll") {
     return {
       method: "Input.dispatchMouseEvent",
@@ -60,6 +70,19 @@ export function pointerButtonMask(input: Extract<ExternalInput, { type: "pointer
   if (input.button === "middle") return 4;
   if (input.button === "right") return 2;
   return 1;
+}
+
+/** Tab capture has a fixed frame size: Chrome centres the tab in it and fills the rest with bars. */
+function visibleFraction(viewport: TrustedViewport, frameAspect?: number): TrustedViewport {
+  if (!frameAspect) return { height: 1, width: 1 };
+  const viewportAspect = viewport.width / viewport.height;
+  return viewportAspect < frameAspect
+    ? { height: 1, width: viewportAspect / frameAspect }
+    : { height: frameAspect / viewportAspect, width: 1 };
+}
+
+function withoutBars(normalized: number | undefined, fraction: number): number | undefined {
+  return normalized === undefined ? undefined : (normalized - (1 - fraction) / 2) / fraction;
 }
 
 function coordinate(normalized: number | undefined, fallback: number, extent: number): number {

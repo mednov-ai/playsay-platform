@@ -214,7 +214,43 @@ describe("foreground responsiveness through the connection owner", () => {
     expect(apiMocks.createToken).toHaveBeenCalledTimes(1);
     expect(hook.result.current.status).toBe("error"); hook.unmount();
   });
-  it("stops half-open recovery within the foreground deadline", async () => {
+  it("reports a long outage and still reconnects when the service returns", async () => {
+    vi.spyOn(globalThis.document, "visibilityState", "get").mockReturnValue("visible");
+    apiMocks.createToken.mockResolvedValueOnce(token("wss://example.test/collab"));
+    const hook = renderHook(() => useYjsWorkspace(options));
+    await act(async () => { await Promise.resolve(); });
+    const first = FakeWebSocket.instances[0];
+    act(() => { first.open(); first.emitSync(); });
+    expect(hook.result.current.status).toBe("connected");
+
+    apiMocks.createToken.mockRejectedValue(new ApiError(502, "BAD_GATEWAY", "fixture outage"));
+    act(() => first.emitClose(1013));
+    expect(hook.result.current.status).toBe("reconnecting");
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(hook.result.current.status).toBe("error");
+    for (let second = 0; second < 25; second += 1) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+      expect(hook.result.current.status).toBe("error");
+    }
+
+    apiMocks.createToken.mockResolvedValue(token("wss://example.test/collab"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(13_000); });
+    const recovered = FakeWebSocket.instances.at(-1)!;
+    expect(recovered).not.toBe(first);
+    act(() => { recovered.open(); recovered.emitSync(); });
+    expect(hook.result.current.status).toBe("connected");
+    hook.unmount();
+  });
+  it("does not reconnect after access is revoked", async () => {
+    apiMocks.createToken.mockResolvedValue(token("wss://example.test/collab"));
+    const hook = renderHook(() => useYjsWorkspace(options));
+    await act(async () => { await Promise.resolve(); });
+    act(() => { FakeWebSocket.instances[0].open(); FakeWebSocket.instances[0].emitClose(1008); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    expect(apiMocks.createToken).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.status).toBe("error"); hook.unmount();
+  });
+  it("reports half-open recovery at the foreground deadline and keeps one slow retry", async () => {
     vi.spyOn(globalThis.document, "visibilityState", "get").mockReturnValue("visible");
     apiMocks.createToken.mockResolvedValueOnce(token("wss://example.test/collab")).mockImplementation(()=>new Promise(()=>{}));
     const hook = renderHook(() => useYjsWorkspace(options));
@@ -225,7 +261,9 @@ describe("foreground responsiveness through the connection owner", () => {
     expect(hook.result.current.status).toBe("error");
     const requests=apiMocks.createToken.mock.calls.length;
     await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
-    expect(apiMocks.createToken).toHaveBeenCalledTimes(requests); hook.unmount();
+    const extra=apiMocks.createToken.mock.calls.length-requests;
+    expect(extra).toBeGreaterThan(0); expect(extra).toBeLessThanOrEqual(4);
+    expect(hook.result.current.status).toBe("error"); hook.unmount();
   });
   it("does not send probes to an older server", async () => {
     vi.spyOn(globalThis.document, "visibilityState", "get").mockReturnValue("visible");

@@ -1,6 +1,6 @@
 import { CollaborationSuspensionContext } from "../model/collaborationSuspension";
 import { useRoomContext } from "@livekit/components-react";
-import { RoomEvent, Track, VideoPreset, type RemoteParticipant, type RemoteTrack, type RemoteTrackPublication, type TrackPublishOptions } from "livekit-client";
+import { ConnectionState, RoomEvent, Track, VideoPreset, type RemoteParticipant, type RemoteTrack, type RemoteTrackPublication, type TrackPublishOptions } from "livekit-client";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { MaterialEditorBlock, MaterialExternalActivitySync } from "../../materials/model/materialDocument";
 import {
@@ -51,6 +51,14 @@ export const externalActivityVideoContentHint = "detail";
 
 export const externalActivityExtensionDetectionMs = 2_000;
 export const externalActivityExtensionAcknowledgementMs = 10_000;
+
+/**
+ * livekit-client remembers a data publish that failed because the transport did not exist yet and
+ * rejects every later one with the same error, so nothing may be published before the room connects.
+ */
+function roomAcceptsData(state: ConnectionState): boolean {
+  return state === ConnectionState.Connected || state === ConnectionState.SignalReconnecting;
+}
 
 export function useExternalActivitySession({
   blocks,
@@ -111,10 +119,10 @@ export function useExternalActivitySession({
   useEffect(() => { activeRef.current = active; }, [active]);
 
   const publish = useCallback(async (message: ExternalActivityMessage, topic: string, reliable: boolean) => {
-    if (!enabled) return;
+    if (!enabled || !roomAcceptsData(room.state)) return;
     const bytes = new TextEncoder().encode(JSON.stringify(message));
     await room.localParticipant.publishData(bytes, { reliable, topic }).catch(() => undefined);
-  }, [enabled, room.localParticipant]);
+  }, [enabled, room]);
 
   const postExtensionCommand = useCallback((command: Record<string, unknown>) => {
     const settings = command.type === "INPUT" && sendFrameAspectRef.current
@@ -515,6 +523,7 @@ export function useExternalActivitySession({
         if (retryTimer !== null) window.clearInterval(retryTimer);
         return;
       }
+      if (!roomAcceptsData(room.state)) return;
       retryCount += 1;
       void publish({ version: 1, type: "REQUEST_STATE", sessionId: "current", blockId: "current" }, externalActivityHostTopic, true);
     }, 1_000);
@@ -523,12 +532,14 @@ export function useExternalActivitySession({
       clearRemoteSession();
       stateResponseReceivedRef.current = false;
     };
+    room.on(RoomEvent.Connected, announceOrRequestState);
     room.on(RoomEvent.ParticipantConnected, announceOrRequestState);
     room.on(RoomEvent.ParticipantDisconnected, handleParticipantDisconnected);
     room.on(RoomEvent.Reconnected, announceOrRequestState);
     announceOrRequestState();
     return () => {
       if (retryTimer !== null) window.clearInterval(retryTimer);
+      room.off(RoomEvent.Connected, announceOrRequestState);
       room.off(RoomEvent.ParticipantConnected, announceOrRequestState);
       room.off(RoomEvent.ParticipantDisconnected, handleParticipantDisconnected);
       room.off(RoomEvent.Reconnected, announceOrRequestState);

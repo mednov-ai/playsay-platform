@@ -84,6 +84,8 @@ export function ExternalActivityFrame({ block, sync }: { block: MaterialEditorBl
   const mobileInputRef = useRef<HTMLInputElement | null>(null);
   const retryButtonRef = useRef<HTMLButtonElement | null>(null);
   const lastMoveRef = useRef(0);
+  // Sends the last throttled cursor position, so a fast movement does not end at an older point.
+  const trailingCursorRef = useRef<number | null>(null);
   const buttonHeldRef = useRef(false);
   const heldButtonRef = useRef<"left" | "middle" | "right">("left");
   // Latest held-button position skipped by the move throttle; flushed before the release.
@@ -145,6 +147,13 @@ export function ExternalActivityFrame({ block, sync }: { block: MaterialEditorBl
     }
   }, [active?.errorCode, active?.phase, sync.isHost]);
 
+  const cancelTrailingCursor = useCallback(() => {
+    if (trailingCursorRef.current !== null) window.clearTimeout(trailingCursorRef.current);
+    trailingCursorRef.current = null;
+  }, []);
+
+  useEffect(() => cancelTrailingCursor, [active?.sessionId, cancelTrailingCursor]);
+
   useEffect(() => () => {
     if (wheelFrameRef.current !== null) window.cancelAnimationFrame(wheelFrameRef.current);
     wheelFrameRef.current = null;
@@ -182,7 +191,14 @@ export function ExternalActivityFrame({ block, sync }: { block: MaterialEditorBl
       clickCount: event.detail || 1,
     };
     const now = performance.now();
-    if (action === "move" && now - lastMoveRef.current < externalActivityPointerMoveIntervalMs) {
+    const sinceLastMove = now - lastMoveRef.current;
+    cancelTrailingCursor();
+    if (action === "move" && sinceLastMove < externalActivityPointerMoveIntervalMs) {
+      trailingCursorRef.current = window.setTimeout(() => {
+        trailingCursorRef.current = null;
+        lastMoveRef.current = performance.now();
+        sync.sendCursor(position.normalizedX, position.normalizedY);
+      }, externalActivityPointerMoveIntervalMs - sinceLastMove);
       if (buttonHeldRef.current && dragInput) pendingDragMoveRef.current = { ...input, button: heldButtonRef.current };
       return;
     }

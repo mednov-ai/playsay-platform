@@ -4,6 +4,22 @@ import { pointerButtonMask, trustedInputCommand } from "./trusted-input";
 const viewport = { height: 800, width: 1200 };
 
 describe("trusted input commands", () => {
+  it("maps points on the shown tab, not on the bars Chrome adds around it", () => {
+    const at = (normalizedX: number, normalizedY: number, size: { height: number; width: number }) => {
+      const { x, y } = trustedInputCommand(
+        { type: "pointer", action: "down", x: 0, y: 0, normalizedX, normalizedY }, size, 1, 16 / 9,
+      ).params as { x: number; y: number };
+      return [Math.round(x), Math.round(y)];
+    };
+    const narrow = { height: 900, width: 1200 }; // shown as 1440 of 1920 columns
+    expect(at(240 / 1920, 0.5, narrow)).toEqual([0, 450]);
+    expect(at(600 / 1920, 0.25, narrow)).toEqual([300, 225]);
+    expect(at(0, 0.5, narrow)).toEqual([0, 450]);
+    const wide = { height: 600, width: 1600 }; // shown as 720 of 1080 rows
+    expect(at(0.5, 180 / 1080, wide)).toEqual([800, 0]);
+    expect(at(0.75, 720 / 1080, wide)).toEqual([1200, 450]);
+  });
+
   it("maps normalized clicks to native CDP mouse events", () => {
     const down = { type: "pointer", action: "down", x: 0, y: 0, normalizedX: 0.25, normalizedY: 0.5, button: "left", clickCount: 1 } as const;
     expect(pointerButtonMask(down)).toBe(1);

@@ -155,6 +155,7 @@ export function parseExtensionReady(value: unknown): string | null {
 
 export const minimumTrustedInputExtensionVersion = "0.1.8";
 export const minimumDragPathExtensionVersion = "0.1.9";
+export const minimumFrameAspectExtensionVersion = "0.1.10";
 
 export function extensionSupportsTrustedInput(value: unknown): boolean {
   return extensionVersionAtLeast(value, minimumTrustedInputExtensionVersion);
@@ -163,6 +164,11 @@ export function extensionSupportsTrustedInput(value: unknown): boolean {
 /** Ordered dispatch in 0.1.9 makes forwarding held-button movement safe. */
 export function extensionSupportsDragPath(value: unknown): boolean {
   return extensionVersionAtLeast(value, minimumDragPathExtensionVersion);
+}
+
+/** Older extensions reject an input command that carries the captured frame's aspect ratio. */
+export function extensionSupportsFrameAspect(value: unknown): boolean {
+  return extensionVersionAtLeast(value, minimumFrameAspectExtensionVersion);
 }
 
 function extensionVersionAtLeast(value: unknown, minimumVersion: string): boolean {
@@ -243,7 +249,7 @@ export const externalActivityCaptureBounds = { maxFrameRate: 30, maxHeight: 1080
 
 export function externalActivityCaptureConstraints(streamId: string): MediaStreamConstraints {
   const source = { chromeMediaSource: "tab", chromeMediaSourceId: streamId };
-  // Bounded regardless of the teacher's display size or pixel density; Chrome keeps the aspect ratio.
+  // Bounded regardless of the teacher's display. Chrome letterboxes the tab inside this fixed frame.
   return {
     audio: { mandatory: source } as unknown as MediaTrackConstraints,
     video: { mandatory: { ...source, ...externalActivityCaptureBounds } } as unknown as MediaTrackConstraints,

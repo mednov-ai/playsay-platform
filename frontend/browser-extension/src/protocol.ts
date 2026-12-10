@@ -24,6 +24,8 @@ export type PageCommand = {
   eventId?: string;
   url?: string;
   input?: ExternalInput;
+  /** Width / height of the captured frame, which Chrome letterboxes around the provider tab. */
+  frameAspect?: number;
 };
 
 export const INPUT_RESULT_CODES = [
@@ -74,7 +76,11 @@ export function parsePageCommand(value: unknown): PageCommand | null {
       return null;
     }
   }
-  if (candidate.type === "INPUT" && (!safeToken(candidate.eventId) || !validInput(candidate.input))) return null;
+  if (candidate.type === "INPUT" && (
+    !safeToken(candidate.eventId)
+    || !validInput(candidate.input)
+    || (candidate.frameAspect !== undefined && !validFrameAspect(candidate.frameAspect))
+  )) return null;
   return candidate as PageCommand;
 }
 
@@ -166,7 +172,7 @@ function validInput(input: ExternalInput | undefined): input is ExternalInput {
 
 function commandKeys(type: PageCommand["type"] | undefined): readonly string[] {
   if (type === "PREPARE") return ["version", "type", "sessionId", "nonce", "url"];
-  if (type === "INPUT") return ["version", "type", "sessionId", "nonce", "eventId", "input"];
+  if (type === "INPUT") return ["version", "type", "sessionId", "nonce", "eventId", "input", "frameAspect"];
   return ["version", "type", "sessionId", "nonce"];
 }
 
@@ -196,6 +202,10 @@ function finite(value: unknown): value is number {
 
 function coordinate(value: unknown): value is number {
   return finite(value) && value >= 0;
+}
+
+function validFrameAspect(value: unknown): value is number {
+  return finite(value) && value >= 0.1 && value <= 10;
 }
 
 function normalizedCoordinate(value: unknown): value is number {

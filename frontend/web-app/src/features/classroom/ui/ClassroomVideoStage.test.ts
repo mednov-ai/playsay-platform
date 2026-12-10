@@ -3,7 +3,7 @@ import type { ScheduledLesson } from "../../../shared/api/playsay";
 import {
   classroomCameraSlots,
   groupRosterSlots,
-  rosterFitsColumn,
+  cameraColumnArrangement,
   classroomExternalActivityVideo,
   classroomScreenShareTrack,
   classroomTabletSlots,
@@ -118,13 +118,54 @@ function track(identity: string, isLocal: boolean, source = "camera", trackName?
   } as Parameters<typeof classroomCameraSlots>[0][number];
 }
 
-describe("desktop roster column", () => {
-  it.each([1, 2, 3])("fits exactly %i cards", count => {
-    const height = count * 100 + (count - 1) * 4;
-    expect(rosterFitsColumn(count, 160, height, 4, 80)).toBe(true);
-    expect(rosterFitsColumn(count, 160, height - 1, 4, 80)).toBe(false);
+describe("camera column arrangement", () => {
+  // 320 px wide, 4 px gaps, no minimum height: a full-width card is 200 px tall, two side by side are 158 × 98.75.
+  const arrange = (count: number, height: number, current: Parameters<typeof cameraColumnArrangement>[5] = null) =>
+    cameraColumnArrangement(count, 320, height, 4, 0, current);
+
+  it.each([1, 2, 3])("stacks all %i cards when the full column fits exactly", count => {
+    const height = count * 200 + (count - 1) * 4;
+    expect(arrange(count, height)).toEqual({ stacked: count, columns: 1 });
+    expect(arrange(count, height - 1)?.stacked ?? 0).toBeLessThan(count);
   });
-  it("respects minimum card height", () => {
-    expect(rosterFitsColumn(2, 64, 163, 4, 80)).toBe(false);
+
+  it("stacks the first cards and puts the rest side by side before falling back to a grid", () => {
+    expect(arrange(4, 812)).toEqual({ stacked: 4, columns: 1 });
+    expect(arrange(4, 811)).toEqual({ stacked: 2, columns: 2 });
+    expect(arrange(4, 520)).toEqual({ stacked: 2, columns: 2 });
+  });
+
+  it("keeps the smallest card as large as possible and prefers stacking on a tie", () => {
+    // One full-width card above a row of three (104 px wide) is smaller than the 2 × 2 grid (158 px wide).
+    expect(arrange(4, 300)).toEqual({ stacked: 0, columns: 2 });
+    // One full-width card above two rows of 158 px (405.5 px tall) equals the grid's smallest card, so stacking wins.
+    expect(arrange(4, 406)).toEqual({ stacked: 1, columns: 2 });
+  });
+
+  it("returns null when no arrangement fits so the scrolling grid is used", () => {
+    expect(arrange(1, 199)).toBeNull();
+    expect(cameraColumnArrangement(4, 0, 900, 4, 0)).toBeNull();
+    expect(cameraColumnArrangement(2, 64, 79, 4, 80)).toBeNull();
+  });
+
+  it("respects the minimum card height", () => {
+    expect(cameraColumnArrangement(2, 64, 164, 4, 80)).toEqual({ stacked: 2, columns: 1 });
+    expect(cameraColumnArrangement(2, 64, 163, 4, 80)).toEqual({ stacked: 0, columns: 2 });
+  });
+
+  it("does not oscillate at a fit boundary", () => {
+    // Moving to larger cards needs a 2 px margin; moving to smaller cards happens at once.
+    // Two full-width cards above a row of two need 506.75 px.
+    expect(arrange(4, 508, { stacked: 1, columns: 2 })).toEqual({ stacked: 1, columns: 2 });
+    expect(arrange(4, 509, { stacked: 1, columns: 2 })).toEqual({ stacked: 2, columns: 2 });
+    expect(arrange(4, 506.9, { stacked: 2, columns: 2 })).toEqual({ stacked: 1, columns: 2 });
+    expect(arrange(4, 507, { stacked: 2, columns: 2 })).toEqual({ stacked: 2, columns: 2 });
+    for (const height of [507, 507.4, 508, 507.9]) {
+      expect(arrange(4, height, { stacked: 2, columns: 2 })).toEqual({ stacked: 2, columns: 2 });
+    }
+  });
+
+  it("ignores a current arrangement that no longer matches the roster", () => {
+    expect(arrange(3, 900, { stacked: 2, columns: 2 })).toEqual({ stacked: 3, columns: 1 });
   });
 });

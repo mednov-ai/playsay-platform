@@ -1221,6 +1221,31 @@ main > section:has(.playsay-classroom-shell[data-tablet-floating="true"]) {
   & .playsay-group-learner-grid:not([data-column-fit="true"]) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  /* Individual lesson: both cameras stay one below the other and shrink together when the column is short. */
+  & .playsay-group-learner-grid[data-arrangement="stack"] {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    container-type: size;
+    overflow: hidden;
+  }
+  & .playsay-group-learner-grid[data-arrangement="stack"] > .playsay-video-grid-card {
+    flex: none;
+    width: min(100%, (100cqh - (var(--arrangement-slots) - 1) * .25rem) / var(--arrangement-slots) * 1.6);
+    min-height: 0;
+  }
+  /* Group lesson: the first cards span the width one below the other, the rest share the last rows. */
+  & .playsay-group-learner-grid[data-arrangement="mixed"] {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-content: flex-start;
+  }
+  & .playsay-group-learner-grid[data-arrangement="mixed"] > .playsay-video-grid-card {
+    flex: none;
+    width: calc((100% - (var(--arrangement-columns) - 1) * .25rem) / var(--arrangement-columns));
+  }
+  & .playsay-group-learner-grid[data-arrangement="mixed"] > .playsay-video-grid-card[data-full-row="true"] { width: 100%; }
   & .playsay-classroom-controls { flex: none; flex-wrap: wrap; gap: .25rem; padding-inline: .25rem; }
 }
 
@@ -1262,11 +1287,13 @@ main > section:has(.playsay-classroom-shell[data-tablet-floating="true"]) {
 .playsay-camera-dictionary-button { width: 100%; justify-content: flex-start; }
 /* In an individual desktop lesson the vocabulary fills the rest of the camera column: the add row stays on top,
    the lesson words scroll in between and the link to the full vocabulary stays at the bottom. */
+/* The vocabulary takes only the height left under the cameras: a zero basis keeps its growing word list from
+   shrinking the camera column, and the minimum keeps the add row and the first word visible. */
 .playsay-camera-vocabulary:has(.playsay-inline-vocabulary) {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   flex-direction: column;
-  min-height: 0;
+  min-height: 12rem;
 }
 .playsay-inline-vocabulary {
   display: flex;

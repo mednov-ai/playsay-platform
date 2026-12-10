@@ -82,4 +82,18 @@ describe("trusted input commands", () => {
       },
     });
   });
+
+  it.each([
+    ["Backspace", 8],
+    ["Enter", 13],
+    ["ArrowLeft", 37],
+    ["Delete", 46],
+  ])("gives %s the key code that makes Chrome perform its action", (key, code) => {
+    const down = trustedInputCommand({ type: "key", action: "down", key, code: key, text: "" }, viewport);
+    expect(down.params).toMatchObject({ type: "keyDown", windowsVirtualKeyCode: code });
+    expect(down.params.text).toBe(key === "Enter" ? "\r" : undefined);
+    const up = trustedInputCommand({ type: "key", action: "up", key, code: key, text: "" }, viewport);
+    expect(up.params).toMatchObject({ type: "keyUp", windowsVirtualKeyCode: code });
+    expect(up.params).not.toHaveProperty("text");
+  });
 });

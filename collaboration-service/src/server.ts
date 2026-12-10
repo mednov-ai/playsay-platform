@@ -161,10 +161,10 @@ async function main(): Promise<void> {
     void rooms.get(claims.yjsDocumentId)?.then(room => {
       if (room.claims.documentId !== claims.documentId) return;
       if (outcome === "saved" && claims.documentKind === "LESSON_WHITEBOARD" && snapshot) {
-        for (const ws of room.connections.keys()) if (ws.readyState === ws.OPEN) sendWhiteboardControl(ws, messageWhiteboardPersistence, { type: "persisted", version: 1, contentEpoch: claims.contentEpoch, stateVector: snapshot.stateVectorBase64, deleteSet: snapshot.deleteSetBase64 });
+        for (const ws of room.connections.keys()) if (isYjsSocket(ws) && ws.readyState === ws.OPEN) sendWhiteboardControl(ws, messageWhiteboardPersistence, { type: "persisted", version: 1, contentEpoch: claims.contentEpoch, stateVector: snapshot.stateVectorBase64, deleteSet: snapshot.deleteSetBase64 });
       } else if (outcome === "saved" && claims.documentKind !== "LESSON_GAME" && snapshot) {
         for (const ws of room.connections.keys()) {
-          sendMaterialPersistence(ws, claims.documentId, snapshot, backpressurePolicy, metrics);
+          if (isYjsSocket(ws)) sendMaterialPersistence(ws, claims.documentId, snapshot, backpressurePolicy, metrics);
         }
       } else if (outcome === "document_invalid") {
         room.invalid = true;

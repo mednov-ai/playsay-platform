@@ -114,4 +114,24 @@ describe("createExternalActivityRealtimeClient", () => {
     client.close();
     vi.useRealTimers();
   });
+
+  it("skips a frame it cannot read and keeps the connection", async () => {
+    const received = vi.fn();
+    const client = createExternalActivityRealtimeClient({ getUrl: async () => "ws://localhost/collab/ws" });
+    const release = client.acquire(received);
+    await Promise.resolve();
+    const socket = sockets[0]!;
+    socket.open();
+    const close = vi.spyOn(socket, "close");
+
+    // Older collaboration services also send document save notices to this channel.
+    socket.onmessage?.({ data: new Uint8Array([6, 2, 123, 125]).buffer });
+    socket.onmessage?.({ data: new Uint8Array(new TextEncoder().encode(JSON.stringify(inputMessage))).buffer });
+
+    expect(close).not.toHaveBeenCalled();
+    expect(received).toHaveBeenCalledOnce();
+    expect(received).toHaveBeenCalledWith(inputMessage);
+    release();
+    client.close();
+  });
 });

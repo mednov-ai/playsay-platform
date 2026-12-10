@@ -47,12 +47,14 @@ export function createExternalActivityRealtimeClient({
       socket = next;
       next.onmessage = (event) => {
         if (suspended || socket !== next || !(event.data instanceof ArrayBuffer)) return;
+        let message: ExternalActivityRealtimeMessage;
         try {
-          const message = decodeExternalActivityRealtimeFrame(event.data);
-          subscribers.forEach((subscriber) => subscriber(message));
+          message = decodeExternalActivityRealtimeFrame(event.data);
         } catch {
-          next.close(1003, "invalid realtime frame");
+          // Older collaboration services also send document save notices here; they are not for us.
+          return;
         }
+        subscribers.forEach((subscriber) => subscriber(message));
       };
       next.onopen = () => { reconnectAttempt = 0; };
       next.onclose = () => {

@@ -1,5 +1,6 @@
 import * as decoding from "lib0/decoding";
 import * as Y from "yjs";
+import { AccessCheckUnavailableError, requestAccessPolicy } from "./accessCheck.js";
 import type { CollaborationClaims } from "./rooms.js";
 
 export const messageWhiteboard = 5;
@@ -7,13 +8,12 @@ export const messageWhiteboardPersistence = 6;
 export interface WhiteboardPolicy { canManage: boolean; canDraw: boolean; contentEpoch: number; controlRevision: number }
 
 export async function loadWhiteboardPolicy(config: { playsayApiBaseUrl: string; collaborationServiceToken: string }, claims: CollaborationClaims): Promise<WhiteboardPolicy> {
-  const response = await fetch(new URL(`/internal/whiteboards/${claims.documentId}/policy`, config.playsayApiBaseUrl), {
-    method: "POST", signal: AbortSignal.timeout(5000),
-    headers: { "content-type": "application/json", "x-playsay-collaboration-service-token": config.collaborationServiceToken },
-    body: JSON.stringify({ subject: claims.subject, contentEpoch: claims.contentEpoch }),
-  });
-  if (!response.ok) { await response.body?.cancel(); throw new Error("whiteboard access unavailable"); }
-  const policy = await response.json() as WhiteboardPolicy;
+  const response = await requestAccessPolicy(
+    config,
+    `/internal/whiteboards/${claims.documentId}/policy`,
+    { subject: claims.subject, contentEpoch: claims.contentEpoch },
+  );
+  const policy = await response.json().catch(() => { throw new AccessCheckUnavailableError("access check failed"); }) as WhiteboardPolicy;
   if (policy.contentEpoch !== claims.contentEpoch || typeof policy.canManage !== "boolean" || typeof policy.canDraw !== "boolean" || !Number.isSafeInteger(policy.controlRevision) || policy.controlRevision < 0) throw new Error("invalid whiteboard policy");
   return policy;
 }

@@ -146,6 +146,8 @@ export function useYjsWorkspace({
     let connectInFlight = false;
     let generation = 0;
     let terminal = false;
+    // The outage was already reported: keep retrying without hiding the notice.
+    let overdue = false;
     let recoveryDeadline: number | null = null;
     let probeTimer: number | null = null;
     let probeNonce: string | null = null;
@@ -235,17 +237,21 @@ export function useYjsWorkspace({
     const armRecoveryDeadline = () => {
       if (recoveryDeadline === null && navigator.onLine && globalThis.document.visibilityState === "visible") {
         recoveryDeadline = window.setTimeout(() => {
-          terminal = true; generation += 1; connectInFlight = false;
-          clearReconnectTimer(); clearProbe();
-          retireSocket(socketRef.current); socketRef.current = null; runtime.setSocket(null);
+          recoveryDeadline = null; overdue = true;
           setStatus("error");
+          // Nothing is stuck when the next attempt is already planned.
+          if (reconnectTimer !== null) return;
+          generation += 1; connectInFlight = false;
+          clearProbe();
+          retireSocket(socketRef.current); socketRef.current = null; runtime.setSocket(null);
+          scheduleReconnect();
         }, 30_000);
       }
     };
     const scheduleReconnect = () => {
       if (disposed || terminal || reconnectTimer !== null) return;
       armRecoveryDeadline();
-      setStatus("reconnecting");
+      if (!overdue) setStatus("reconnecting");
       setReconnectCount((current) => current + 1);
       const delay = realtimeReconnectDelayMs(reconnectAttempt);
       reconnectAttempt += 1;
@@ -277,7 +283,10 @@ export function useYjsWorkspace({
       const attemptGeneration = ++generation;
       let tokenTimer: number | null = null;
       clearReconnectTimer();
-      setStatus(reconnectAttempt === 0 ? "connecting" : "reconnecting");
+      if (overdue) {
+        // Each attempt after the notice gets the whole limit, so an earlier one cannot cut it short.
+        clearDeadline(); armRecoveryDeadline();
+      } else setStatus(reconnectAttempt === 0 ? "connecting" : "reconnecting");
       try {
         const tokenResponse = await Promise.race([
           createCollaborationDocumentToken(document.lessonId, document.id),
@@ -325,7 +334,7 @@ export function useYjsWorkspace({
               }
               runtime.handleSocketMessage(event.data);
               if (event.data instanceof ArrayBuffer && new Uint8Array(event.data)[0] === 0) {
-                reconnectAttempt = 0; clearDeadline(); setStatus("connected");
+                reconnectAttempt = 0; overdue = false; clearDeadline(); setStatus("connected");
               }
             } catch { socket.close(); }
           }
@@ -399,7 +408,7 @@ export function useYjsWorkspace({
     };
     retryConnectionRef.current = () => {
       if (disposed) return;
-      terminal = false; generation += 1; connectInFlight = false;
+      terminal = false; overdue = false; generation += 1; connectInFlight = false;
       clearProbe(); clearDeadline(); clearReconnectTimer();
       retireSocket(socketRef.current); socketRef.current = null; runtime.setSocket(null);
       void connect();

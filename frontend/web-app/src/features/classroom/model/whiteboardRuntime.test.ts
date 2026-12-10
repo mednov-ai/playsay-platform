@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
+// @vitest-environment-options { "url": "http://localhost/" }
 import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 vi.mock("../../../shared/api/collaboration",()=>({createCollaborationDocumentToken:vi.fn()}));
 import { createCollaborationDocumentToken } from "../../../shared/api/collaboration";
+import { ApiError } from "../../../shared/api/errors";
 import { WhiteboardRuntime, isWhiteboardStatePersisted } from "./whiteboardRuntime";
 import type { LessonWhiteboard } from "../../../shared/api/whiteboard";
 const board={id:'board',lessonId:'lesson',contentEpoch:0,document:{id:'doc',yjsDocumentId:'room',snapshot:null},canManage:true} as unknown as LessonWhiteboard;
@@ -23,6 +25,15 @@ describe("retained board runtime",()=>{
   const runtime=new WhiteboardRuntime(board,'teacher','Teacher');runtime.activate();
   try { await vi.advanceTimersByTimeAsync(10001);expect(runtime.getSnapshot().status).toBe('unsupported'); }
   finally { runtime.dispose();vi.useRealTimers();vi.unstubAllGlobals(); }
+ });
+ it.each([[502, 4], [403, 1]])("after a %s answer asks for board access %s time(s)", async (status, requests) => {
+  vi.useFakeTimers();vi.mocked(createCollaborationDocumentToken).mockReset().mockRejectedValue(new ApiError(status,"FIXTURE","fixture"));
+  const runtime=new WhiteboardRuntime(board,'teacher','Teacher');runtime.activate();
+  try {
+   await vi.advanceTimersByTimeAsync(7500);
+   expect(createCollaborationDocumentToken).toHaveBeenCalledTimes(requests);expect(runtime.getSnapshot().status).toBe('error');
+   runtime.pause();await vi.advanceTimersByTimeAsync(60000);expect(createCollaborationDocumentToken).toHaveBeenCalledTimes(requests);
+  } finally { runtime.dispose();vi.useRealTimers(); }
  });
  it("rejects an oversized or out-of-world edit while leaving existing drawings and undo intact",()=>{
   const runtime=new WhiteboardRuntime(board,'teacher','Teacher');runtime.patch('text',text);

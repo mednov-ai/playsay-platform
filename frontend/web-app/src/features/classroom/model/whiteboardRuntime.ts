@@ -4,6 +4,7 @@ import * as decoding from "lib0/decoding";
 import * as sync from "y-protocols/sync";
 import * as awarenessProtocol from "y-protocols/awareness";
 import { createCollaborationDocumentToken } from "../../../shared/api/collaboration";
+import { ApiError } from "../../../shared/api/errors";
 import type { LessonWhiteboard, WhiteboardRegion } from "../../../shared/api/whiteboard";
 import type { AnnotationElement } from "./annotation";
 
@@ -18,6 +19,13 @@ const encodeControl = (type: number, value: unknown) => {
   const e = encoding.createEncoder(); encoding.writeVarUint(e, type); encoding.writeVarString(e, JSON.stringify(value)); return encoding.toUint8Array(e);
 };
 function fromBase64(value: string): Uint8Array { return Uint8Array.from(atob(value), c => c.charCodeAt(0)); }
+
+class WrongBoardContextError extends Error {}
+/** A refusal or another board is final; an unreachable or failing API is worth another attempt. */
+function isFinalAdmissionError(caught: unknown): boolean {
+  if (caught instanceof ApiError) return caught.status >= 400 && caught.status < 500 && caught.status !== 408 && caught.status !== 429;
+  return caught instanceof WrongBoardContextError;
+}
 
 /** The runtime survives surface switches; a socket is attached only while this board is active. */
 export class WhiteboardRuntime {
@@ -117,7 +125,7 @@ export class WhiteboardRuntime {
       const token = await Promise.race([createCollaborationDocumentToken(this.board.lessonId, this.board.document.id), new Promise<never>((_, reject) => { this.probeTimer = setTimeout(() => reject(new Error("timeout")), 5000); })]);
       if (this.probeTimer) clearTimeout(this.probeTimer);
       if (!this.active || generation !== this.generation) return;
-      if (token.documentId !== this.board.document.id || token.yjsDocumentId !== this.board.document.yjsDocumentId) throw new Error("wrong board context");
+      if (token.documentId !== this.board.document.id || token.yjsDocumentId !== this.board.document.yjsDocumentId) throw new WrongBoardContextError();
       const url = new URL(token.websocketUrl, `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}`);
       url.searchParams.set("room", token.yjsDocumentId); url.searchParams.set("token", token.token);
       const socket = new WebSocket(url); this.socket = socket; socket.binaryType = "arraybuffer";
@@ -160,11 +168,19 @@ export class WhiteboardRuntime {
       socket.onclose = event => {
         if (!this.active || generation !== this.generation) return;
         this.socket = null; if (this.recoveryTimer) clearTimeout(this.recoveryTimer); this.recoveryTimer = null; this.recoveryNonce = null; this.refresh(this.state.status === "unsupported" ? "unsupported" : "error");
-        if (![1003, 1008, 4404, 4409].includes(event.code) && this.failures++ < 8) this.retryTimer = setTimeout(() => void this.connect(), Math.min(30000, 500 * 2 ** this.failures));
+        if (![1003, 1008, 4404, 4409].includes(event.code)) this.scheduleRetry();
         if (event.code === 4404) window.dispatchEvent(new CustomEvent("honey-whiteboard-changed", { detail: this.board.lessonId }));
       };
       socket.onerror = () => this.refresh("error");
-    } catch { if (generation === this.generation) this.refresh("error"); }
+    } catch (caught) {
+      if (generation !== this.generation) return;
+      if (this.probeTimer) clearTimeout(this.probeTimer);
+      this.refresh("error");
+      if (!isFinalAdmissionError(caught)) this.scheduleRetry();
+    }
+  }
+  private scheduleRetry() {
+    if (this.active && this.failures++ < 8) this.retryTimer = setTimeout(() => void this.connect(), Math.min(30000, 500 * 2 ** this.failures));
   }
 
   private scheduleProbe() { this.recoveryTimer = setTimeout(() => { this.recoveryTimer = null; this.probe(); }, 20000); }

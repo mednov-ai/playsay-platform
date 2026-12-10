@@ -18,14 +18,17 @@ let child: ChildProcess | undefined;
 let port: number;
 let documents: Set<string>;
 let policyAllowed: boolean;
+let policyFailure: number | "drop" | null;
 const sockets: WebSocket[] = [];
 
 beforeEach(async () => {
   documents = new Set(["document-fixture"]);
   policyAllowed = true;
+  policyFailure = null;
   api = http.createServer((req, res) => {
     if (req.url?.startsWith("/internal/collaboration-documents/")) {
-      res.writeHead(policyAllowed ? 204 : 403); res.end(); return;
+      if (policyFailure === "drop") { req.socket.destroy(); return; }
+      res.writeHead(policyFailure ?? (policyAllowed ? 204 : 403)); res.end(); return;
     }
     const id = req.url?.split("/")[5] ?? "";
     res.writeHead(documents.has(id) ? 200 : 404, { "content-type": "application/json" });
@@ -100,6 +103,15 @@ describe("real collaboration admission and recovery protocol", () => {
       denied.once("error", reject);
     });
     expect(response).toBe(403);
+  }, 10_000);
+  it.each([503, "drop"] as const)("asks the participant to reconnect when access cannot be checked (%s)", async (failure) => {
+    const socket = await connect(); await waitControl(socket, "hello");
+    const closed = once(socket, "close");
+    policyFailure = failure;
+    expect((await closed)[0]).toBe(1013);
+    policyFailure = null;
+    const again = await connect();
+    expect((await waitControl(again, "hello")).liveness).toBe(true);
   }, 10_000);
   it("acknowledges negotiated probes and rejects a burst", async () => {
     const socket = await connect(); await waitControl(socket, "hello");

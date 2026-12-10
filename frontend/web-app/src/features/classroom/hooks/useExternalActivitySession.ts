@@ -1,6 +1,6 @@
 import { CollaborationSuspensionContext } from "../model/collaborationSuspension";
 import { useRoomContext } from "@livekit/components-react";
-import { RoomEvent, Track, type RemoteParticipant, type RemoteTrack, type RemoteTrackPublication, type TrackPublishOptions } from "livekit-client";
+import { RoomEvent, Track, VideoPreset, type RemoteParticipant, type RemoteTrack, type RemoteTrackPublication, type TrackPublishOptions } from "livekit-client";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { MaterialEditorBlock, MaterialExternalActivitySync } from "../../materials/model/materialDocument";
 import {
@@ -17,10 +17,13 @@ import {
   externalActivityParticipantPhase,
   externalActivityTrackName,
   externalActivityTrackPrefix,
+  externalActivityWireInput,
+  extensionSupportsDragPath,
   extensionSupportsTrustedInput,
   isCurrentExternalActivityCapture,
   parseExternalActivityMessage,
   parseExtensionEvent,
+  parseExtensionReady,
   participantCanHostExternalActivity,
   type ExternalActivityBlock,
   type ExternalActivityInput,
@@ -31,15 +34,22 @@ import {
 } from "../model/externalActivityProtocol";
 import { createExternalActivityDiagnostics } from "../model/externalActivityDiagnostics";
 
+// Worksheets are text: keep resolution under pressure and give constrained receivers a low layer.
 export const externalActivityVideoPublishOptions = {
-  degradationPreference: "maintain-framerate",
+  degradationPreference: "maintain-resolution",
   screenShareEncoding: {
     maxBitrate: 2_500_000,
-    maxFramerate: 30,
+    maxFramerate: 24,
   },
-  simulcast: false,
+  screenShareSimulcastLayers: [new VideoPreset(960, 540, 600_000, 10)],
+  simulcast: true,
   videoCodec: "vp8",
 } satisfies TrackPublishOptions;
+
+export const externalActivityVideoContentHint = "detail";
+
+export const externalActivityExtensionDetectionMs = 2_000;
+export const externalActivityExtensionAcknowledgementMs = 10_000;
 
 export function useExternalActivitySession({
   blocks,
@@ -77,6 +87,10 @@ export function useExternalActivitySession({
   const localStreamRef = useRef<MediaStream | null>(null);
   const extensionNonceRef = useRef<string | null>(null);
   const extensionTimerRef = useRef<number | null>(null);
+  const detectionTimerRef = useRef<number | null>(null);
+  const bridgeSeenRef = useRef(false);
+  // Drag-path movement is best effort: no acknowledgement timer, fallback or degraded state.
+  const bestEffortEventsRef = useRef(new Set<string>());
   const blocksRef = useRef(blocks);
   const handledInputEventsRef = useRef(new Set<string>());
   const inputResultsRef = useRef(new Map<string, ExternalActivityInputResultCode>());
@@ -115,12 +129,24 @@ export function useExternalActivitySession({
       phase: externalActivityParticipantPhase(state.phase),
       studentsLocked: state.studentsLocked,
       visible: state.visible,
+      ...(state.dragInput === undefined ? {} : { dragInput: state.dragInput }),
     }, externalActivityHostTopic, true);
   }, [publish]);
 
   const clearTimers = useCallback(() => {
     if (extensionTimerRef.current !== null) window.clearTimeout(extensionTimerRef.current);
     extensionTimerRef.current = null;
+    if (detectionTimerRef.current !== null) window.clearTimeout(detectionTimerRef.current);
+    detectionTimerRef.current = null;
+  }, []);
+
+  const rememberBestEffort = useCallback((eventId: string) => {
+    const events = bestEffortEventsRef.current;
+    events.add(eventId);
+    if (events.size > 500) {
+      const oldest = events.values().next().value;
+      if (oldest) events.delete(oldest);
+    }
   }, []);
 
   const clearInputTimers = useCallback(() => {
@@ -192,12 +218,27 @@ export function useExternalActivitySession({
       return;
     }
     if (handledInputEventsRef.current.has(message.eventId)) return;
+    const dragMove = message.input.type === "pointer" && message.input.action === "move";
+    if (dragMove && !activeRef.current?.dragInput) return;
     handledInputEventsRef.current.add(message.eventId);
     if (handledInputEventsRef.current.size > 500) {
       const oldest = handledInputEventsRef.current.values().next().value;
       if (oldest) handledInputEventsRef.current.delete(oldest);
     }
     const nonce = extensionNonceRef.current;
+    if (dragMove) {
+      if (!nonce) return;
+      rememberBestEffort(message.eventId);
+      postExtensionCommand({
+        version: 1,
+        type: "INPUT",
+        sessionId: message.sessionId,
+        nonce,
+        eventId: message.eventId,
+        input: externalActivityWireInput(message.input),
+      });
+      return;
+    }
     if (!nonce) {
       inputResultsRef.current.set(message.eventId, "STALE_SESSION");
       broadcastInputResult(message.blockId, message.sessionId, message.eventId, "STALE_SESSION");
@@ -215,9 +256,9 @@ export function useExternalActivitySession({
       sessionId: message.sessionId,
       nonce,
       eventId: message.eventId,
-      input: message.input,
+      input: externalActivityWireInput(message.input),
     });
-  }, [broadcastInputResult, postExtensionCommand, settleInput]);
+  }, [broadcastInputResult, postExtensionCommand, rememberBestEffort, settleInput]);
 
   const clearRemoteTrackLossTimer = useCallback(() => {
     if (remoteTrackLossTimerRef.current !== null) window.clearTimeout(remoteTrackLossTimerRef.current);
@@ -276,6 +317,7 @@ export function useExternalActivitySession({
     const generation = ++sessionGenerationRef.current;
     const nonce = crypto.randomUUID();
     extensionNonceRef.current = nonce;
+    bridgeSeenRef.current = false;
     const next: ExternalActivityState = {
       blockId,
       sessionId,
@@ -285,7 +327,21 @@ export function useExternalActivitySession({
       visible: true,
     };
     broadcastState(next);
+    postExtensionCommand({ version: 1, type: "PING" });
     postExtensionCommand({ version: 1, type: "PREPARE", sessionId, nonce, url: block.url });
+    // No bridge answer on this page within the detection window: the extension is missing,
+    // disabled, or was installed after the lesson page loaded.
+    detectionTimerRef.current = window.setTimeout(() => {
+      detectionTimerRef.current = null;
+      if (
+        !bridgeSeenRef.current
+        && sessionGenerationRef.current === generation
+        && activeRef.current?.sessionId === sessionId
+        && activeRef.current.phase === "OPENING_PROVIDER"
+      ) {
+        broadcastState({ ...next, phase: "ERROR", errorCode: "EXTENSION_NOT_DETECTED" });
+      }
+    }, externalActivityExtensionDetectionMs);
     extensionTimerRef.current = window.setTimeout(() => {
       if (
         sessionGenerationRef.current === generation
@@ -294,7 +350,7 @@ export function useExternalActivitySession({
       ) {
         broadcastState({ ...next, phase: "ERROR", errorCode: "EXTENSION_NOT_DETECTED" });
       }
-    }, 10_000);
+    }, externalActivityExtensionAcknowledgementMs);
   }, [broadcastState, clearTimers, isHost, postExtensionCommand, room.localParticipant.identity, stopHostSession]);
 
   useEffect(() => {
@@ -387,6 +443,7 @@ export function useExternalActivitySession({
           studentsLocked: Boolean(message.studentsLocked),
           errorCode: message.errorCode,
           visible: message.visible !== false,
+          dragInput: message.dragInput === true,
         };
         activeRef.current = nextState;
         setActive(nextState);
@@ -525,15 +582,24 @@ export function useExternalActivitySession({
     if (!enabled || !isHost) return undefined;
     const handleExtensionEvent = (event: MessageEvent) => {
       if (event.source !== window || event.origin !== window.location.origin || event.data?.channel !== externalActivityExtensionChannel) return;
+      if (parseExtensionReady(event.data.event) !== null) {
+        bridgeSeenRef.current = true;
+        return;
+      }
       const current = activeRef.current;
       if (!current) return;
       const extensionEvent = parseExtensionEvent(event.data.event, current.sessionId);
       if (!extensionEvent) return;
-      if (extensionEvent.type === "AWAITING_ACTION" && current.phase === "OPENING_PROVIDER") {
+      const awaitingAcknowledgement = current.phase === "OPENING_PROVIDER"
+        // A slow extension can acknowledge after the detection window; recover the same session.
+        || (current.phase === "ERROR" && current.errorCode === "EXTENSION_NOT_DETECTED");
+      if (extensionEvent.type === "AWAITING_ACTION" && awaitingAcknowledgement) {
+        bridgeSeenRef.current = true;
         clearTimers();
+        const { errorCode: _previousError, ...settled } = current;
         broadcastState(extensionSupportsTrustedInput(extensionEvent.extensionVersion)
-          ? { ...current, phase: "AWAITING_ACTION" }
-          : { ...current, phase: "ERROR", errorCode: "EXTENSION_UPDATE_REQUIRED" });
+          ? { ...settled, phase: "AWAITING_ACTION", dragInput: extensionSupportsDragPath(extensionEvent.extensionVersion) }
+          : { ...settled, phase: "ERROR", errorCode: "EXTENSION_UPDATE_REQUIRED" });
       } else if (extensionEvent.type === "CAPTURE_READY") {
         const generation = sessionGenerationRef.current;
         if (extensionTimerRef.current !== null) window.clearTimeout(extensionTimerRef.current);
@@ -556,7 +622,7 @@ export function useExternalActivitySession({
             const video = stream.getVideoTracks()[0];
             const audio = stream.getAudioTracks()[0];
             if (video) {
-              video.contentHint = "motion";
+              video.contentHint = externalActivityVideoContentHint;
               await room.localParticipant.publishTrack(video, {
                 ...externalActivityVideoPublishOptions,
                 name: externalActivityTrackName(current.sessionId, "video"),
@@ -597,6 +663,7 @@ export function useExternalActivitySession({
           });
       } else if (extensionEvent.type === "INPUT_RESULT") {
         const eventId = String(extensionEvent.eventId);
+        if (bestEffortEventsRef.current.delete(eventId)) return;
         const result = extensionEvent.result as ExternalActivityInputResultCode;
         const pending = pendingInputsRef.current.get(eventId);
         inputResultsRef.current.set(eventId, result);
@@ -738,11 +805,37 @@ export function useExternalActivitySession({
     }
   }, [clearRemoteSession, isHost, stopHostSession]);
 
-  const sendInput = useCallback((input: ExternalActivityInput) => {
+  const sendInput = useCallback((surfaceInput: ExternalActivityInput) => {
     if (suspendedRef.current) return;
+    const input = externalActivityWireInput(surfaceInput);
     const current = activeRef.current;
     if (!current || current.phase !== "ACTIVE") return;
     const eventId = crypto.randomUUID();
+    if (input.type === "pointer" && input.action === "move") {
+      if (!current.dragInput) return;
+      if (isHost) {
+        const nonce = extensionNonceRef.current;
+        if (!nonce) return;
+        rememberBestEffort(eventId);
+        postExtensionCommand({ version: 1, type: "INPUT", sessionId: current.sessionId, nonce, eventId, input });
+        return;
+      }
+      const sent = realtime?.publish({
+        blockId: current.blockId,
+        eventId,
+        input,
+        kind: "external-input",
+        sessionId: current.sessionId,
+      }) === true;
+      if (!sent) {
+        void publish(
+          { version: 1, type: "INPUT", sessionId: current.sessionId, blockId: current.blockId, eventId, input },
+          externalActivityInputTopic,
+          externalActivityInputReliable(input),
+        );
+      }
+      return;
+    }
     const ackTimer = window.setTimeout(() => {
       const pending = pendingInputsRef.current.get(eventId);
       settleInput(eventId, "ACK_TIMEOUT", pending?.transport);
@@ -787,7 +880,7 @@ export function useExternalActivitySession({
         sendLiveKitFallback();
       }
     }
-  }, [isHost, postExtensionCommand, publish, realtime, settleInput]);
+  }, [isHost, postExtensionCommand, publish, realtime, rememberBestEffort, settleInput]);
 
   const sendCursor = useCallback((x: number, y: number) => {
     const current = activeRef.current;

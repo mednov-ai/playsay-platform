@@ -6,6 +6,7 @@ import type { MaterialEditorBlock, MaterialExternalActivitySync } from "../../ma
 import {
   externalActivityCaptureErrorCode,
   externalActivityCaptureConstraints,
+  externalActivityCursorColor,
   externalActivityCursorTopic,
   externalActivityExtensionChannel,
   externalActivityExtensionErrorCode,
@@ -36,18 +37,21 @@ import {
 import { createExternalActivityDiagnostics } from "../model/externalActivityDiagnostics";
 
 // Worksheets are text: keep resolution under pressure and give constrained receivers a low layer.
+// Chrome slows the capture itself, and so the teacher's own picture, to the fastest active layer.
+// Often only the low layer is active, so it must keep the full capture frame rate.
 export const externalActivityVideoPublishOptions = {
   degradationPreference: "maintain-resolution",
   screenShareEncoding: {
     maxBitrate: 2_500_000,
-    maxFramerate: 24,
+    maxFramerate: 30,
   },
-  screenShareSimulcastLayers: [new VideoPreset(960, 540, 600_000, 10)],
+  screenShareSimulcastLayers: [new VideoPreset(960, 540, 600_000, 30)],
   simulcast: true,
   videoCodec: "vp8",
 } satisfies TrackPublishOptions;
 
-export const externalActivityVideoContentHint = "detail";
+// With "detail" the encoder dropped more than half of the frames while a page scrolled.
+export const externalActivityVideoContentHint = "motion";
 
 export const externalActivityExtensionDetectionMs = 2_000;
 export const externalActivityExtensionAcknowledgementMs = 10_000;
@@ -944,9 +948,10 @@ export function useExternalActivitySession({
   const sendCursor = useCallback((x: number, y: number) => {
     const current = activeRef.current;
     if (!current || current.phase !== "ACTIVE") return;
+    const color = externalActivityCursorColor(participantColor, isHost);
     if (realtime?.publish({
       blockId: current.blockId,
-      color: participantColor,
+      color,
       identity: room.localParticipant.identity,
       kind: "external-cursor",
       name: participantName,
@@ -959,9 +964,9 @@ export function useExternalActivitySession({
       type: "CURSOR",
       sessionId: current.sessionId,
       blockId: current.blockId,
-      cursor: { x, y, name: participantName, color: participantColor },
+      cursor: { x, y, name: participantName, color },
     }, externalActivityCursorTopic, false);
-  }, [participantColor, participantName, publish, realtime, room.localParticipant.identity]);
+  }, [isHost, participantColor, participantName, publish, realtime, room.localParticipant.identity]);
 
   const reload = useCallback(() => {
     const current = activeRef.current;

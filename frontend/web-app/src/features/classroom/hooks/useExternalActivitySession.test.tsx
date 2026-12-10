@@ -291,6 +291,37 @@ describe("useExternalActivitySession", () => {
     });
   });
 
+  it("sends a student cursor in a colour that differs from the teacher's", async () => {
+    const teacher = {
+      identity: "teacher",
+      metadata: JSON.stringify({ playsayRole: "TEACHER" }),
+      name: "Teacher",
+      trackPublications: new Map(),
+    };
+    const { result } = renderHook(() => useExternalActivitySession({
+      blocks: [block],
+      enabled: true,
+      isHost: false,
+      participantColor: "#2574ff",
+      participantName: "Student",
+      trustedHostIdentity: "teacher",
+    }));
+    act(() => emit(RoomEvent.DataReceived, new TextEncoder().encode(JSON.stringify({
+      version: 1,
+      type: "HOST_STATE",
+      sessionId: "session-1",
+      blockId: block.id,
+      phase: "ACTIVE",
+      studentsLocked: false,
+      visible: true,
+    })), teacher, undefined, "playsay.external-activity.host.v1"));
+    publishData.mockClear();
+
+    act(() => result.current.sendCursor(0.5, 0.5));
+    await waitFor(() => expect(publishData).toHaveBeenCalledTimes(1));
+    expect(decodedMessages()[0]).toMatchObject({ type: "CURSOR", cursor: { color: "#e04f7a" } });
+  });
+
   it("reuses the same event id when uncertain fast-lane delivery falls back to LiveKit", async () => {
     vi.useFakeTimers();
     let realtimeSubscriber: ((message: ExternalActivityRealtimeMessage) => void) | undefined;
@@ -875,21 +906,21 @@ describe("useExternalActivitySession detection and drag path", () => {
     unmount();
   });
 
-  it("publishes the activity video for readable text with a lower simulcast layer", async () => {
+  it("publishes smooth activity video that keeps its resolution and has a lower simulcast layer", async () => {
     const { unmount } = await activeHost("0.1.9");
     const [track, options] = room.localParticipant.publishTrack.mock.calls[0] as unknown as [
       { contentHint?: string },
       { degradationPreference?: string; name?: string; screenShareEncoding?: { maxFramerate?: number }; screenShareSimulcastLayers?: Array<{ width: number; height: number; encoding: { maxFramerate?: number } }>; simulcast?: boolean; source?: string },
     ];
-    expect(track.contentHint).toBe("detail");
+    expect(track.contentHint).toBe("motion");
     expect(options).toMatchObject({
       degradationPreference: "maintain-resolution",
-      screenShareEncoding: { maxFramerate: 24 },
+      screenShareEncoding: { maxFramerate: 30 },
       simulcast: true,
       source: "screen_share",
     });
     expect(options.name).toMatch(/^playsay-external-activity-.+-video$/);
-    expect(options.screenShareSimulcastLayers?.map(({ width, height, encoding }) => [width, height, encoding.maxFramerate])).toEqual([[960, 540, 10]]);
+    expect(options.screenShareSimulcastLayers?.map(({ width, height, encoding }) => [width, height, encoding.maxFramerate])).toEqual([[960, 540, 30]]);
     unmount();
   });
 

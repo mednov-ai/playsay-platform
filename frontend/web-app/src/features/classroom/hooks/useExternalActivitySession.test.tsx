@@ -714,3 +714,211 @@ describe("useExternalActivitySession", () => {
     unmount();
   });
 });
+
+describe("useExternalActivitySession detection and drag path", () => {
+  const hostProps = {
+    blocks: [block],
+    enabled: true,
+    isHost: true,
+    participantColor: "#ff5c00",
+    participantName: "Teacher",
+  };
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  beforeEach(() => {
+    handlers.clear();
+    publishData.mockClear();
+    room.localParticipant.publishTrack.mockClear();
+    room.localParticipant.unpublishTrack.mockClear();
+    room.remoteParticipants.clear();
+    vi.stubGlobal("MediaStream", class {
+      constructor(public tracks: MediaStreamTrack[] = []) {}
+      getTracks() { return this.tracks; }
+    });
+  });
+
+  function readyEvent(extensionVersion = "0.1.9") {
+    window.dispatchEvent(new MessageEvent("message", {
+      data: { channel: "playsay.external-activity.extension.v1", event: { version: 1, type: "EXTENSION_READY", extensionVersion } },
+      origin: window.location.origin,
+      source: window,
+    }));
+  }
+
+  async function activeHost(extensionVersion: string) {
+    const videoTrack = { stop: vi.fn() } as unknown as MediaStreamTrack;
+    const stream = {
+      getAudioTracks: () => [],
+      getTracks: () => [videoTrack],
+      getVideoTracks: () => [videoTrack],
+    } as unknown as MediaStream;
+    vi.stubGlobal("navigator", { ...navigator, mediaDevices: { getUserMedia: vi.fn(async () => stream) } });
+    const hook = renderHook(() => useExternalActivitySession(hostProps));
+    act(() => hook.result.current.open(block));
+    const sessionId = hook.result.current.active!.sessionId;
+    act(() => dispatchExtensionEvent({ version: 1, type: "AWAITING_ACTION", sessionId, extensionVersion }));
+    act(() => dispatchExtensionEvent({ version: 1, type: "CAPTURE_READY", sessionId, streamId: "stream-1" }));
+    await waitFor(() => expect(hook.result.current.active?.phase).toBe("ACTIVE"));
+    return { ...hook, sessionId };
+  }
+
+  it("probes the page bridge and reports a missing extension within the detection window", async () => {
+    vi.useFakeTimers();
+    const postMessage = vi.spyOn(window, "postMessage");
+    const { result, unmount } = renderHook(() => useExternalActivitySession(hostProps));
+    act(() => result.current.open(block));
+    expect(postMessage).toHaveBeenCalledWith(
+      { channel: "playsay.external-activity.page.v1", command: { version: 1, type: "PING" } },
+      window.location.origin,
+    );
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_999); });
+    expect(result.current.active?.phase).toBe("OPENING_PROVIDER");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(result.current.active).toMatchObject({ phase: "ERROR", errorCode: "EXTENSION_NOT_DETECTED" });
+    unmount();
+  });
+
+  it("keeps the acknowledgement budget when the bridge answers the probe", async () => {
+    vi.useFakeTimers();
+    const { result, unmount } = renderHook(() => useExternalActivitySession(hostProps));
+    act(() => result.current.open(block));
+    act(() => readyEvent());
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    expect(result.current.active?.phase).toBe("OPENING_PROVIDER");
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    expect(result.current.active).toMatchObject({ phase: "ERROR", errorCode: "EXTENSION_NOT_DETECTED" });
+    unmount();
+  });
+
+  it("recovers a premature detection error from a late acknowledgement of the same session only", async () => {
+    vi.useFakeTimers();
+    const { result, unmount } = renderHook(() => useExternalActivitySession(hostProps));
+    act(() => result.current.open(block));
+    const sessionId = result.current.active!.sessionId;
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    expect(result.current.active?.errorCode).toBe("EXTENSION_NOT_DETECTED");
+
+    act(() => dispatchExtensionEvent({ version: 1, type: "AWAITING_ACTION", sessionId: "other-session", extensionVersion: "0.1.8" }));
+    expect(result.current.active?.errorCode).toBe("EXTENSION_NOT_DETECTED");
+
+    act(() => dispatchExtensionEvent({ version: 1, type: "AWAITING_ACTION", sessionId, extensionVersion: "0.1.8" }));
+    expect(result.current.active?.phase).toBe("AWAITING_ACTION");
+    expect(result.current.active?.errorCode).toBeUndefined();
+    expect(result.current.active?.dragInput).toBe(false);
+    unmount();
+  });
+
+  it("publishes the activity video for readable text with a lower simulcast layer", async () => {
+    const { unmount } = await activeHost("0.1.9");
+    const [track, options] = room.localParticipant.publishTrack.mock.calls[0] as unknown as [
+      { contentHint?: string },
+      { degradationPreference?: string; name?: string; screenShareEncoding?: { maxFramerate?: number }; screenShareSimulcastLayers?: Array<{ width: number; height: number; encoding: { maxFramerate?: number } }>; simulcast?: boolean; source?: string },
+    ];
+    expect(track.contentHint).toBe("detail");
+    expect(options).toMatchObject({
+      degradationPreference: "maintain-resolution",
+      screenShareEncoding: { maxFramerate: 24 },
+      simulcast: true,
+      source: "screen_share",
+    });
+    expect(options.name).toMatch(/^playsay-external-activity-.+-video$/);
+    expect(options.screenShareSimulcastLayers?.map(({ width, height, encoding }) => [width, height, encoding.maxFramerate])).toEqual([[960, 540, 10]]);
+    unmount();
+  });
+
+  it("announces drag capability to participants without exposing the extension version", async () => {
+    const { sessionId, unmount } = await activeHost("0.1.9");
+    const states = decodedMessages().filter((message) => message.type === "HOST_STATE" && message.sessionId === sessionId);
+    expect(states.at(-1)).toMatchObject({ phase: "ACTIVE", dragInput: true });
+    expect(JSON.stringify(states)).not.toContain("0.1.9");
+    unmount();
+  });
+
+  it("forwards host drag movement as best effort with 0.1.9", async () => {
+    const postMessage = vi.spyOn(window, "postMessage");
+    const { result, sessionId, unmount } = await activeHost("0.1.9");
+    vi.useFakeTimers();
+    postMessage.mockClear();
+    act(() => result.current.sendInput({ type: "pointer", action: "move", x: 10, y: 20, normalizedX: 0.1, normalizedY: 0.2 }));
+    const command = postMessage.mock.calls
+      .map(([message]) => (message as { command?: { type?: string; eventId?: string; input?: { action?: string } } }).command)
+      .find((candidate) => candidate?.type === "INPUT");
+    expect(command?.input?.action).toBe("move");
+    act(() => dispatchExtensionEvent({ version: 1, type: "INPUT_RESULT", sessionId, eventId: command!.eventId, result: "DEBUGGER_FAILED" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    expect(result.current.inputStatus).toBeNull();
+    unmount();
+  });
+
+  it("strips surface-only fields before posting input to the extension", async () => {
+    const postMessage = vi.spyOn(window, "postMessage");
+    const { result, unmount } = await activeHost("0.1.8");
+    postMessage.mockClear();
+    act(() => result.current.sendInput({ type: "pointer", action: "down", x: 10, y: 20, sourceHeight: 720, sourceWidth: 1280, button: "left", clickCount: 1 }));
+    const { command } = postMessage.mock.calls[0]![0] as { command: { input: object } };
+    expect(command.input).toEqual({ type: "pointer", action: "down", x: 10, y: 20, button: "left", clickCount: 1 });
+    unmount();
+  });
+
+  it("keeps press/release-only input with a 0.1.8 host", async () => {
+    const postMessage = vi.spyOn(window, "postMessage");
+    const { result, unmount } = await activeHost("0.1.8");
+    postMessage.mockClear();
+    act(() => result.current.sendInput({ type: "pointer", action: "move", x: 10, y: 20 }));
+    expect(postMessage).not.toHaveBeenCalled();
+    act(() => result.current.sendInput({ type: "pointer", action: "down", x: 10, y: 20 }));
+    expect(postMessage).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+
+  it("drops participant movement at a host without drag support", async () => {
+    const postMessage = vi.spyOn(window, "postMessage");
+    const { sessionId, unmount } = await activeHost("0.1.8");
+    postMessage.mockClear();
+    const student = { identity: "student", metadata: JSON.stringify({ playsayRole: "STUDENT" }), name: "Student" };
+    act(() => emit(RoomEvent.DataReceived, new TextEncoder().encode(JSON.stringify({
+      version: 1,
+      type: "INPUT",
+      sessionId,
+      blockId: block.id,
+      eventId: "participant-move-1",
+      input: { type: "pointer", action: "move", x: 1, y: 1 },
+    })), student, undefined, "playsay.external-activity.input.v1"));
+    expect(postMessage).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it("sends student drag movement unreliably without acknowledgement timeouts", async () => {
+    vi.useFakeTimers();
+    const { result, unmount } = renderHook(() => useExternalActivitySession({ ...hostProps, isHost: false, participantName: "Student" }));
+    const teacher = { identity: "teacher-1", metadata: JSON.stringify({ playsayRole: "TEACHER" }), name: "Teacher" };
+    act(() => emit(RoomEvent.DataReceived, new TextEncoder().encode(JSON.stringify({
+      version: 1,
+      type: "HOST_STATE",
+      sessionId: "session-9",
+      blockId: block.id,
+      phase: "ACTIVE",
+      studentsLocked: false,
+      visible: true,
+      dragInput: true,
+    })), teacher, undefined, "playsay.external-activity.host.v1"));
+    expect(result.current.active?.dragInput).toBe(true);
+    publishData.mockClear();
+
+    act(() => result.current.sendInput({ type: "pointer", action: "move", x: 10, y: 20 }));
+    expect(publishData).toHaveBeenCalledTimes(1);
+    expect(publishData.mock.calls[0]?.[1]).toMatchObject({ reliable: false, topic: "playsay.external-activity.input.v1" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    expect(result.current.inputStatus).toBeNull();
+
+    act(() => result.current.sendInput({ type: "pointer", action: "down", x: 10, y: 20 }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_500); });
+    expect(result.current.inputStatus?.code).toBe("ACK_TIMEOUT");
+    unmount();
+  });
+});

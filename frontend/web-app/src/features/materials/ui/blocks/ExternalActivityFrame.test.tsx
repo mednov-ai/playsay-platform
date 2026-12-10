@@ -129,8 +129,106 @@ describe("ExternalActivityFrame", () => {
 
   it("keeps participant cursor movement separate from provider pointer input", () => {
     expect(shouldSendExternalActivityPointerInput("move")).toBe(false);
+    expect(shouldSendExternalActivityPointerInput("move", true, false)).toBe(false);
+    expect(shouldSendExternalActivityPointerInput("move", false, true)).toBe(false);
+    expect(shouldSendExternalActivityPointerInput("move", true, true)).toBe(true);
     expect(shouldSendExternalActivityPointerInput("down")).toBe(true);
     expect(shouldSendExternalActivityPointerInput("up")).toBe(true);
+  });
+
+  describe("drag path", () => {
+    let now = 0;
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    beforeEach(() => {
+      now = 1_000;
+      vi.spyOn(performance, "now").mockImplementation(() => now);
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+        bottom: 720, height: 720, left: 0, right: 1280, top: 0, width: 1280, x: 0, y: 0, toJSON: () => ({}),
+      });
+      Object.defineProperty(HTMLElement.prototype, "setPointerCapture", { configurable: true, value: vi.fn() });
+      vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+      // jsdom has no PointerEvent; a MouseEvent subclass keeps client coordinates.
+      vi.stubGlobal("PointerEvent", class extends MouseEvent {
+        pointerId: number;
+        constructor(type: string, init: PointerEventInit = {}) {
+          super(type, init);
+          this.pointerId = init.pointerId ?? 1;
+        }
+      });
+    });
+
+    function renderSurface(dragInput: boolean | undefined) {
+      const sendInput = vi.fn();
+      const sendCursor = vi.fn();
+      render(<ExternalActivityFrame block={block} sync={sync({
+        active: { blockId: block.id, sessionId: "s-1", hostIdentity: "teacher", phase: "ACTIVE", studentsLocked: false, visible: true, dragInput },
+        mediaStream: {} as MediaStream,
+        sendCursor,
+        sendInput,
+      })} />);
+      return { sendCursor, sendInput, surface: screen.getByRole("application") };
+    }
+
+    function actions(sendInput: ReturnType<typeof vi.fn>) {
+      return sendInput.mock.calls.map(([input]) => `${(input as { action?: string }).action}@${(input as { x?: number }).x}`);
+    }
+
+    it("sends a press, held-button movement and release in order", () => {
+      const { sendInput, surface } = renderSurface(true);
+      fireEvent.pointerDown(surface, { clientX: 100, clientY: 100, button: 0, pointerId: 1 });
+      now += 40;
+      fireEvent.pointerMove(surface, { clientX: 200, clientY: 100, pointerId: 1 });
+      now += 40;
+      fireEvent.pointerMove(surface, { clientX: 300, clientY: 100, pointerId: 1 });
+      now += 40;
+      fireEvent.pointerUp(surface, { clientX: 300, clientY: 100, button: 0, pointerId: 1 });
+      expect(actions(sendInput)).toEqual(["down@100", "move@200", "move@300", "up@300"]);
+      expect(sendInput.mock.calls[1]?.[0]).toMatchObject({ type: "pointer", button: "left" });
+    });
+
+    it("throttles movement but flushes the last held position before release", () => {
+      const { sendInput, surface } = renderSurface(true);
+      fireEvent.pointerDown(surface, { clientX: 100, clientY: 100, button: 0, pointerId: 1 });
+      now += 40;
+      fireEvent.pointerMove(surface, { clientX: 200, clientY: 100, pointerId: 1 });
+      now += 5;
+      fireEvent.pointerMove(surface, { clientX: 250, clientY: 100, pointerId: 1 });
+      now += 5;
+      fireEvent.pointerMove(surface, { clientX: 280, clientY: 100, pointerId: 1 });
+      now += 5;
+      fireEvent.pointerUp(surface, { clientX: 280, clientY: 100, button: 0, pointerId: 1 });
+      expect(actions(sendInput)).toEqual(["down@100", "move@200", "move@280", "up@280"]);
+    });
+
+    it("keeps hover movement cursor-only", () => {
+      const { sendCursor, sendInput, surface } = renderSurface(true);
+      fireEvent.pointerMove(surface, { clientX: 200, clientY: 100, pointerId: 1 });
+      expect(sendCursor).toHaveBeenCalledTimes(1);
+      expect(sendInput).not.toHaveBeenCalled();
+    });
+
+    it("keeps press/release-only input when the host lacks drag support", () => {
+      const { sendInput, surface } = renderSurface(undefined);
+      fireEvent.pointerDown(surface, { clientX: 100, clientY: 100, button: 0, pointerId: 1 });
+      now += 40;
+      fireEvent.pointerMove(surface, { clientX: 200, clientY: 100, pointerId: 1 });
+      now += 40;
+      fireEvent.pointerUp(surface, { clientX: 200, clientY: 100, button: 0, pointerId: 1 });
+      expect(actions(sendInput)).toEqual(["down@100", "up@200"]);
+    });
+
+    it("releases the provider button when the gesture is cancelled", () => {
+      const { sendInput, surface } = renderSurface(true);
+      fireEvent.pointerDown(surface, { clientX: 100, clientY: 100, button: 0, pointerId: 1 });
+      now += 40;
+      fireEvent.pointerCancel(surface, { clientX: 150, clientY: 100, pointerId: 1 });
+      fireEvent.lostPointerCapture(surface, { clientX: 150, clientY: 100, pointerId: 1 });
+      expect(actions(sendInput)).toEqual(["down@100", "up@150"]);
+    });
   });
 
   it("coalesces wheel input into one summed event per animation frame", () => {
@@ -288,7 +386,7 @@ describe("ExternalActivityFrame", () => {
 
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent("EXTENSION_UPDATE_REQUIRED");
-    expect(alert).toHaveTextContent("0.1.8");
+    expect(alert).toHaveTextContent("0.1.9");
   });
 
   it("keeps teacher-only diagnostics out of the student failure state", () => {

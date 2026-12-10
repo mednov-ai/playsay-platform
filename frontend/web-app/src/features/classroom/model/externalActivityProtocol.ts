@@ -64,6 +64,25 @@ export type ExternalActivityRealtime = {
   publish: (message: ExternalActivityRealtimeMessage) => boolean;
 };
 
+/**
+ * Keeps only the fields of the version-1 input protocol. The extension and the collaboration relay
+ * reject a command with any other field, and the relay also rejects empty `code` and `text`.
+ */
+export function externalActivityWireInput(input: ExternalActivityInput): ExternalActivityInput {
+  if (input.type === "key") {
+    return {
+      type: "key",
+      action: input.action,
+      key: input.key,
+      ...(input.code ? { code: input.code } : {}),
+      ...(input.text ? { text: input.text } : {}),
+      ...(input.modifiers === undefined ? {} : { modifiers: input.modifiers }),
+    };
+  }
+  const { sourceHeight: _sourceHeight, sourceWidth: _sourceWidth, ...wire } = input;
+  return wire;
+}
+
 export function externalActivityInputReliable(input: ExternalActivityInput): boolean {
   return input.type !== "pointer" || input.action !== "move";
 }
@@ -81,6 +100,7 @@ export type ExternalActivityMessage = {
   studentsLocked?: boolean;
   errorCode?: string;
   visible?: boolean;
+  dragInput?: boolean;
 };
 
 export type ExternalActivityState = {
@@ -91,6 +111,8 @@ export type ExternalActivityState = {
   studentsLocked: boolean;
   errorCode?: string;
   visible: boolean;
+  /** Whether the host extension accepts held-button pointer movement (drag path). */
+  dragInput?: boolean;
 };
 
 export type ExternalActivityBlock = MaterialEditorBlock & { type: "externalActivity"; url: string };
@@ -105,6 +127,7 @@ export function parseExternalActivityMessage(value: unknown): ExternalActivityMe
   if (message.type === "INPUT_RESULT" && (!safeToken(message.eventId) || !validInputResult(message.result))) return null;
   if (message.type === "CURSOR" && !validCursor(message.cursor)) return null;
   if (message.type === "HOST_STATE" && !["REQUESTED", "AWAITING_EXTENSION", "STARTING", "ACTIVE", "ERROR"].includes(message.phase ?? "")) return null;
+  if (message.dragInput !== undefined && typeof message.dragInput !== "boolean") return null;
   return message as ExternalActivityMessage;
 }
 
@@ -122,12 +145,30 @@ export function parseExtensionEvent(value: unknown, sessionId: string): Record<s
   return event;
 }
 
+/** Reads the extension bridge announcement (unsolicited or a probe answer); returns its version. */
+export function parseExtensionReady(value: unknown): string | null {
+  if (!value || typeof value !== "object") return null;
+  const event = value as Record<string, unknown>;
+  if (event.version !== 1 || event.type !== "EXTENSION_READY") return null;
+  return typeof event.extensionVersion === "string" && event.extensionVersion.length <= 32 ? event.extensionVersion : "";
+}
+
 export const minimumTrustedInputExtensionVersion = "0.1.8";
+export const minimumDragPathExtensionVersion = "0.1.9";
 
 export function extensionSupportsTrustedInput(value: unknown): boolean {
+  return extensionVersionAtLeast(value, minimumTrustedInputExtensionVersion);
+}
+
+/** Ordered dispatch in 0.1.9 makes forwarding held-button movement safe. */
+export function extensionSupportsDragPath(value: unknown): boolean {
+  return extensionVersionAtLeast(value, minimumDragPathExtensionVersion);
+}
+
+function extensionVersionAtLeast(value: unknown, minimumVersion: string): boolean {
   if (typeof value !== "string") return false;
   const candidate = value.match(/^(\d+)\.(\d+)\.(\d+)$/)?.slice(1).map(Number);
-  const minimum = minimumTrustedInputExtensionVersion.split(".").map(Number);
+  const minimum = minimumVersion.split(".").map(Number);
   if (!candidate || candidate.length !== minimum.length) return false;
   for (let index = 0; index < minimum.length; index += 1) {
     if (candidate[index]! > minimum[index]!) return true;
@@ -198,11 +239,14 @@ export function externalActivityExtensionErrorCode(
   return "EXTENSION_ERROR_UNKNOWN";
 }
 
+export const externalActivityCaptureBounds = { maxFrameRate: 30, maxHeight: 1080, maxWidth: 1920 } as const;
+
 export function externalActivityCaptureConstraints(streamId: string): MediaStreamConstraints {
-  const mandatory = { chromeMediaSource: "tab", chromeMediaSourceId: streamId };
+  const source = { chromeMediaSource: "tab", chromeMediaSourceId: streamId };
+  // Bounded regardless of the teacher's display size or pixel density; Chrome keeps the aspect ratio.
   return {
-    audio: { mandatory } as unknown as MediaTrackConstraints,
-    video: { mandatory } as unknown as MediaTrackConstraints,
+    audio: { mandatory: source } as unknown as MediaTrackConstraints,
+    video: { mandatory: { ...source, ...externalActivityCaptureBounds } } as unknown as MediaTrackConstraints,
   };
 }
 

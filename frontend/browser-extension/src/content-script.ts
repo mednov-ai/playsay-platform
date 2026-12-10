@@ -1,31 +1,29 @@
 import {
   EXTENSION_CHANNEL,
   PAGE_CHANNEL,
+  extensionReadyEvent,
   isTrustedPlaySayOrigin,
-  parsePageCommand,
 } from "./protocol";
-import { forwardPageCommand } from "./content-bridge";
+import { routePageMessage } from "./content-bridge";
 
 if (isTrustedPlaySayOrigin(window.location.origin)) {
+  const extensionVersion = chrome.runtime.getManifest().version;
+  const post = (extensionEvent: unknown) => window.postMessage(
+    { channel: EXTENSION_CHANNEL, event: extensionEvent },
+    window.location.origin,
+  );
+
   window.addEventListener("message", (event) => {
-    if (event.source !== window || event.origin !== window.location.origin || event.data?.channel !== PAGE_CHANNEL) return;
-    const command = parsePageCommand(event.data.command);
-    if (command) void forwardPageCommand(
-      command,
-      (message) => chrome.runtime.sendMessage(message),
-      (extensionEvent) => window.postMessage(
-        { channel: EXTENSION_CHANNEL, event: extensionEvent },
-        window.location.origin,
-      ),
+    routePageMessage(
+      { data: event.data, origin: event.origin, source: event.source },
+      { channel: PAGE_CHANNEL, origin: window.location.origin, window },
+      { extensionVersion, post, send: (message) => chrome.runtime.sendMessage(message) },
     );
   });
 
   chrome.runtime.onMessage.addListener((message) => {
-    window.postMessage({ channel: EXTENSION_CHANNEL, event: message }, window.location.origin);
+    post(message);
   });
 
-  window.postMessage({
-    channel: EXTENSION_CHANNEL,
-    event: { version: 1, type: "EXTENSION_READY", extensionVersion: chrome.runtime.getManifest().version },
-  }, window.location.origin);
+  post(extensionReadyEvent(extensionVersion));
 }

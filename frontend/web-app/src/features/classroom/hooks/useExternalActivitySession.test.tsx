@@ -826,7 +826,7 @@ describe("useExternalActivitySession detection and drag path", () => {
     act(() => dispatchExtensionEvent({ version: 1, type: "AWAITING_ACTION", sessionId, extensionVersion }));
     act(() => dispatchExtensionEvent({ version: 1, type: "CAPTURE_READY", sessionId, streamId: "stream-1" }));
     await waitFor(() => expect(hook.result.current.active?.phase).toBe("ACTIVE"));
-    return { ...hook, sessionId };
+    return { ...hook, sessionId, videoTrack };
   }
 
   it("probes the page bridge and reports a missing extension within the detection window", async () => {
@@ -924,6 +924,32 @@ describe("useExternalActivitySession detection and drag path", () => {
     act(() => result.current.sendInput({ type: "pointer", action: "down", x: 10, y: 20, button: "left", clickCount: 1 }));
     const { command } = postMessage.mock.calls[0]![0] as { command: { frameAspect?: number } };
     expect(command.frameAspect).toBe(aspect);
+    unmount();
+  });
+
+  it("asks Chrome for a fresh frame after dispatched input, once per burst", async () => {
+    const postMessage = vi.spyOn(window, "postMessage");
+    const { result, unmount, videoTrack } = await activeHost("0.1.10");
+    const copy = { stop: vi.fn() };
+    const clone = vi.fn(() => copy);
+    Object.assign(videoTrack, { clone });
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.useFakeTimers();
+    postMessage.mockClear();
+    act(() => {
+      result.current.sendInput({ type: "key", action: "down", key: "a", text: "a" });
+      result.current.sendInput({ type: "key", action: "up", key: "a", text: "" });
+    });
+    const sessionId = result.current.active!.sessionId;
+    const eventIds = postMessage.mock.calls.map(([data]) => (data as { command: { eventId: string } }).command.eventId);
+    expect(eventIds).toHaveLength(2);
+    act(() => eventIds.forEach((eventId) => dispatchExtensionEvent({ version: 1, type: "INPUT_RESULT", sessionId, eventId, result: "DISPATCHED" })));
+    expect(clone).not.toHaveBeenCalled();
+
+    act(() => { vi.advanceTimersByTime(50); });
+    expect(clone).toHaveBeenCalledTimes(1);
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(copy.stop).toHaveBeenCalledTimes(1);
     unmount();
   });
 

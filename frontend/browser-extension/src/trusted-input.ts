@@ -7,6 +7,12 @@ export type TrustedInputCommand = {
   params: Record<string, unknown>;
 };
 
+/** Chrome performs the action of a non-text key only when the event carries its virtual key code. */
+const virtualKeyCodes: Readonly<Record<string, number>> = {
+  Backspace: 8, Tab: 9, Enter: 13, Escape: 27, PageUp: 33, PageDown: 34, End: 35, Home: 36,
+  ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Delete: 46,
+};
+
 export function trustedInputCommand(
   input: ExternalInput,
   viewport: TrustedViewport,
@@ -20,9 +26,11 @@ export function trustedInputCommand(
       code: input.code ?? "",
       modifiers: input.modifiers ?? 0,
     };
-    if (input.action === "down" && input.text) {
-      params.text = input.text;
-      params.unmodifiedText = input.text;
+    if (Object.hasOwn(virtualKeyCodes, input.key)) params.windowsVirtualKeyCode = virtualKeyCodes[input.key];
+    const text = input.key === "Enter" ? "\r" : input.text;
+    if (input.action === "down" && text) {
+      params.text = text;
+      params.unmodifiedText = text;
     }
     return { method: "Input.dispatchKeyEvent", params };
   }

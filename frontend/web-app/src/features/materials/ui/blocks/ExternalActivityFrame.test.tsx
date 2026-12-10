@@ -386,7 +386,7 @@ describe("ExternalActivityFrame", () => {
 
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent("EXTENSION_UPDATE_REQUIRED");
-    expect(alert).toHaveTextContent("0.1.10");
+    expect(alert).toHaveTextContent("0.1.11");
   });
 
   it("keeps teacher-only diagnostics out of the student failure state", () => {

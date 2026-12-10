@@ -42,7 +42,7 @@ class CatalogPageClassifier(
     @param:Value("\${playsay.ai.provider:stub}") private val provider: String,
     @param:Value("\${playsay.ai.openai.api-key:}") private val apiKey: String,
     @param:Value("\${playsay.ai.openai.base-url:https://api.openai.com/v1}") private val baseUrl: String,
-    @param:Value("\${playsay.ai.openai.model:gpt-5.4-mini}") private val defaultModel: String,
+    @param:Value("\${playsay.ai.openai.model:}") private val legacyModel: String,
     @param:Value("\${playsay.catalog.enrichment.external-enabled:false}") private val externalEnabled: Boolean,
     private val vocabulary: CatalogVocabulary? = null,
     @param:Value("\${playsay.catalog.enrichment.model:}") private val catalogModel: String = "",
@@ -51,7 +51,7 @@ class CatalogPageClassifier(
     init {
         require(reasoningEffort in setOf("none", "low", "medium", "high", "xhigh", "max")) { "Unsupported catalog reasoning effort" }
     }
-    private val model = catalogModel.ifBlank { defaultModel }
+    private val model = catalogModel.trim().ifEmpty { legacyModel.trim().ifEmpty { DEFAULT_MODEL } }
     private val json = jacksonObjectMapper()
     internal fun configured() = externalEnabled && provider.equals("openai", true) && apiKey.isNotBlank()
 
@@ -137,5 +137,9 @@ class CatalogPageClassifier(
             }
             CatalogEnrichmentValue(pageId, field, concept, en, ru, evidence, pageId, "AI")
         }.distinctBy { it.field to it.concept }
+    }
+
+    companion object {
+        const val DEFAULT_MODEL = "gpt-6.2-sol"
     }
 }

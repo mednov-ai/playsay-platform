@@ -170,14 +170,38 @@ class CatalogEnrichmentTest : MaterialControllerTestFixture() {
         assertEquals(TeachingContent(), CatalogDisplayContent.read(pptx,CatalogDisplayContent.PPTX_MIME,1))
     }
 
-    private fun classifier(raw: String, enabled: Boolean = true) = CatalogPageClassifier(
+    @Test
+    fun `classifier uses the catalog model with low reasoning and reports token usage`() {
+        val requests = mutableListOf<String>()
+        val usage = CatalogUsage()
+        classifier("""{"values":[]}""", requests = requests, catalogModel = "gpt-6.2-sol")
+            .classify(TeachingPage("p","Name these colours",emptyList()), null, usage = usage)
+        val request = objectMapper.readTree(requests.single())
+        assertEquals("gpt-6.2-sol", request["model"].asText())
+        assertEquals("low", request["reasoning"]["effort"].asText())
+        assertTrue(usage.called)
+        assertTrue(usage.reported)
+        assertEquals(1200L, usage.inputTokens)
+        assertEquals(300L, usage.outputTokens)
+        assertFails { classifier("""{"values":[]}""", reasoningEffort = "extreme") }
+    }
+
+    private fun classifier(
+        raw: String,
+        enabled: Boolean = true,
+        requests: MutableList<String> = mutableListOf(),
+        catalogModel: String = "",
+        reasoningEffort: String = "low",
+    ) = CatalogPageClassifier(
         object : OpenAiResponsesTransport {
             override fun createResponse(baseUrl:String, apiKey:String,requestBody:String):String {
                 assertFalse(requestBody.contains("SECRET"))
+                requests += requestBody
                 val out = objectMapper.createObjectNode()
                 out.putArray("output").addObject().putArray("content").addObject().put("type","output_text").put("text",raw)
+                out.putObject("usage").put("input_tokens", 1200).put("output_tokens", 300)
                 return out.toString()
             }
-        },"openai","test","stub","local",enabled,
+        },"openai","test","stub","local",enabled,null,catalogModel,reasoningEffort,
     )
 }

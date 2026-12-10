@@ -277,7 +277,7 @@ export function ClassroomVideoStage({
   const roster = groupTeacher ? groupSlots : groupLearner ? [pinnedTeacher, ...stripSlots] : cameraSlots;
   const rosterGrid = (groupTeacher || cameraColumn) && (
     <div className="playsay-group-camera-panel">
-      <GroupLearnerGrid slots={roster} showLearnerConnectionDots={showLearnerConnectionDots} />
+      <GroupLearnerGrid slots={roster} showLearnerConnectionDots={showLearnerConnectionDots} stacked={cameraColumn && !groupLesson} />
     </div>
   );
 
@@ -619,37 +619,123 @@ function translationStatusText(
   return t("classroom.translation.waiting");
 }
 
-export function rosterFitsColumn(count: number, width: number, height: number, gap: number, minimumHeight: number) {
-  return count > 0 && width > 0 && count * Math.max(minimumHeight, width * 10 / 16) + (count - 1) * gap <= height;
+export type CameraColumnArrangement = { stacked: number; columns: number };
+
+/** Hysteresis in CSS px: a larger arrangement must fit with this margin before it replaces the current one. */
+const ARRANGEMENT_SWITCH_MARGIN = 2;
+
+function arrangementCardWidth(arrangement: CameraColumnArrangement, count: number, width: number, gap: number) {
+  return arrangement.stacked === count ? width : (width - (arrangement.columns - 1) * gap) / arrangement.columns;
 }
 
-function GroupLearnerGrid({ slots, showLearnerConnectionDots }: { slots: ClassroomVideoSlot[]; showLearnerConnectionDots: boolean }) {
+function arrangementHeight(arrangement: CameraColumnArrangement, count: number, width: number, gap: number, minimumHeight: number) {
+  const cardHeight = (cardWidth: number) => Math.max(minimumHeight, cardWidth * 10 / 16);
+  const rows = arrangement.stacked === count ? 0 : Math.ceil((count - arrangement.stacked) / arrangement.columns);
+  const sideBySide = arrangementCardWidth(arrangement, count, width, gap);
+  return arrangement.stacked * cardHeight(width) + rows * cardHeight(sideBySide) + (arrangement.stacked + rows - 1) * gap;
+}
+
+function validArrangement(arrangement: CameraColumnArrangement, count: number) {
+  const rest = count - arrangement.stacked;
+  return arrangement.stacked >= 0 && rest >= 0 && rest !== 1
+    && (rest === 0 ? arrangement.columns === 1 : arrangement.columns >= 2 && arrangement.columns <= rest);
+}
+
+/**
+ * Chooses how the camera column places its cards: the first `stacked` cards span the full width one below the other,
+ * the rest share rows of `columns` equal cards. Among the arrangements that fit without scrolling it keeps the smallest
+ * card as large as possible and, on a tie, stacks more cards. Returns null when nothing fits, so the scrolling grid is used.
+ */
+export function cameraColumnArrangement(
+  count: number,
+  width: number,
+  height: number,
+  gap: number,
+  minimumHeight: number,
+  current: CameraColumnArrangement | null = null,
+): CameraColumnArrangement | null {
+  const available = { width: Math.floor(width), height: Math.floor(height) };
+  if (count <= 0 || available.width <= 0 || available.height <= 0) return null;
+  const candidates: CameraColumnArrangement[] = [];
+  for (let stacked = count; stacked >= 0; stacked -= 1) {
+    const rest = count - stacked;
+    if (rest === 0) candidates.push({ stacked, columns: 1 });
+    for (let columns = 2; columns <= rest; columns += 1) candidates.push({ stacked, columns });
+  }
+  const needed = (arrangement: CameraColumnArrangement) => arrangementHeight(arrangement, count, available.width, gap, minimumHeight);
+  const keep = current && validArrangement(current, count) && needed(current) <= available.height ? current : null;
+  const fitting = candidates.filter(candidate => needed(candidate) <= available.height - (keep ? ARRANGEMENT_SWITCH_MARGIN : 0));
+  if (keep && !fitting.some(candidate => sameArrangement(candidate, keep))) fitting.push(keep);
+  const cardWidth = (arrangement: CameraColumnArrangement) => arrangementCardWidth(arrangement, count, available.width, gap);
+  return fitting.reduce<CameraColumnArrangement | null>((best, candidate) => (
+    !best || cardWidth(candidate) > cardWidth(best) || (cardWidth(candidate) === cardWidth(best) && candidate.stacked > best.stacked)
+      ? candidate
+      : best
+  ), null);
+}
+
+function sameArrangement(left: CameraColumnArrangement | null, right: CameraColumnArrangement | null) {
+  return left === right || (left !== null && right !== null && left.stacked === right.stacked && left.columns === right.columns);
+}
+
+function GroupLearnerGrid({ slots, showLearnerConnectionDots, stacked = false }: {
+  slots: ClassroomVideoSlot[];
+  showLearnerConnectionDots: boolean;
+  /** Individual lessons keep both cameras one below the other whatever the height; nothing is measured. */
+  stacked?: boolean;
+}) {
   const gridRef = useRef<HTMLDivElement>(null);
-  const [column, setColumn] = useState(false);
+  const [arrangement, setArrangement] = useState<CameraColumnArrangement | null>(null);
   useLayoutEffect(() => {
     const grid = gridRef.current;
-    if (!grid || !grid.firstElementChild || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(([entry]) => {
+    // The panel's box does not depend on the cards or on the grid's scrollbar, so measuring it cannot feed back.
+    const panel = grid?.parentElement;
+    if (stacked || !grid || !panel || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
       const card = grid.firstElementChild;
       if (!card) return;
-      const gap = parseFloat(getComputedStyle(grid).rowGap);
-      const minimumHeight = parseFloat(getComputedStyle(card).minHeight);
-      setColumn(rosterFitsColumn(slots.length, entry.contentRect.width, entry.contentRect.height, gap, minimumHeight));
-    });
-    observer.observe(grid);
+      const px = (value: string) => parseFloat(value) || 0;
+      const panelStyle = getComputedStyle(panel);
+      const width = panel.clientWidth - px(panelStyle.paddingLeft) - px(panelStyle.paddingRight);
+      const height = panel.clientHeight - px(panelStyle.paddingTop) - px(panelStyle.paddingBottom);
+      const gap = px(getComputedStyle(grid).rowGap);
+      const minimumHeight = px(getComputedStyle(card).minHeight);
+      setArrangement(current => {
+        const next = cameraColumnArrangement(slots.length, width, height, gap, minimumHeight, current);
+        return sameArrangement(current, next) ? current : next;
+      });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
     return () => observer.disconnect();
-  }, [slots.length]);
+  }, [slots.length, stacked]);
+  const fullRows = stacked ? slots.length : arrangement?.stacked ?? 0;
   return (
-    <div className="playsay-group-learner-grid" data-column-fit={column} ref={gridRef}>
-      {slots.map(slot => <ClassroomGridVideoSlot key={slotSubject(slot)} showLearnerConnectionDots={showLearnerConnectionDots} slot={slot} />)}
+    <div
+      className="playsay-group-learner-grid"
+      data-arrangement={stacked ? "stack" : arrangement ? "mixed" : undefined}
+      data-column-fit={stacked || (arrangement !== null && arrangement.stacked === slots.length)}
+      ref={gridRef}
+      style={{ "--arrangement-columns": arrangement?.columns ?? 1, "--arrangement-slots": Math.max(1, slots.length) } as CSSProperties}
+    >
+      {slots.map((slot, index) => (
+        <ClassroomGridVideoSlot
+          fullRow={index < fullRows}
+          key={slotSubject(slot)}
+          showLearnerConnectionDots={showLearnerConnectionDots}
+          slot={slot}
+        />
+      ))}
     </div>
   );
 }
 
 function ClassroomGridVideoSlot({
+  fullRow,
   showLearnerConnectionDots,
   slot,
 }: {
+  fullRow?: boolean;
   showLearnerConnectionDots: boolean;
   slot: ClassroomVideoSlot;
 }) {
@@ -659,7 +745,7 @@ function ClassroomGridVideoSlot({
     : slot.displayName;
 
   return (
-    <div className="playsay-video-grid-card">
+    <div className="playsay-video-grid-card" data-full-row={fullRow || undefined}>
       <ClassroomVideoSlotView slot={slot} />
       {slot.kind === "track" ? (
         <div className="playsay-video-card-label" title={label}>

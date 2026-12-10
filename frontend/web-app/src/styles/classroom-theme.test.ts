@@ -67,8 +67,9 @@ describe("lesson panel page list", () => {
 describe("inline lesson vocabulary under the cameras", () => {
   it("fills the rest of the camera column and scrolls only the word list", () => {
     const host = responsiveCss.match(/\.playsay-camera-vocabulary:has\(\.playsay-inline-vocabulary\) \{[^}]*\}/)?.[0] ?? "";
-    expect(host).toContain("flex: 1 1 auto;");
-    expect(host).toContain("min-height: 0;");
+    // A zero basis keeps the growing word list from shrinking the cameras above it.
+    expect(host).toContain("flex: 1 1 0;");
+    expect(host).toContain("min-height: 12rem;");
     const list = responsiveCss.match(/\.playsay-inline-vocabulary-list \{[^}]*\}/)?.[0] ?? "";
     expect(list).toContain("overflow-y: auto;");
     expect(list).toContain("min-height: 0;");
@@ -76,6 +77,19 @@ describe("inline lesson vocabulary under the cameras", () => {
     expect(row).toContain("min-height: 2.75rem;");
     expect(responsiveCss).not.toContain(".playsay-camera-words");
     expect(responsiveCss).toContain(".dark .playsay-inline-vocabulary");
+  });
+});
+
+describe("desktop camera column arrangements", () => {
+  it("keeps individual cameras stacked and lets group cards span the width before sharing a row", () => {
+    const stack = responsiveCss.match(/\.playsay-group-learner-grid\[data-arrangement="stack"\] \{[^}]*\}/)?.[0] ?? "";
+    expect(stack).toContain("flex-direction: column;");
+    expect(stack).toContain("container-type: size;");
+    const stackCard = responsiveCss.match(/\.playsay-group-learner-grid\[data-arrangement="stack"\] > \.playsay-video-grid-card \{[^}]*\}/)?.[0] ?? "";
+    expect(stackCard).toContain("width: min(100%, (100cqh - (var(--arrangement-slots) - 1) * .25rem) / var(--arrangement-slots) * 1.6);");
+    const mixedCard = responsiveCss.match(/\.playsay-group-learner-grid\[data-arrangement="mixed"\] > \.playsay-video-grid-card \{[^}]*\}/)?.[0] ?? "";
+    expect(mixedCard).toContain("var(--arrangement-columns)");
+    expect(responsiveCss).toContain('.playsay-group-learner-grid[data-arrangement="mixed"] > .playsay-video-grid-card[data-full-row="true"] { width: 100%; }');
   });
 });
 

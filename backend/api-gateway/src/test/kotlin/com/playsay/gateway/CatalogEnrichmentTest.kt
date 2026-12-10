@@ -186,6 +186,27 @@ class CatalogEnrichmentTest : MaterialControllerTestFixture() {
         assertFails { classifier("""{"values":[]}""", reasoningEffort = "extreme") }
     }
 
+    @Test
+    fun `invented names do not cancel classification and empty results carry only a fixed reason code`() {
+        val requests = mutableListOf<String>()
+        fun emptyReason(raw: String): String? = CatalogUsage().also {
+            classifier(raw, requests = requests).classify(TeachingPage("p", "My name ___ Mary.", emptyList()), null, usage = it)
+        }.emptyReason
+        val grammar = """{"field":"GRAMMAR","concept":"present-simple","en":"Present simple","ru":"Настоящее простое","evidence":""}"""
+        assertNull(emptyReason("""{"withheld":"","values":[$grammar]}"""))
+        assertEquals("PERSONAL_DATA", emptyReason("""{"withheld":"PERSONAL_DATA","values":[]}"""))
+        // A withheld page publishes nothing even if the model also returned values.
+        assertEquals("PERSONAL_DATA", emptyReason("""{"withheld":"PERSONAL_DATA","values":[$grammar]}"""))
+        assertEquals("WITHHELD_OTHER", emptyReason("""{"withheld":"Mary lives here","values":[]}"""))
+        assertEquals("NO_PROPOSALS", emptyReason("""{"values":[]}"""))
+        assertEquals("ONLY_UNMAPPED", emptyReason("""{"values":[{"field":"TOPIC","concept":"other","en":"Space","ru":"Космос","evidence":""}]}"""))
+        assertEquals("LEVEL_NOT_GROUNDED", emptyReason("""{"values":[{"field":"LEVEL","concept":"cefr","en":"A1","ru":"A1","evidence":"Simple","taskQuote":"not on the page"}]}"""))
+        val system = objectMapper.readTree(requests.first())["input"][0]["content"].asText()
+        assertContains(system, "invented characters")
+        assertContains(system, "Never repeat a person's name")
+        assertFalse(system.contains("If such content is detected, return no values"))
+    }
+
     private fun classifier(
         raw: String,
         enabled: Boolean = true,

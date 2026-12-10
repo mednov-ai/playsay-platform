@@ -24,6 +24,8 @@ class CatalogUsage {
     var reported = false
     var inputTokens = 0L
     var outputTokens = 0L
+    /** Fixed code explaining a page without values; never contains source text or provider output. */
+    var emptyReason: String? = null
 }
 
 /**

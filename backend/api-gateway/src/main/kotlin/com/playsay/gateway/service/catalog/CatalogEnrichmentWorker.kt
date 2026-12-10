@@ -58,6 +58,10 @@ class CatalogEnrichmentWorker(
             } else result
             queue.complete(claim, values, unmapped)
             count("completed")
+            usage.emptyReason?.let { reason ->
+                count("empty_$reason")
+                LoggerFactory.getLogger(javaClass).info("Catalog classification returned no values: material={} reason={}", claim.material, reason)
+            }
         } catch (failure: Exception) {
             val code = if (failure is IllegalArgumentException) "INVALID_RESULT" else "SOURCE_OR_PROVIDER_UNAVAILABLE"
             queue.failed(claim, code)

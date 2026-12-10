@@ -11,7 +11,7 @@ import java.math.BigDecimal
 @Component
 @ConfigurationProperties("playsay.catalog.enrichment")
 class CatalogEnrichmentLimits {
-    var classifierVersion = "v1"
+    var classifierVersion = "v2"
     var maxCallsPerDay = 96
     var maxCallsPerHour = 24
     var maxUsdPerDay: BigDecimal = BigDecimal("1.00")

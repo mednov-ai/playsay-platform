@@ -19,6 +19,7 @@ import {
   externalActivityTrackPrefix,
   externalActivityWireInput,
   extensionSupportsDragPath,
+  extensionSupportsFrameAspect,
   extensionSupportsTrustedInput,
   isCurrentExternalActivityCapture,
   parseExternalActivityMessage,
@@ -86,6 +87,7 @@ export function useExternalActivitySession({
   const activeRef = useRef<ExternalActivityState | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const extensionNonceRef = useRef<string | null>(null);
+  const sendFrameAspectRef = useRef(false);
   const extensionTimerRef = useRef<number | null>(null);
   const detectionTimerRef = useRef<number | null>(null);
   const bridgeSeenRef = useRef(false);
@@ -115,7 +117,13 @@ export function useExternalActivitySession({
   }, [enabled, room.localParticipant]);
 
   const postExtensionCommand = useCallback((command: Record<string, unknown>) => {
-    window.postMessage({ channel: externalActivityPageChannel, command }, window.location.origin);
+    const settings = command.type === "INPUT" && sendFrameAspectRef.current
+      ? localStreamRef.current?.getVideoTracks()[0]?.getSettings()
+      : undefined;
+    const framed = settings?.width && settings.height
+      ? { ...command, frameAspect: settings.width / settings.height }
+      : command;
+    window.postMessage({ channel: externalActivityPageChannel, command: framed }, window.location.origin);
   }, []);
 
   const broadcastState = useCallback((state: ExternalActivityState) => {
@@ -554,14 +562,21 @@ export function useExternalActivitySession({
             publication.setSubscribed(true);
             continue;
           }
+          // The track proves only that the session is active. Lock, visibility and drag support come
+          // from the host state, so keep what is known and ask for it when nothing is.
+          const known = current?.sessionId === sessionId && current.hostIdentity ? current : null;
           const discovered: ExternalActivityState = {
             blockId: block.id,
             sessionId,
             hostIdentity: participant.identity,
             phase: "ACTIVE",
-            studentsLocked: false,
-            visible: true,
+            studentsLocked: known?.studentsLocked ?? false,
+            visible: known?.visible ?? true,
+            ...(known?.dragInput === undefined ? {} : { dragInput: known.dragInput }),
           };
+          if (!known) {
+            void publish({ version: 1, type: "REQUEST_STATE", sessionId: "current", blockId: "current" }, externalActivityHostTopic, true);
+          }
           stateResponseReceivedRef.current = true;
           activeRef.current = discovered;
           setActive(discovered);
@@ -576,7 +591,7 @@ export function useExternalActivitySession({
       room.off(RoomEvent.TrackPublished, discoverPublishedSession);
       room.off(RoomEvent.TrackSubscribed, discoverPublishedSession);
     };
-  }, [enabled, isHost, room, trustedHostIdentity]);
+  }, [enabled, isHost, publish, room, trustedHostIdentity]);
 
   useEffect(() => {
     if (!enabled || !isHost) return undefined;
@@ -596,6 +611,7 @@ export function useExternalActivitySession({
       if (extensionEvent.type === "AWAITING_ACTION" && awaitingAcknowledgement) {
         bridgeSeenRef.current = true;
         clearTimers();
+        sendFrameAspectRef.current = extensionSupportsFrameAspect(extensionEvent.extensionVersion);
         const { errorCode: _previousError, ...settled } = current;
         broadcastState(extensionSupportsTrustedInput(extensionEvent.extensionVersion)
           ? { ...settled, phase: "AWAITING_ACTION", dragInput: extensionSupportsDragPath(extensionEvent.extensionVersion) }

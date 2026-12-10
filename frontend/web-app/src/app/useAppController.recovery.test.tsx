@@ -27,18 +27,58 @@ function installApi(materialsFail = false, profileFail = false) {
 function json(data: unknown, status = 200) { return new Response(JSON.stringify(data), { status }); }
 
 beforeEach(() => { sessionStorage.clear(); localStorage.clear(); clearTokens(); history.replaceState({}, "", "/"); storeTokens({ accessToken: "valid", expiresAt: Date.now() + 300_000 }); });
-afterEach(() => { cleanup(); clearParallelDrafts(); clearTokens(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); clearParallelDrafts(); clearTokens(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe("session recovery through the app controller", () => {
   it("preserves login when a workspace module fails and provides its retry message", async () => {
     installApi(true);
     const view = renderHook(() => useAppController());
     await waitFor(() => expect(view.result.current.status).toBe("authenticated"));
+    await act(async () => { await view.result.current.ensureLegacyMaterialList?.(); });
     await waitFor(() => expect(view.result.current.materialMessage).toBeTruthy());
     expect(view.result.current.profile?.subject).toBe(identity.subject);
     expect(readTokens()?.accessToken).toBe("valid");
     expect(view.result.current.isAuthenticated).toBe(true);
   });
+  it("opens the schedule, catalog and lesson preparation without loading all documents, then shares the first explicit full-list request", async () => {
+    const fetch = installApi();
+    const view = renderHook(() => useAppController());
+    await waitFor(() => expect(view.result.current.isAuthenticated).toBe(true));
+    act(() => view.result.current.setWorkspaceTab("materials"));
+    act(() => view.result.current.openLessonPreparation?.("fixture"));
+    expect(fetch.mock.calls.filter(([path]) => path === "/api/materials")).toHaveLength(0);
+    await act(async () => {
+      await Promise.all([view.result.current.ensureLegacyMaterialList?.(), view.result.current.ensureLegacyMaterialList?.()]);
+      await view.result.current.ensureLegacyMaterialList?.();
+    });
+    expect(fetch.mock.calls.filter(([path]) => path === "/api/materials")).toHaveLength(1);
+  });
+
+  it("discards a full-list response if credentials change before its body arrives", async () => {
+    const api = installApi();
+    const view = renderHook(() => useAppController());
+    await waitFor(() => expect(view.result.current.isAuthenticated).toBe(true));
+    let answer!: (r: Response) => void;
+    const gate = new Promise<Response>(resolve => { answer = resolve; });
+    api.mockImplementationOnce(() => gate);
+    const request = view.result.current.ensureLegacyMaterialList?.();
+    await waitFor(() => expect(api).toHaveBeenCalledWith("/api/materials", expect.anything()));
+    await act(async () => {
+      storeTokens({ accessToken:"other", expiresAt:Date.now()+300_000 });
+      answer(json([{id:"previous-account"}]));
+      await request;
+    });
+    expect(view.result.current.materials).toEqual([]);
+  });
+
+  it("retains bootstrap of the original material list with catalog rollback enabled", async () => {
+    vi.stubEnv("VITE_TEACHER_MATERIAL_CATALOG_ENABLED", "false");
+    const fetch = installApi();
+    const view = renderHook(() => useAppController());
+    await waitFor(() => expect(view.result.current.isAuthenticated).toBe(true));
+    expect(fetch.mock.calls.filter(([path]) => path === "/api/materials")).toHaveLength(1);
+  });
+
   it("blocks dependent actions but retains credentials when required profile is unavailable", async () => {
     installApi(false, true);
     const view = renderHook(() => useAppController());
@@ -77,11 +117,12 @@ describe("session recovery through the app controller", () => {
     expect(view.result.current.profile?.subject).toBe(identity.subject);
   });
   it("retains an active room on terminal rejection until explicit continuation", async () => {
-    installApi(); const view = renderHook(() => useAppController());
+    const api = installApi(); const view = renderHook(() => useAppController());
     await waitFor(() => expect(view.result.current.status).toBe("authenticated"));
     await act(async () => { await view.result.current.joinScheduledLesson({ id: "fixture" } as never); await view.result.current.confirmScheduledLessonJoin({ id: "fixture" } as never, {} as never); });
     expect(view.result.current.roomMessage).not.toContain("Invalid");
     expect(view.result.current.roomSession?.lessonId, view.result.current.roomMessage ?? "no message").toBe("fixture");
+    expect(api.mock.calls.filter(([path]) => path === "/api/materials")).toHaveLength(0);
     act(() => { rejectAccessToken("valid"); });
     expect(view.result.current.roomSession?.lessonId).toBe("fixture");
     expect(view.result.current.isAuthenticated).toBe(false);

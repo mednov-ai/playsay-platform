@@ -1,4 +1,9 @@
+import { teacherMaterialCatalogEnabled } from "../../../shared/config/teacherMaterialCatalog";
 import { CategorizedMaterialSelect } from "../../materials/ui/CategorizedMaterialSelect";
+import { fetchScheduledLesson } from "../../../shared/api/schedule";
+import { isApiStatus } from "../../../shared/api/errors";
+import { assignCatalogMaterial } from "../../../shared/api/materialCatalog";
+import { CatalogPreviewButton, TeacherCatalogPicker } from "../../materials/ui/TeacherMaterialCatalog";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { ArrowLeft, BookOpen, CalendarClock, Check, CircleAlert, Copy, Loader2, Play, Users } from "lucide-react";
 import { Button } from "../../../components/ui/button";
@@ -17,6 +22,7 @@ export function LessonPreparationPanel({
   materials,
   message,
   onAssignMaterial,
+  onAssigned,
   onBack,
   onCopyLinks,
   onOpenMaterials,
@@ -26,6 +32,7 @@ export function LessonPreparationPanel({
   lesson: ScheduledLesson;
   materials: LessonMaterial[];
   message: string | null;
+  onAssigned?: (lesson: ScheduledLesson) => void;
   onAssignMaterial: (lessonId: string, materialId: string | null) => Promise<ScheduledLesson | null>;
   onBack: () => void;
   onCopyLinks: (lesson: ScheduledLesson, origin?: LessonAccessOrigin) => Promise<boolean>;
@@ -35,9 +42,16 @@ export function LessonPreparationPanel({
   const { t } = useAppTranslation();
   const [currentLesson, setCurrentLesson] = useState(lesson);
   const [previewMaterial, setPreviewMaterial] = useState<LessonMaterial | null>(null);
+  const [catalogStale, setCatalogStale] = useState(false);
   const [linksCopied, setLinksCopied] = useState(false);
+  const [targetSubject, setTargetSubject] = useState("");
+  const catalogEnabled = teacherMaterialCatalogEnabled();
+  const parallel = catalogEnabled && currentLesson.workMode === "PARALLEL";
+  const participant = parallel ? currentLesson.participants.find(person => person.subject === targetSubject) ?? currentLesson.participants[0] : undefined;
+  const selectedId = participant?.materialId ?? currentLesson.materialId;
   const activeMaterials = materials.filter((material) => material.status !== "ARCHIVED");
-  const selectedMaterial = activeMaterials.find((material) => material.id === currentLesson.materialId) ?? null;
+  const selectedMaterial = activeMaterials.find((material) => material.id === selectedId) ?? null;
+  const selectedTitle = selectedMaterial?.title ?? participant?.materialTitle ?? currentLesson.materialTitle;
   const translate = (key: string, options?: Record<string, unknown>) => t(key, options);
   const isClosed = currentLesson.status === "COMPLETED" || currentLesson.status === "CANCELLED";
   const nowMs = Date.now();
@@ -48,10 +62,29 @@ export function LessonPreparationPanel({
   useEffect(() => setCurrentLesson(lesson), [lesson]);
 
   async function assignMaterial(materialId: string) {
-    const updated = await onAssignMaterial(currentLesson.id, materialId || null);
+    if (parallel && !participant) return false;
+    setCatalogStale(false);
+    let updated: ScheduledLesson | null;
+    try {
+      updated = catalogEnabled && materialId
+        ? await assignCatalogMaterial(currentLesson.id, {materialId, expectedMaterialId: selectedId ?? null, participantSubject: participant?.subject ?? null})
+        : await onAssignMaterial(currentLesson.id, materialId || null);
+    } catch (error) {
+      if (isApiStatus(error, 409)) {
+        setCatalogStale(true);
+        const refreshed = await fetchScheduledLesson(currentLesson.id);
+        setCurrentLesson(refreshed);
+        onAssigned?.(refreshed);
+      }
+      throw error;
+    }
     if (updated) {
       setCurrentLesson(updated);
+      if (catalogEnabled && materialId) onAssigned?.(updated);
+      const result = parallel ? updated.participants.find(p => p.subject === participant?.subject)?.materialId : updated.materialId;
+      return (result ?? null) === (materialId || null);
     }
+    return false;
   }
 
   async function copyLinks(origin: LessonAccessOrigin) {
@@ -86,6 +119,7 @@ export function LessonPreparationPanel({
         )}
       </header>
 
+      {catalogStale && <p className="playsay-schedule-message" role="status">{t("catalog.stale")}</p>}
       {message ? <div className="playsay-schedule-message">{message}</div> : null}
 
       <div className="playsay-preparation-grid">
@@ -95,28 +129,33 @@ export function LessonPreparationPanel({
               <span>{t("schedule.preparation.materialEyebrow")}</span>
               <h2>{t("schedule.preparation.materialTitle")}</h2>
             </div>
-            {selectedMaterial ? (
+            {catalogEnabled && selectedId ? (
+              <CatalogPreviewButton key={`plan/${currentLesson.id}/${participant?.subject ?? ""}/${selectedId}`}
+                lessonId={currentLesson.id} participantSubject={participant?.subject} materialId={selectedId}
+                title={selectedTitle || t("catalog.section.PLAN")} trigger={t("schedule.preparation.preview")} />
+            ) : selectedMaterial ? (
               <Button onClick={() => setPreviewMaterial(selectedMaterial)} type="button" variant="outline">
                 <BookOpen className="h-4 w-4" />{t("schedule.preparation.preview")}
               </Button>
             ) : null}
           </div>
           <div className="playsay-preparation-material-picker">
-            <CategorizedMaterialSelect materials={activeMaterials}
-              className="playsay-input"
-              disabled={disabled || isClosed}
-              onChange={(event) => void assignMaterial(event.target.value)}
-              value={currentLesson.materialId ?? ""}
-            >
-              <option value="">{t("schedule.form.noMaterial")}</option>
-
-            </CategorizedMaterialSelect>
-            {selectedMaterial ? (
+            {parallel && <label>{t("catalog.target")}<select className="playsay-input" value={participant?.subject ?? ""} onChange={e => setTargetSubject(e.target.value)}>
+              {currentLesson.participants.map(person => <option key={person.subject} value={person.subject}>{person.displayName ?? person.username ?? person.subject}</option>)}
+            </select></label>}
+            {catalogEnabled ? <TeacherCatalogPicker key={[currentLesson.id, participant?.subject, selectedId, isClosed].join("/")}
+              lessonId={currentLesson.id} participantSubject={participant?.subject} entryPoint="PREPARATION"
+              disabled={disabled || isClosed || currentLesson.status === "IN_PROGRESS" || (parallel && !participant)}
+              actionLabel={participant ? t("catalog.assignTarget", {name: participant.displayName ?? participant.username ?? participant.subject}) : t("catalog.assign")}
+              onChoose={assignMaterial}/> : <CategorizedMaterialSelect materials={activeMaterials} className="playsay-input" disabled={disabled || isClosed}
+              value={currentLesson.materialId ?? ""} onChange={e => void assignMaterial(e.target.value)}><option value="">{t("schedule.form.noMaterial")}</option></CategorizedMaterialSelect>}
+            {catalogEnabled && selectedId && !parallel && <Button type="button" variant="outline" disabled={disabled || isClosed || currentLesson.status === "IN_PROGRESS"} onClick={() => void assignMaterial("")}>{t("catalog.removeAssignment")}</Button>}
+            {selectedMaterial || (catalogEnabled && selectedId) ? (
               <div className="playsay-preparation-material-card">
                 <BookOpen className="h-6 w-6" />
                 <div>
-                  <strong>{selectedMaterial.title}</strong>
-                  <span>{selectedMaterial.cefrLevel} · {t("schedule.wizard.blocks", { count: selectedMaterial.blockCount })}</span>
+                  <strong>{selectedTitle || t("catalog.section.PLAN")}</strong>
+                  {selectedMaterial && <span>{selectedMaterial.cefrLevel} · {t("schedule.wizard.blocks", { count: selectedMaterial.blockCount })}</span>}
                 </div>
                 <Check className="h-5 w-5" />
               </div>
@@ -142,7 +181,7 @@ export function LessonPreparationPanel({
             <h2>{t("schedule.preparation.checklistTitle")}</h2>
             <ul className="playsay-preparation-checklist">
               <li data-ready={currentLesson.participants.length > 0 ? "true" : "false"}><Check />{t("schedule.preparation.studentsReady")}</li>
-              <li data-ready={selectedMaterial ? "true" : "false"}><Check />{t("schedule.preparation.materialReady")}</li>
+              <li data-ready={selectedId ? "true" : "false"}><Check />{t("schedule.preparation.materialReady")}</li>
               <li data-ready="true"><Check />{t("schedule.preparation.videoReady")}</li>
             </ul>
           </section>

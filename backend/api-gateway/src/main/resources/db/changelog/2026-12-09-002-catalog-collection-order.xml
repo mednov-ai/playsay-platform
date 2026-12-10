@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- Governed vocabulary, title suggestions, review attribution and aggregate collection feedback. -->
+    <changeSet id="2026-12-09-002-catalog-vocabulary" author="honey-school">
+        <comment>Synonyms are lower-case phrases separated by a vertical bar.</comment>
+        <sql><![CDATA[
+            CREATE TABLE catalog_vocabulary (
+                field VARCHAR(20) NOT NULL, concept VARCHAR(120) NOT NULL,
+                label_en VARCHAR(240) NOT NULL, label_ru VARCHAR(240) NOT NULL,
+                synonyms VARCHAR(4000) NOT NULL DEFAULT '',
+                PRIMARY KEY (field, concept)
+            );
+            INSERT INTO catalog_vocabulary (field, concept, label_en, label_ru, synonyms) VALUES
+                ('TOPIC','animals','Animals','Животные','animal|pets|питомцы|звери'),
+                ('TOPIC','food','Food','Еда','еда|продукты|питание|meals'),
+                ('TOPIC','family','Family','Семья','relatives|родственники'),
+                ('TOPIC','home','Home','Дом','house|housing'),
+                ('TOPIC','school','School','Школа','classroom'),
+                ('TOPIC','travel','Travel','Путешествия','travelling|trips'),
+                ('TOPIC','clothes','Clothes','Одежда','clothing'),
+                ('TOPIC','weather','Weather','Погода',''),
+                ('TOPIC','hobbies','Hobbies','Увлечения','хобби|interests'),
+                ('TOPIC','health','Health','Здоровье',''),
+                ('TOPIC','nature','Nature','Природа',''),
+                ('TOPIC','work','Work','Работа','jobs|профессии'),
+                ('TOPIC','daily-life','Daily life','Повседневная жизнь','routine|распорядок'),
+                ('TOPIC','feelings','Feelings','Чувства','emotions|эмоции'),
+                ('TOPIC','culture','Culture','Культура',''),
+                ('TOPIC','technology','Technology','Технологии',''),
+                ('SKILL','reading','Reading','Чтение','читать'),
+                ('SKILL','listening','Listening','Аудирование','слушать|слушание'),
+                ('SKILL','speaking','Speaking','Говорение','говорить|речь|разговор'),
+                ('SKILL','writing','Writing','Письмо','писать'),
+                ('ACTIVITY','matching','Matching','Сопоставление','соотнести'),
+                ('ACTIVITY','gap-fill','Gap fill','Заполнение пропусков','пропуски'),
+                ('ACTIVITY','role-play','Role play','Ролевая игра','диалог'),
+                ('ACTIVITY','quiz','Quiz','Викторина',''),
+                ('ACTIVITY','storytelling','Storytelling','Рассказ','рассказывать'),
+                ('ACTIVITY','discussion','Discussion','Обсуждение',''),
+                ('ACTIVITY','flashcards','Flashcards','Карточки',''),
+                ('ACTIVITY','description','Description','Описание','описывать'),
+                ('GRAMMAR','articles','Articles','Артикли',''),
+                ('GRAMMAR','pronouns','Pronouns','Местоимения',''),
+                ('GRAMMAR','prepositions','Prepositions','Предлоги',''),
+                ('GRAMMAR','questions','Questions','Вопросы',''),
+                ('GRAMMAR','modals','Modal verbs','Модальные глаголы','modals'),
+                ('GRAMMAR','comparatives','Comparatives','Сравнительная степень','superlatives|превосходная степень'),
+                ('GRAMMAR','countability','Countable and uncountable nouns','Исчисляемые и неисчисляемые','countability'),
+                ('GRAMMAR','agreement','Subject-verb agreement','Согласование подлежащего и сказуемого',''),
+                ('GRAMMAR','present-simple','Present Simple','Present Simple',''),
+                ('GRAMMAR','present-continuous','Present Continuous','Present Continuous',''),
+                ('GRAMMAR','past-simple','Past Simple','Past Simple',''),
+                ('GRAMMAR','past-continuous','Past Continuous','Past Continuous',''),
+                ('GRAMMAR','future','Future forms','Будущее время','will|going to'),
+                ('GRAMMAR','present-perfect','Present Perfect','Present Perfect',''),
+                ('GRAMMAR','past-perfect','Past Perfect','Past Perfect',''),
+                ('GRAMMAR','conditionals','Conditionals','Условные предложения',''),
+                ('GRAMMAR','passive','Passive voice','Пассивный залог','passive'),
+                ('GRAMMAR','reported-speech','Reported speech','Косвенная речь',''),
+                ('GRAMMAR','imperatives','Imperatives','Повелительное наклонение','');
+            CREATE TABLE catalog_vocabulary_candidate (
+                field VARCHAR(20) NOT NULL, term VARCHAR(120) NOT NULL,
+                repeat_count INT NOT NULL, first_seen TIMESTAMP WITH TIME ZONE NOT NULL, last_seen TIMESTAMP WITH TIME ZONE NOT NULL,
+                PRIMARY KEY (field, term)
+            );
+            CREATE TABLE catalog_vocabulary_decision (
+                field VARCHAR(20) NOT NULL, term VARCHAR(120) NOT NULL, decision VARCHAR(8) NOT NULL,
+                decided_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                PRIMARY KEY (field, term)
+            );
+            CREATE TABLE catalog_search_miss (
+                term VARCHAR(120) NOT NULL, entry_point VARCHAR(16) NOT NULL, kind VARCHAR(12) NOT NULL,
+                repeat_count INT NOT NULL, first_seen TIMESTAMP WITH TIME ZONE NOT NULL, last_seen TIMESTAMP WITH TIME ZONE NOT NULL,
+                PRIMARY KEY (term, entry_point, kind)
+            );
+            CREATE INDEX ix_catalog_search_miss_seen ON catalog_search_miss (last_seen);
+            CREATE TABLE catalog_title_suggestion (
+                material_id UUID PRIMARY KEY REFERENCES lesson_material(id) ON DELETE CASCADE,
+                signature VARCHAR(64) NOT NULL, label_en VARCHAR(160) NOT NULL, label_ru VARCHAR(160) NOT NULL,
+                state VARCHAR(10) NOT NULL, updated_at TIMESTAMP WITH TIME ZONE NOT NULL
+            );
+            ALTER TABLE catalog_enrichment_value ADD COLUMN edited_by UUID;
+        ]]></sql>
+    </changeSet>
+    <changeSet id="2026-12-09-002-catalog-copy-origin" author="honey-school" dbms="postgresql">
+        <sql splitStatements="false"><![CDATA[
+            ALTER TABLE material_catalog_text ADD COLUMN page_count INT NOT NULL DEFAULT 0;
+            ALTER TABLE material_catalog_text ADD COLUMN source_chain UUID[];
+            CREATE OR REPLACE FUNCTION catalog_index_material(m lesson_material) RETURNS void LANGUAGE sql AS $$
+                INSERT INTO material_catalog_text(material_id, body, source_kind, source_lesson_id, primary_block_type, page_count, source_chain)
+                SELECT m.id, CASE WHEN m.is_lesson_material OR meta->>'kind' IN ('LIVE_LESSON_COPY','LIVE_LESSON_CREATE') THEN ''
+                    ELSE catalog_teaching_text(m.document) END, meta->>'kind', meta->>'sourceLessonId',
+                    left(jsonb_path_query_first(doc, '$.pages[*].blocks[*].type') #>> '{}', 40),
+                    CASE WHEN jsonb_typeof(doc->'pages')='array' THEN jsonb_array_length(doc->'pages') ELSE 0 END,
+                    -- A lesson copy records its source; a copy of a copy nests the earlier origin one level deeper.
+                    CASE WHEN meta->>'kind'='LIVE_LESSON_COPY' THEN ARRAY(
+                        SELECT cast(c.id AS uuid) FROM unnest(ARRAY[
+                            meta->>'sourceMaterialId', meta#>>'{sourceMeta,sourceMaterialId}',
+                            meta#>>'{sourceMeta,sourceMeta,sourceMaterialId}', meta#>>'{sourceMeta,sourceMeta,sourceMeta,sourceMaterialId}',
+                            meta#>>'{sourceMeta,sourceMeta,sourceMeta,sourceMeta,sourceMaterialId}'
+                        ]) WITH ORDINALITY c(id, n)
+                        WHERE c.id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ORDER BY c.n) END
+                FROM (SELECT CASE WHEN m.source_meta IS JSON OBJECT THEN m.source_meta::jsonb ELSE '{}'::jsonb END AS meta,
+                             CASE WHEN m.document IS JSON OBJECT THEN m.document::jsonb ELSE '{}'::jsonb END AS doc) src
+                ON CONFLICT (material_id) DO UPDATE SET body=excluded.body, source_kind=excluded.source_kind,
+                    source_lesson_id=excluded.source_lesson_id, primary_block_type=excluded.primary_block_type,
+                    page_count=excluded.page_count, source_chain=excluded.source_chain
+            $$;
+            SELECT catalog_index_material(m) FROM lesson_material m;
+        ]]></sql>
+    </changeSet>
+</databaseChangeLog>

@@ -1,5 +1,19 @@
 # Material classification contract
 
+## Teacher catalog
+
+Library, preparation and the teacher's live picker read the same PostgreSQL projection. The original title and authored learning prompts work before enrichment. Catalog filters separate material origin, owner, language level, topic, skill and activity. Task level belongs to its individual exercise. Teachers can preview a particular occurrence of a repeated image while each lesson retains its own pages and annotations. The catalog checks current scope again for previews, linked assets and commands.
+
+A material's usage count is the number of distinct currently accessible lessons where the authenticated teacher presented it. Recent sorts by the most recent confirmed presentation. Recommendations combine the current topic or level with this teacher's count and recency. Preparation changes only the selected assignment. An initial start with an effective material and an explicit live switch can record use. Reconnect and command retries preserve the original timestamp.
+
+The enrichment worker polls a durable revision queue for the existing collection, subsequent edits and clean images from completed lessons. Validated values enter discovery automatically. An editor can inspect, correct or reject individual values. A revised classification cannot overwrite these decisions. Unverified lesson sources and raw teacher attachments are ineligible for external analysis. Configuration and the controlled pilot are documented in the infrastructure runbook under **Teacher material catalog and background classification**.
+
+The classifier chooses topics, skills, activity types and grammar only from the governed `catalog_vocabulary` table. A proposal outside it is stored as a candidate (`catalog_vocabulary_candidate`) and never becomes a value. Administrators decide candidates from classifier proposals, free teacher tags and repeated searches without results: accept as a new entry, merge as a synonym, or reject. Teacher confirmations, bulk edits and title decisions record the editor in `edited_by`. When classification of a material completes, an uninformative title receives a suggested title derived from its topic and learner action; a rejection is remembered for the same content signature. Search misses keep only the normalised term, entry point and counts, and expire after `playsay.catalog.search-miss-retention-days` (default 90).
+
+Standalone PDFs without a prepared worksheet page keep their original title search and private document preview. Eligible imported worksheet page images and approved visible slide content can be classified. Source attachments, speaker notes and raw PDF binaries are excluded from classifier inputs. An unsupported source can retain an unspecified level.
+
+## Material origin
+
 `isLessonMaterial` separates saved lesson results from reusable study materials; it does not change ownership, visibility, assets, document, assignment IDs or provenance.
 
 - Boards always belong to Lesson materials and index the same board record used by lesson history. They are not copied into `lesson_material`, and cannot be assigned as ordinary lesson/homework/course material.

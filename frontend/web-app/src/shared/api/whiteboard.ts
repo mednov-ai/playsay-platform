@@ -34,8 +34,8 @@ export function fetchLessonWhiteboards(lessonId: string): Promise<WhiteboardSumm
   return apiJson(`/api/schedule/lessons/${lessonId}/whiteboards`, { method: "GET" }, authConfig);
 }
 export type WhiteboardLibraryItem = { id: string; kind: "LESSON_WHITEBOARD"; lessonId: string; title: string | null; createdAt: string; updatedAt: string };
-export function fetchWhiteboardLibraryPage(offset: number, limit: number): Promise<{ items: WhiteboardLibraryItem[]; total: number }> {
-  return apiJson(`/api/library/items?category=LESSON&kind=LESSON_WHITEBOARD&offset=${offset}&limit=${limit}`, { method: "GET" }, authConfig);
+export function fetchWhiteboardLibraryPage(offset: number, limit: number, query?: string): Promise<{ items: WhiteboardLibraryItem[]; total: number }> {
+  return apiJson(`/api/library/items?category=LESSON&kind=LESSON_WHITEBOARD&offset=${offset}&limit=${limit}${query ? '&query=' + encodeURIComponent(query) : ''}`, { method: "GET" }, authConfig);
 }
 
 export async function fetchWhiteboardLibrary(): Promise<WhiteboardLibraryItem[]> {

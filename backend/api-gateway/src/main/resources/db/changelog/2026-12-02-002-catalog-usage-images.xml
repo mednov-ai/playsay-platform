@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="2026-12-02-002-catalog-usage-images" author="honey-school">
+        <sql>
+            CREATE TABLE material_catalog_usage (
+                id UUID NOT NULL,
+                teacher_id UUID NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+                lesson_id UUID NOT NULL REFERENCES lesson(id) ON DELETE CASCADE,
+                material_id UUID NOT NULL REFERENCES lesson_material(id) ON DELETE CASCADE,
+                student_id UUID REFERENCES app_user(id) ON DELETE CASCADE,
+                last_used_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                PRIMARY KEY (lesson_id, teacher_id, id)
+            );
+            CREATE INDEX ix_catalog_usage_teacher_material ON material_catalog_usage (teacher_id, material_id, last_used_at);
+            ALTER TABLE material_asset ADD COLUMN catalog_sha256 VARCHAR(64);
+            CREATE TABLE material_catalog_image (
+                material_id UUID NOT NULL REFERENCES lesson_material(id) ON DELETE CASCADE,
+                page_id VARCHAR(160) NOT NULL,
+                page_position INTEGER NOT NULL,
+                asset_id UUID NOT NULL REFERENCES material_asset(id) ON DELETE CASCADE,
+                digest VARCHAR(64),
+                PRIMARY KEY (material_id, page_id, asset_id)
+            );
+            CREATE INDEX ix_catalog_image_digest ON material_catalog_image (digest);
+            CREATE TABLE material_catalog_image_checkpoint (
+                material_id UUID PRIMARY KEY REFERENCES lesson_material(id) ON DELETE CASCADE,
+                observed_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                retry_at TIMESTAMP WITH TIME ZONE
+            );
+        </sql>
+    </changeSet>
+</databaseChangeLog>

@@ -649,6 +649,152 @@ paths:
           description: Material not found
       security:
       - bearerAuth: []
+  /materials/{materialId}/catalog-title:
+    put:
+      tags:
+      - catalog-collection-controller
+      summary: "Accept, edit or reject a suggested material title"
+      operationId: decideCatalogTitle
+      parameters:
+      - name: materialId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogTitleDecision"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+      security:
+      - bearerAuth: []
+  /materials/{materialId}/catalog-enrichment:
+    get:
+      tags:
+      - catalog-enrichment-controller
+      summary: Read pedagogical catalog metadata for an accessible material
+      operationId: getCatalogEnrichment
+      parameters:
+      - name: materialId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CatalogEnrichmentValue"
+      security:
+      - bearerAuth: []
+    put:
+      tags:
+      - catalog-enrichment-controller
+      summary: Correct or reject a pedagogical catalog value
+      operationId: editCatalogEnrichment
+      parameters:
+      - name: materialId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogEnrichmentEdit"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CatalogEnrichmentValue"
+      security:
+      - bearerAuth: []
+  /materials/{materialId}/catalog-enrichment/clean-image/{assetId}:
+    put:
+      tags:
+      - catalog-enrichment-controller
+      summary: Confirm the current image contains only clean teaching content
+      operationId: confirmCleanCatalogImage
+      parameters:
+      - name: materialId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogCleanAssetConfirmation"
+        required: true
+      responses:
+        "204":
+          description: No Content
+      security:
+      - bearerAuth: []
+  /material-catalog/{materialId}/favourite:
+    put:
+      tags:
+      - teacher-material-catalog-controller
+      operationId: setMaterialCatalogFavourite
+      parameters:
+      - name: materialId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+      security:
+      - bearerAuth: []
+    delete:
+      tags:
+      - teacher-material-catalog-controller
+      operationId: removeMaterialCatalogFavourite
+      parameters:
+      - name: materialId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+      security:
+      - bearerAuth: []
   /courses/{courseId}:
     get:
       tags:
@@ -1031,6 +1177,73 @@ paths:
       responses:
         "204":
           description: No Content
+  /admin/catalog-vocabulary/{field}/{concept}:
+    put:
+      tags:
+      - catalog-collection-admin-controller
+      summary: Rename a vocabulary entry without changing its code
+      operationId: renameCatalogVocabularyEntry
+      parameters:
+      - name: field
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: concept
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogVocabularyRename"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogVocabularyEntry"
+      security:
+      - bearerAuth: []
+  /admin/catalog-enrichment/budget:
+    get:
+      tags:
+      - catalog-collection-admin-controller
+      summary: "External classification usage, limits and ceilings"
+      operationId: getCatalogEnrichmentBudget
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogBudgetView"
+      security:
+      - bearerAuth: []
+    put:
+      tags:
+      - catalog-collection-admin-controller
+      summary: Set working limits no higher than the environment ceilings
+      operationId: updateCatalogEnrichmentBudget
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogBudgetLimits"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogBudgetView"
+      security:
+      - bearerAuth: []
   /worksheet-imports:
     post:
       tags:
@@ -2642,6 +2855,34 @@ paths:
           description: Material or block not found
       security:
       - bearerAuth: []
+  /materials/{materialId}/study-copy:
+    post:
+      tags:
+      - catalog-collection-controller
+      summary: Save a lesson material or page as a new study material
+      operationId: saveCatalogStudyCopy
+      parameters:
+      - name: materialId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogStudyCopyRequest"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LessonMaterialResponse"
+      security:
+      - bearerAuth: []
   /materials/{materialId}/image-page:
     post:
       tags:
@@ -2809,6 +3050,36 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LessonMaterialResponse"
+      security:
+      - bearerAuth: []
+  /materials/{materialId}/catalog-enrichment/confirm:
+    post:
+      tags:
+      - catalog-collection-controller
+      summary: Confirm all current automatic values of a material
+      operationId: confirmCatalogEnrichment
+      parameters:
+      - name: materialId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogConfirmRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CatalogEnrichmentValue"
       security:
       - bearerAuth: []
   /materials/{materialId}/assets/{assetId}/html-game-enrichment:
@@ -3296,6 +3567,134 @@ paths:
           description: Missing or invalid bearer token
         "403":
           description: Current user cannot manage materials
+      security:
+      - bearerAuth: []
+  /material-catalog/search-feedback:
+    post:
+      tags:
+      - catalog-collection-controller
+      summary: Record that a query's results were left unopened
+      operationId: recordCatalogSearchFeedback
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogSearchFeedback"
+        required: true
+      responses:
+        "204":
+          description: No Content
+      security:
+      - bearerAuth: []
+  /library/catalog-enrichment/bulk:
+    post:
+      tags:
+      - catalog-collection-controller
+      summary: "Add, replace or remove a vocabulary value on selected materials"
+      operationId: bulkEditCatalogEnrichment
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogBulkEdit"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogBulkResult"
+      security:
+      - bearerAuth: []
+  /lessons/{lessonId}/catalog-presentation:
+    post:
+      tags:
+      - catalog-presentation-controller
+      summary: Confirm presentation to the shared class or a selected participant
+      operationId: presentCatalogMaterial
+      parameters:
+      - name: lessonId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogPresentationRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledLessonResponse"
+      security:
+      - bearerAuth: []
+  /lessons/{lessonId}/catalog-presentation/{commandId}/restore:
+    post:
+      tags:
+      - catalog-presentation-controller
+      summary: Return the target to the material it had before a presentation
+      operationId: restoreCatalogPresentation
+      parameters:
+      - name: lessonId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: commandId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogPresentationRestoreRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledLessonResponse"
+      security:
+      - bearerAuth: []
+  /lessons/{lessonId}/catalog-assignment:
+    post:
+      tags:
+      - catalog-presentation-controller
+      summary: Assign a catalog material while preparing a scheduled lesson
+      operationId: assignCatalogMaterial
+      parameters:
+      - name: lessonId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogAssignmentRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledLessonResponse"
       security:
       - bearerAuth: []
   /internal/vocabulary/assignments/{assignmentId}/progress:
@@ -4686,6 +5085,27 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EmailDeliveryResendResponse"
+  /admin/catalog-vocabulary/candidates/decision:
+    post:
+      tags:
+      - catalog-collection-admin-controller
+      summary: "Accept, merge as a synonym or reject a candidate"
+      operationId: decideCatalogVocabularyCandidate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogVocabularyDecision"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogVocabularyEntry"
+      security:
+      - bearerAuth: []
   /schedule/lessons/{lessonId}/schedule:
     patch:
       tags:
@@ -6059,6 +6479,221 @@ paths:
                 $ref: "#/components/schemas/MaterialDocumentUploadResponse"
       security:
       - bearerAuth: []
+  /material-catalog:
+    get:
+      tags:
+      - teacher-material-catalog-controller
+      operationId: listTeacherMaterialCatalog
+      parameters:
+      - name: mode
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: query
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: category
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: owner
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: level
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: topic
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: skill
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: activity
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: taskLevel
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: ageBand
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: maxDurationMin
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: images
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: lessonId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: participantSubject
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: entryPoint
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaterialCatalogPage"
+      security:
+      - bearerAuth: []
+  /material-catalog/{materialId}/preview:
+    get:
+      tags:
+      - teacher-material-catalog-controller
+      operationId: previewMaterialCatalogItem
+      parameters:
+      - name: materialId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: lessonId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: participantSubject
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LessonMaterialResponse"
+      security:
+      - bearerAuth: []
+  /material-catalog/{materialId}/assets:
+    get:
+      tags:
+      - teacher-material-catalog-controller
+      operationId: listMaterialCatalogAssets
+      parameters:
+      - name: materialId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: lessonId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: participantSubject
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MaterialAssetResponse"
+      security:
+      - bearerAuth: []
+  /material-catalog/{materialId}/assets/{assetId}/content:
+    get:
+      tags:
+      - teacher-material-catalog-controller
+      operationId: getMaterialCatalogAsset
+      parameters:
+      - name: materialId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: lessonId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: participantSubject
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: display
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+      responses:
+        "200":
+          description: Authorised display or thumbnail bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+      security:
+      - bearerAuth: []
   /library/items:
     get:
       tags:
@@ -6126,6 +6761,42 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MaterialLibraryPageResponse"
+  /library/catalog-vocabulary:
+    get:
+      tags:
+      - catalog-collection-controller
+      summary: List the governed pedagogical vocabulary
+      operationId: listCatalogVocabulary
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CatalogVocabularyEntry"
+      security:
+      - bearerAuth: []
+  /library/catalog-concepts:
+    get:
+      tags:
+      - catalog-enrichment-controller
+      summary: List supported pedagogical category codes
+      operationId: getCatalogConcepts
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: array
+                  items:
+                    type: string
+      security:
+      - bearerAuth: []
   /hello:
     get:
       tags:
@@ -6695,6 +7366,63 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EmailDeliveryDetailResponse"
+  /admin/catalog-vocabulary/candidates:
+    get:
+      tags:
+      - catalog-collection-admin-controller
+      summary: List terms awaiting a vocabulary decision
+      operationId: listCatalogVocabularyCandidates
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CatalogVocabularyCandidate"
+      security:
+      - bearerAuth: []
+  /admin/catalog-search-misses:
+    get:
+      tags:
+      - catalog-collection-admin-controller
+      summary: Normalised queries without results or without an opened result
+      operationId: listCatalogSearchMisses
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CatalogSearchMiss"
+      security:
+      - bearerAuth: []
+  /admin/catalog-inventory:
+    get:
+      tags:
+      - catalog-collection-admin-controller
+      summary: Aggregate counts describing the material collection
+      operationId: getCatalogInventory
+      parameters:
+      - name: unusedDays
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 180
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogInventory"
+      security:
+      - bearerAuth: []
   /users/me/lesson-sessions:
     delete:
       tags:
@@ -7746,6 +8474,93 @@ components:
       - topicTags
       - updatedAt
       - visibility
+    CatalogTitleDecision:
+      type: object
+      properties:
+        action:
+          type: string
+        expectedTitle:
+          type: string
+        title:
+          type:
+          - string
+          - "null"
+      required:
+      - action
+      - expectedTitle
+    CatalogEnrichmentEdit:
+      type: object
+      properties:
+        pageId:
+          type: string
+        field:
+          type: string
+        concept:
+          type: string
+        labelEn:
+          type: string
+        labelRu:
+          type: string
+        evidence:
+          type: string
+        evidencePageId:
+          type: string
+        reject:
+          type: boolean
+        expectedRevision:
+          type: string
+        replacementConcept:
+          type:
+          - string
+          - "null"
+      required:
+      - concept
+      - evidence
+      - evidencePageId
+      - expectedRevision
+      - field
+      - labelEn
+      - labelRu
+      - pageId
+      - reject
+    CatalogEnrichmentValue:
+      type: object
+      properties:
+        pageId:
+          type: string
+        field:
+          type: string
+        concept:
+          type: string
+        labelEn:
+          type: string
+        labelRu:
+          type: string
+        evidence:
+          type: string
+        evidencePageId:
+          type: string
+        source:
+          type: string
+        revision:
+          type: string
+      required:
+      - concept
+      - evidence
+      - evidencePageId
+      - field
+      - labelEn
+      - labelRu
+      - pageId
+      - revision
+      - source
+    CatalogCleanAssetConfirmation:
+      type: object
+      properties:
+        expectedSha256:
+          type: string
+      required:
+      - expectedSha256
     CourseRequest:
       type: object
       properties:
@@ -8122,6 +8937,110 @@ components:
           minLength: 1
       required:
       - teacherSubject
+    CatalogVocabularyRename:
+      type: object
+      properties:
+        labelEn:
+          type: string
+        labelRu:
+          type: string
+      required:
+      - labelEn
+      - labelRu
+    CatalogVocabularyEntry:
+      type: object
+      properties:
+        field:
+          type: string
+        concept:
+          type: string
+        labelEn:
+          type: string
+        labelRu:
+          type: string
+        synonyms:
+          type: array
+          items:
+            type: string
+      required:
+      - concept
+      - field
+      - labelEn
+      - labelRu
+      - synonyms
+    CatalogBudgetLimits:
+      type: object
+      properties:
+        callsPerHour:
+          type: integer
+          format: int32
+        callsPerDay:
+          type: integer
+          format: int32
+        usdPerDay:
+          type: number
+        usdPerMonth:
+          type: number
+      required:
+      - callsPerDay
+      - callsPerHour
+      - usdPerDay
+      - usdPerMonth
+    CatalogBudgetUsage:
+      type: object
+      properties:
+        calls:
+          type: integer
+          format: int32
+        inputTokens:
+          type: integer
+          format: int64
+        outputTokens:
+          type: integer
+          format: int64
+        usd:
+          type: number
+      required:
+      - calls
+      - inputTokens
+      - outputTokens
+      - usd
+    CatalogBudgetView:
+      type: object
+      properties:
+        externalEnabled:
+          type: boolean
+        priced:
+          type: boolean
+        inputUsdPerMillion:
+          type: number
+        outputUsdPerMillion:
+          type: number
+        ceilings:
+          $ref: "#/components/schemas/CatalogBudgetLimits"
+        limits:
+          $ref: "#/components/schemas/CatalogBudgetLimits"
+        hour:
+          $ref: "#/components/schemas/CatalogBudgetUsage"
+        day:
+          $ref: "#/components/schemas/CatalogBudgetUsage"
+        month:
+          $ref: "#/components/schemas/CatalogBudgetUsage"
+        updatedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+      required:
+      - ceilings
+      - day
+      - externalEnabled
+      - hour
+      - inputUsdPerMillion
+      - limits
+      - month
+      - outputUsdPerMillion
+      - priced
     WorksheetImportCreateRequest:
       type: object
       properties:
@@ -9417,6 +10336,13 @@ components:
       - blockId
       - materialId
       - mode
+    CatalogStudyCopyRequest:
+      type: object
+      properties:
+        pageId:
+          type:
+          - string
+          - "null"
     MaterialImagePageResponse:
       type: object
       properties:
@@ -9468,6 +10394,15 @@ components:
       - gameId
       - pageId
       - revisionId
+    CatalogConfirmRequest:
+      type: object
+      properties:
+        revisions:
+          type: array
+          items:
+            type: string
+      required:
+      - revisions
     MaterialHtmlGameEnrichmentRequest:
       type: object
       properties:
@@ -9876,6 +10811,106 @@ components:
       required:
       - language
       - prompt
+    CatalogSearchFeedback:
+      type: object
+      properties:
+        query:
+          type: string
+        entryPoint:
+          type: string
+      required:
+      - entryPoint
+      - query
+    CatalogBulkEdit:
+      type: object
+      properties:
+        materialIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        field:
+          type: string
+        operation:
+          type: string
+        concept:
+          type: string
+        replacementConcept:
+          type:
+          - string
+          - "null"
+      required:
+      - concept
+      - field
+      - materialIds
+      - operation
+    CatalogBulkResult:
+      type: object
+      properties:
+        changed:
+          type: array
+          items:
+            type: string
+            format: uuid
+        unchanged:
+          type: array
+          items:
+            type: string
+            format: uuid
+        skipped:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+      - changed
+      - skipped
+      - unchanged
+    CatalogPresentationRequest:
+      type: object
+      properties:
+        commandId:
+          type: string
+          format: uuid
+        materialId:
+          type: string
+          format: uuid
+        expectedMaterialId:
+          type:
+          - string
+          - "null"
+          format: uuid
+        participantSubject:
+          type:
+          - string
+          - "null"
+      required:
+      - commandId
+      - materialId
+    CatalogPresentationRestoreRequest:
+      type: object
+      properties:
+        participantSubject:
+          type:
+          - string
+          - "null"
+    CatalogAssignmentRequest:
+      type: object
+      properties:
+        materialId:
+          type: string
+          format: uuid
+        expectedMaterialId:
+          type:
+          - string
+          - "null"
+          format: uuid
+        participantSubject:
+          type:
+          - string
+          - "null"
+      required:
+      - materialId
     VocabularyAssignmentProgressUpdateRequest:
       type: object
       properties:
@@ -10620,6 +11655,39 @@ components:
       required:
       - deliveryAttemptId
       - status
+    CatalogVocabularyDecision:
+      type: object
+      properties:
+        source:
+          type: string
+        field:
+          type:
+          - string
+          - "null"
+        term:
+          type: string
+        action:
+          type: string
+        targetField:
+          type:
+          - string
+          - "null"
+        targetConcept:
+          type:
+          - string
+          - "null"
+        labelEn:
+          type:
+          - string
+          - "null"
+        labelRu:
+          type:
+          - string
+          - "null"
+      required:
+      - action
+      - source
+      - term
     ScheduledLessonScheduleUpdateRequest:
       type: object
       properties:
@@ -11042,6 +12110,257 @@ components:
       - kind
       - mimeType
       - sourceId
+    CatalogSuggestedTitle:
+      type: object
+      properties:
+        labelEn:
+          type: string
+        labelRu:
+          type: string
+      required:
+      - labelEn
+      - labelRu
+    MaterialCatalogCopy:
+      type: object
+      properties:
+        materialId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        lessonId:
+          type:
+          - string
+          - "null"
+          format: uuid
+        lessonStart:
+          type:
+          - string
+          - "null"
+          format: date-time
+        addedPages:
+          type: integer
+          format: int32
+        owned:
+          type: boolean
+      required:
+      - addedPages
+      - materialId
+      - owned
+      - title
+    MaterialCatalogFacet:
+      type: object
+      properties:
+        field:
+          type: string
+        concept:
+          type: string
+        labelEn:
+          type: string
+        labelRu:
+          type: string
+        count:
+          type: integer
+          format: int32
+      required:
+      - concept
+      - count
+      - field
+      - labelEn
+      - labelRu
+    MaterialCatalogItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        isLessonMaterial:
+          type: boolean
+        owned:
+          type: boolean
+        favourite:
+          type: boolean
+        readOnly:
+          type: boolean
+        description:
+          type:
+          - string
+          - "null"
+        thumbnailAssetId:
+          type:
+          - string
+          - "null"
+          format: uuid
+        lessonId:
+          type:
+          - string
+          - "null"
+          format: uuid
+        useCount:
+          type: integer
+          format: int32
+        lastUsedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        reasonCodes:
+          type: array
+          items:
+            type: string
+        historyKind:
+          type:
+          - string
+          - "null"
+        values:
+          type: array
+          items:
+            $ref: "#/components/schemas/MaterialCatalogValue"
+        occurrences:
+          type: array
+          items:
+            $ref: "#/components/schemas/MaterialCatalogOccurrence"
+        lessonCount:
+          type: integer
+          format: int32
+        updatedAt:
+          type: string
+          format: date-time
+        recentKind:
+          type:
+          - string
+          - "null"
+        matchField:
+          type:
+          - string
+          - "null"
+        primaryBlockType:
+          type:
+          - string
+          - "null"
+        reasonLevel:
+          type:
+          - string
+          - "null"
+        reasonValue:
+          oneOf:
+          - $ref: "#/components/schemas/MaterialCatalogValue"
+          - type: "null"
+        suggestedTitle:
+          oneOf:
+          - $ref: "#/components/schemas/CatalogSuggestedTitle"
+          - type: "null"
+        unconfirmed:
+          type: boolean
+        copies:
+          type: array
+          items:
+            $ref: "#/components/schemas/MaterialCatalogCopy"
+      required:
+      - copies
+      - favourite
+      - id
+      - isLessonMaterial
+      - lessonCount
+      - occurrences
+      - owned
+      - readOnly
+      - reasonCodes
+      - title
+      - unconfirmed
+      - updatedAt
+      - useCount
+      - values
+    MaterialCatalogOccurrence:
+      type: object
+      properties:
+        materialId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        pageId:
+          type: string
+        pagePosition:
+          type: integer
+          format: int32
+        lessonId:
+          type:
+          - string
+          - "null"
+          format: uuid
+        assetId:
+          type: string
+          format: uuid
+        owned:
+          type: boolean
+        values:
+          type: array
+          items:
+            $ref: "#/components/schemas/MaterialCatalogValue"
+      required:
+      - assetId
+      - materialId
+      - owned
+      - pageId
+      - pagePosition
+      - title
+      - values
+    MaterialCatalogPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MaterialCatalogItem"
+        total:
+          type: integer
+          format: int32
+        offset:
+          type: integer
+          format: int32
+        limit:
+          type: integer
+          format: int32
+        facets:
+          type: array
+          items:
+            $ref: "#/components/schemas/MaterialCatalogFacet"
+      required:
+      - facets
+      - items
+      - limit
+      - offset
+      - total
+    MaterialCatalogValue:
+      type: object
+      properties:
+        field:
+          type: string
+        concept:
+          type: string
+        labelEn:
+          type: string
+        labelRu:
+          type: string
+        source:
+          type: string
+        evidence:
+          type:
+          - string
+          - "null"
+        evidencePageId:
+          type:
+          - string
+          - "null"
+      required:
+      - concept
+      - field
+      - labelEn
+      - labelRu
+      - source
     MaterialLibraryItemResponse:
       type: object
       properties:
@@ -11392,6 +12711,139 @@ components:
       - provider
       - providerStatus
       - updatedAt
+    CatalogVocabularyCandidate:
+      type: object
+      properties:
+        source:
+          type: string
+        field:
+          type:
+          - string
+          - "null"
+        term:
+          type: string
+        repeatCount:
+          type: integer
+          format: int32
+        lastSeen:
+          type:
+          - string
+          - "null"
+          format: date-time
+      required:
+      - repeatCount
+      - source
+      - term
+    CatalogSearchMiss:
+      type: object
+      properties:
+        term:
+          type: string
+        entryPoint:
+          type: string
+        kind:
+          type: string
+        repeatCount:
+          type: integer
+          format: int32
+        lastSeen:
+          type: string
+          format: date-time
+      required:
+      - entryPoint
+      - kind
+      - lastSeen
+      - repeatCount
+      - term
+    CatalogCount:
+      type: object
+      properties:
+        code:
+          type: string
+        count:
+          type: integer
+          format: int32
+      required:
+      - code
+      - count
+    CatalogFieldCoverage:
+      type: object
+      properties:
+        field:
+          type: string
+        confirmed:
+          type: integer
+          format: int32
+        automatic:
+          type: integer
+          format: int32
+        missing:
+          type: integer
+          format: int32
+      required:
+      - automatic
+      - confirmed
+      - field
+      - missing
+    CatalogInventory:
+      type: object
+      properties:
+        generatedAt:
+          type: string
+          format: date-time
+        materials:
+          type: integer
+          format: int32
+        origins:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogCount"
+        coverage:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogFieldCoverage"
+        uninformativeTitles:
+          type: integer
+          format: int32
+        uninformativeTitleIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        imageRepeatGroups:
+          type: integer
+          format: int32
+        groupedLessonCopies:
+          type: integer
+          format: int32
+        unusedDays:
+          type: integer
+          format: int32
+        unusedMaterials:
+          type: integer
+          format: int32
+        unusedMaterialIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        skipReasons:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogCount"
+      required:
+      - coverage
+      - generatedAt
+      - groupedLessonCopies
+      - imageRepeatGroups
+      - materials
+      - origins
+      - skipReasons
+      - uninformativeTitleIds
+      - uninformativeTitles
+      - unusedDays
+      - unusedMaterialIds
+      - unusedMaterials
     ChatPushUnsubscribeRequest:
       type: object
       properties:

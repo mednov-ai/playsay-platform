@@ -21,6 +21,7 @@ class ScheduledLessonLifecycleService(
     private val scheduledLessonStore: ScheduledLessonStore,
     private val authorizationService: ScheduledLessonAuthorizationService,
     private val eventPublisher: ApplicationEventPublisher,
+    private val catalogPresentations: CatalogPresentationService,
     private val clock: Clock = Clock.systemUTC(),
     private val gameAvailability: com.playsay.gateway.service.game.GameLibraryAvailabilityService? = null,
 ) {
@@ -50,6 +51,7 @@ class ScheduledLessonLifecycleService(
             lesson.updatedAt = now
             lessonRepo.saveAndFlush(lesson)
             lessonReminderService.cancelPendingStartReminders(lessonId)
+            catalogPresentations.recordStart(authentication, lesson, now)
         }
 
         return scheduledLessonStore.get(authentication, lessonId).also { started ->

@@ -50,7 +50,14 @@ function withMaterialAssetLoadTimeout<T>(promise: Promise<T>): Promise<T> {
   });
 }
 
+const standardAssets = {
+  list: (id: string) => fetchMaterialAssets(id),
+  objectUrl: (id: string, assetId: string) => fetchMaterialAssetObjectUrl(id, assetId),
+  text: (id: string, assetId: string) => fetchMaterialAssetText(id, assetId),
+};
+
 export function LessonMaterialDocumentView({
+  assetLoader = standardAssets,
   activePageId,
   allowVideoFullscreen,
   answers = {},
@@ -78,6 +85,7 @@ export function LessonMaterialDocumentView({
   sharedDocumentPresentation,
   sharedDocumentFocusBlockId,
 }: {
+  assetLoader?: typeof standardAssets;
   activePageId?: string | null;
   allowVideoFullscreen?: boolean;
   answers?: MaterialAnswerState;
@@ -358,7 +366,7 @@ export function LessonMaterialDocumentView({
     setHtmlAssets({});
     setAssetTags({});
     setAssetLoadState("loading");
-    withMaterialAssetLoadTimeout(fetchMaterialAssets(material.id))
+    withMaterialAssetLoadTimeout(assetLoader.list(material.id))
       .then(async (assets) => {
         const referencedAssetIds = new Set(assetIds);
         const referencedAssets = assets.filter((asset) => referencedAssetIds.has(asset.id));
@@ -370,7 +378,7 @@ export function LessonMaterialDocumentView({
             return {
               id: asset.id,
               kind: "html" as const,
-              value: await withMaterialAssetLoadTimeout(fetchMaterialAssetText(material.id, asset.id)),
+              value: await withMaterialAssetLoadTimeout(assetLoader.text(material.id, asset.id)),
             };
           }
           const externalUrl = asset.externalUrl?.trim();
@@ -381,7 +389,7 @@ export function LessonMaterialDocumentView({
             throw new Error("missing-material-asset-content");
           }
 
-          const objectUrl = await withMaterialAssetLoadTimeout(fetchMaterialAssetObjectUrl(material.id, asset.id));
+          const objectUrl = await withMaterialAssetLoadTimeout(assetLoader.objectUrl(material.id, asset.id));
           if (!active) {
             URL.revokeObjectURL(objectUrl);
             throw new Error("material-asset-load-cancelled");
@@ -423,7 +431,7 @@ export function LessonMaterialDocumentView({
       objectUrls.forEach((url) => URL.revokeObjectURL(url));
       objectUrls.clear();
     };
-  }, [assetKey, assetReloadVersion, material.id, material.updatedAt]);
+  }, [assetKey, assetLoader, assetReloadVersion, material.id, material.updatedAt]);
 
   function requestBlockFocus(kind: "htmlGame" | "image" | "externalActivity" | "document", blockId: string) {
     if (kind === "image" && autoFitImageBlockIds.has(blockId)) return;

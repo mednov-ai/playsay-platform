@@ -94,6 +94,7 @@ class WorksheetMaterializationPersistenceService(
                 id = asset.descriptor.id,
                 materialId = materialId,
                 kind = "WORKSHEET_PAGE",
+                catalogSha256 = asset.descriptor.checksumSha256,
                 storageKey = asset.storageKey,
                 provider = "WORKSHEET_IMPORT",
                 metadata = objectMapper.writeValueAsString(assetMetadata(asset.descriptor)),

@@ -45,6 +45,9 @@ import { LessonPanelBlocks } from "./LessonPanelBlocks";
 import { LessonChrome, LessonPagePickerHost, LessonPageSelectHost } from "../model/lessonPagePickerHost";
 import { useLessonWhiteboard } from "../hooks/useLessonWhiteboard";
 import { LessonWhiteboard } from "./LessonWhiteboard";
+import { fetchCatalogPreview } from "../../../shared/api/materialCatalog";
+import { teacherMaterialCatalogEnabled } from "../../../shared/config/teacherMaterialCatalog";
+import { LiveMaterialPicker } from "./LiveMaterialPicker";
 import { CollaborationSuspensionContext } from "../model/collaborationSuspension";
 
 export function LessonWorkspace({
@@ -52,6 +55,7 @@ export function LessonWorkspace({
   liveVocabulary,
   materials,
   onAssignMaterial,
+  onCatalogPresented,
   onPresentationModeChange,
   presentationMode,
   profile,
@@ -75,6 +79,7 @@ export function LessonWorkspace({
   displayName: string;
   liveVocabulary: ReturnType<typeof useLiveVocabularyPractice>;
   materials: LessonMaterial[];
+  onCatalogPresented?: (lesson: ScheduledLesson) => void;
   onAssignMaterial: (lessonId: string, materialId: string | null) => Promise<ScheduledLesson | null>;
   onPresentationModeChange: (mode: LessonPresentationMode) => void;
   presentationMode: LessonPresentationMode;
@@ -102,9 +107,10 @@ export function LessonWorkspace({
     uploadingDocumentPage,
   } = useLessonMaterial({ onAssignMaterial, session });
   const canMonitorSubmissions = canAssignLessons(profile);
-  const assignedParticipants = session.participants.filter((participant) => Boolean(participant.materialId));
+  const assignedParticipants = session.participants.filter(participant => Boolean(participant.materialId));
   const isParallelWork = session.workMode === "PARALLEL";
-  const teacherWorkParticipants = isParallelWork ? assignedParticipants : session.participants;
+  const catalogEnabled = teacherMaterialCatalogEnabled();
+  const teacherWorkParticipants = isParallelWork && !catalogEnabled ? assignedParticipants : session.participants;
   const teacherWorkParticipantKey = teacherWorkParticipants.map((participant) => participant.subject).join("|");
   const studentSharedPresenceEnabled = shouldEnableSharedMaterialPresence({
     canMonitorSubmissions,
@@ -112,6 +118,7 @@ export function LessonWorkspace({
     workMode: session.workMode,
   });
   const canManageMaterial = canAssignLessons(profile) && !isParallelWork;
+  const [catalogStale, setCatalogStale] = useState(false);
   const [activeStudentSubject, setActiveStudentSubject] = useState<string | null>(null);
   const [teacherTaskVisible, setTeacherTaskVisible] = useState(false);
   const [startingVocabularyPractice, setStartingVocabularyPractice] = useState(false);
@@ -164,10 +171,28 @@ export function LessonWorkspace({
     () => [...readyDocumentMaterials, ...materials.filter((item) => !readyDocumentMaterials.some((ready) => ready.id === item.id))],
     [materials, readyDocumentMaterials],
   );
-  const activeAssignedMaterial = canMonitorSubmissions && isParallelWork && activeParticipant?.materialId
-    ? availableMaterials.find((item) => item.id === activeParticipant.materialId) ?? null
+  const catalogTargetMaterialId = isParallelWork ? activeParticipant?.materialId ?? session.materialId : session.materialId;
+  const activeAssignedMaterial = canMonitorSubmissions && isParallelWork && activeParticipant && catalogTargetMaterialId
+    ? availableMaterials.find((item) => item.id === catalogTargetMaterialId) ?? null
     : null;
-  const visibleMaterial = canMonitorSubmissions && isParallelWork ? activeAssignedMaterial : material;
+  const missingMaterialId = catalogEnabled && canMonitorSubmissions && isParallelWork && activeParticipant && !activeAssignedMaterial
+    ? catalogTargetMaterialId : null;
+  const studentSubject = activeParticipant?.subject;
+  const lookupKey = JSON.stringify([session.lessonId, studentSubject, missingMaterialId]);
+  const [fetchedAssignment, setFetchedAssignment] = useState<{ key: string; material?: LessonMaterial; failed?: boolean } | null>(null);
+  useEffect(() => {
+    setFetchedAssignment(null);
+    if (!missingMaterialId || !studentSubject) return;
+    const controller = new AbortController();
+    void fetchCatalogPreview(missingMaterialId, {lessonId:session.lessonId, participantSubject:studentSubject}, controller.signal)
+      .then(value => { if (!controller.signal.aborted) setFetchedAssignment({key:lookupKey, material:value}); })
+      .catch(() => { if (!controller.signal.aborted) setFetchedAssignment({key:lookupKey, failed:true}); });
+    return () => controller.abort();
+  }, [missingMaterialId, studentSubject, session.lessonId, lookupKey]);
+  const fetched = fetchedAssignment?.key === lookupKey ? fetchedAssignment : null;
+  const visibleMaterial = canMonitorSubmissions && isParallelWork ? activeAssignedMaterial ?? fetched?.material ?? null : material;
+  const loading = materialLoading || Boolean(missingMaterialId && !fetched);
+  const loadError = fetched?.failed ? t("classroom.messages.materialLoadFailed") : materialError;
   const {
     saveMaterialAnswers,
     submission,
@@ -512,7 +537,7 @@ export function LessonWorkspace({
           <div className="playsay-lesson-inline-message" role="status">{t("materials.externalActivity.parallelUnsupported")}</div>
         ) : null}
 
-        {materialLoading ? (
+        {loading ? (
           <div className="playsay-task-board playsay-material-loading">
             <Loader2 className="h-5 w-5 animate-spin text-primary" />
             <span>{t("classroom.material.loading")}</span>
@@ -597,9 +622,9 @@ export function LessonWorkspace({
           </div>
         ) : (
           <>
-            {materialError ? (
+            {loadError ? (
               <div className="mb-2 rounded-2xl border border-border bg-muted/70 p-3 text-sm font-semibold text-muted-foreground">
-                {materialError}
+                {loadError}
               </div>
             ) : null}
             <LessonTaskCanvas
@@ -620,7 +645,14 @@ export function LessonWorkspace({
         <LessonActivityRail
           answers={mobileMenuHost ? undefined : visibleMaterial ? submissionsMonitorOrEmpty : undefined}
           layout={lessonPanelLayout}
-          materialsEnabled={canManageMaterial || (canAssignLessons(profile) && documentMaterialsEnabled())}
+          materialsEnabled={catalogEnabled ? canMonitorSubmissions : canManageMaterial || (canMonitorSubmissions && documentMaterialsEnabled())}
+          catalogPicker={catalogEnabled ? <LiveMaterialPicker
+            key={[session.lessonId, session.workMode, isParallelWork ? activeParticipant?.subject : "", session.lessonStatus].join("/")}
+            lessonId={session.lessonId} expectedMaterialId={catalogTargetMaterialId ?? null}
+            participant={isParallelWork ? activeParticipant ?? undefined : undefined}
+            disabled={assigningMaterial || (isParallelWork && !activeParticipant) || session.lessonStatus === "COMPLETED" || session.lessonStatus === "CANCELLED"}
+            onStale={lesson => { setCatalogStale(true); onCatalogPresented?.(lesson); }}
+            onPresented={lesson => { setCatalogStale(false); onCatalogPresented?.(lesson); }}/> : undefined}
           newAnswers={newAnswers}
           onOpenTab={openLessonPanel}
           onTabChange={setLessonPanelTab}
@@ -628,7 +660,7 @@ export function LessonWorkspace({
           personalEnabled={vocabularyFeatures.personalPracticeV2}
           showStrip={!mobileMenuHost && !tabletLayout && !whiteboard.active && !coveredByLibraryGame}
           tab={lessonPanelTab}
-          assignmentMessage={assignmentMessage}
+          assignmentMessage={catalogStale ? t("catalog.stale") : assignmentMessage}
           assigningMaterial={assigningMaterial}
           currentMaterialId={session.materialId}
           lessonId={session.lessonId}

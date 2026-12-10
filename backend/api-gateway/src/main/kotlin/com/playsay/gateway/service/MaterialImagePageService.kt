@@ -29,6 +29,7 @@ import org.springframework.web.multipart.MultipartFile
 @Suppress("LongParameterList")
 class MaterialImagePageService(
     private val lessonRepo: LessonRepo,
+    private val catalogPresentations: CatalogPresentationService,
     private val lessonMaterialRepo: LessonMaterialRepo,
     private val lessonMaterialCatalogService: LessonMaterialCatalogService,
     private val scheduledLessonStore: ScheduledLessonStore,
@@ -86,6 +87,7 @@ class MaterialImagePageService(
         val activePageId = appendImagePage(targetMaterial, upload, title)
         saveActiveLessonPage(lessonId, targetMaterial.id, activePageId)
         val updatedLesson = scheduledLessonStore.assignSharedMaterial(authentication, lessonId, targetMaterial.id)
+        catalogPresentations.recordUploadedPage(authentication, updatedLesson, targetMaterial.id)
         return LiveLessonImagePageResponse(
             lesson = updatedLesson,
             material = lessonMaterialResponseMapper.toResponse(requireMaterialRow(targetMaterial.id)),
@@ -131,6 +133,7 @@ class MaterialImagePageService(
         )
         saveActiveLessonPage(lessonId, targetMaterial.id, activePageId)
         val updatedLesson = scheduledLessonStore.assignSharedMaterial(authentication, lessonId, targetMaterial.id)
+        catalogPresentations.recordUploadedPage(authentication, updatedLesson, targetMaterial.id)
         return LiveLessonHtmlGamePageResponse(
             lesson = updatedLesson,
             material = lessonMaterialResponseMapper.toResponse(requireMaterialRow(targetMaterial.id)),

@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
-internal data class PreparedMaterialImage(val storageKey: String, val byteSize: Int, val metadata: GeneratedMaterialImage)
+internal data class PreparedMaterialImage(val storageKey: String, val byteSize: Int, val sha256: String, val metadata: GeneratedMaterialImage)
 
 private data class ImageSelection(val target: MaterialImageTarget, val sourceKey: String?, val layout: String?) {
     val identity = Triple(target.blockId, target.targetType, target.targetId)

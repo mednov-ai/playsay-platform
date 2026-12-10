@@ -1,3 +1,4 @@
+import { useLegacyMaterialList } from "../../materials/model/legacyMaterialList";
 import { ApiError } from "../../../shared/api/errors";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -72,6 +73,7 @@ export function HtmlGameLibraryPanel({ onSelect, onStart, selectLabelKey = "game
   const [edit, setEdit] = useState<LibraryGame | null>(null);
   const [processing, setProcessing] = useState<{ game: LibraryGame; kind: "ADAPT" | "ENRICH" }>();
   const [attach, setAttach] = useState<LibraryGame | null>(null);
+  useLegacyMaterialList(Boolean(attach));
   const [target, setTarget] = useState("");
   const attachBlockId = useRef(crypto.randomUUID());
   const uploadCommand = useRef({ key: "", id: crypto.randomUUID() });

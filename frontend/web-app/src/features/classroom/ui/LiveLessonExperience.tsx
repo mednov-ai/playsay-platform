@@ -64,6 +64,7 @@ export function LiveLessonExperience({
   guest = false,
   materials,
   onAssignMaterial,
+  onCatalogPresented,
   onComplete,
   onLeave,
   onMediaLifecycleChange,
@@ -75,6 +76,7 @@ export function LiveLessonExperience({
   /** Anonymous lesson guest: no school features such as vocabulary practice. */
   guest?: boolean;
   materials: LessonMaterial[];
+  onCatalogPresented?: (lesson: ScheduledLesson) => void;
   onAssignMaterial: (lessonId: string, materialId: string | null) => Promise<ScheduledLesson | null>;
   onComplete: () => void;
   onLeave: () => void;
@@ -372,6 +374,7 @@ export function LiveLessonExperience({
               displayName={displayName}
               liveVocabulary={liveVocabulary}
               materials={materials}
+              onCatalogPresented={onCatalogPresented}
               onAssignMaterial={onAssignMaterial}
               onPresentationModeChange={mode => { if (!whiteboardPresented) setPresentationMode(mode); }}
               presentationMode={presentationMode}

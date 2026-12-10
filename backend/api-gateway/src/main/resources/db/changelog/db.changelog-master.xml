@@ -44,4 +44,10 @@
     <include file="2026-11-20-001-image-object-cleanup.xml" relativeToChangelogFile="true"/>
     <include file="2026-11-20-002-library-h2-tags.xml" relativeToChangelogFile="true"/>
     <include file="2026-12-02-001-lesson-guest-access.xml" relativeToChangelogFile="true"/>
+    <include file="2026-12-02-002-catalog-usage-images.xml" relativeToChangelogFile="true"/>
+    <include file="2026-12-02-004-catalog-enrichment.xml" relativeToChangelogFile="true"/>
+    <include file="2026-12-02-003-material-catalog-search.xml" relativeToChangelogFile="true"/>
+    <include file="2026-12-09-001-catalog-start-screen.xml" relativeToChangelogFile="true"/>
+    <include file="2026-12-09-002-catalog-collection-order.xml" relativeToChangelogFile="true"/>
+    <include file="2026-12-09-003-catalog-enrichment-budget.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

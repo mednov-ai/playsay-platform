@@ -47,6 +47,21 @@ logging:
     org.hibernate.orm.connections.pooling: warn
 
 playsay:
+  catalog:
+    enrichment:
+      enabled: ${PLAYSAY_CATALOG_ENRICHMENT_ENABLED:true}
+      external-enabled: ${PLAYSAY_CATALOG_ENRICHMENT_EXTERNAL_ENABLED:false}
+      pilot-material-ids: ${PLAYSAY_CATALOG_ENRICHMENT_PILOT_MATERIAL_IDS:}
+      max-calls-per-hour: ${PLAYSAY_CATALOG_ENRICHMENT_MAX_CALLS_PER_HOUR:24}
+      max-calls-per-day: ${PLAYSAY_CATALOG_ENRICHMENT_MAX_CALLS_PER_DAY:96}
+      batch-size: ${PLAYSAY_CATALOG_ENRICHMENT_BATCH_SIZE:4}
+      # Classification model; empty falls back to playsay.ai.openai.model. Prices must match this model.
+      model: ${PLAYSAY_CATALOG_ENRICHMENT_MODEL:}
+      reasoning-effort: ${PLAYSAY_CATALOG_ENRICHMENT_REASONING_EFFORT:low}
+      max-usd-per-day: ${PLAYSAY_CATALOG_ENRICHMENT_MAX_USD_PER_DAY:1.00}
+      max-usd-per-month: ${PLAYSAY_CATALOG_ENRICHMENT_MAX_USD_PER_MONTH:20.00}
+      input-usd-per-million: ${PLAYSAY_CATALOG_ENRICHMENT_INPUT_USD_PER_MILLION:0}
+      output-usd-per-million: ${PLAYSAY_CATALOG_ENRICHMENT_OUTPUT_USD_PER_MILLION:0}
   worksheet-import:
     enabled: ${PLAYSAY_WORKSHEET_IMPORT_ENABLED:false}
     base-url: ${PLAYSAY_WORKSHEET_SERVICE_BASE_URL:http://worksheet-import-service.playsay-dev.svc.cluster.local}

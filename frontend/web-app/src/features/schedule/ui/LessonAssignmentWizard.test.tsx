@@ -8,6 +8,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { AppProviders } from "../../../app/AppProviders";
 import type { AdminUserProfile, LessonMaterial, ScheduledLessonInput } from "../../../shared/api/playsay";
 import { i18n } from "../../../shared/i18n";
+import { LegacyMaterialListContext } from "../../materials/model/legacyMaterialList";
 import { LessonAssignmentWizard } from "./LessonAssignmentWizard";
 
 vi.hoisted(() => {
@@ -58,8 +59,9 @@ describe("LessonAssignmentWizard", () => {
 
   it("keeps template selection explicit and submits no material as an explicit choice", async () => {
     const onCreate = vi.fn(async (_input: ScheduledLessonInput) => null);
+    const loadAll = vi.fn(async () => undefined);
     render(
-      <AppProviders>
+      <AppProviders><LegacyMaterialListContext.Provider value={loadAll}>
         <LessonAssignmentWizard
           disabled={false}
           lessonOptions={[{ id: "template-1", label: "Starter · Hello", materialId: "material-1" }]}
@@ -73,14 +75,17 @@ describe("LessonAssignmentWizard", () => {
           open
           studentUsers={[{ subject: "student-1", username: "student.one", displayName: "Student One" }] as AdminUserProfile[]}
         />
-      </AppProviders>,
+      </LegacyMaterialListContext.Provider></AppProviders>,
     );
 
     fireEvent.click(screen.getByText("Открыть список учеников").closest("button")!);
     fireEvent.click(screen.getByRole("checkbox", { name: /Student One/ }));
     fireEvent.click(screen.getByRole("button", { name: "Применить" }));
+    expect(loadAll).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /Дальше/ }));
+    expect(loadAll).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /Дальше/ }));
+    expect(loadAll).toHaveBeenCalledTimes(1);
 
     const noMaterial = screen.getByRole("button", { name: /Без материала/ });
     expect(noMaterial).toHaveAttribute("aria-pressed", "true");

@@ -1,3 +1,4 @@
+import { useLegacyMaterialList } from "../model/legacyMaterialList";
 import { useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "../../../components/ui/button";
@@ -34,6 +35,7 @@ export function MatchingPairsEditor({
     emptyMatchingPair(),
   ]);
   const [assetQueries, setAssetQueries] = useState<Record<string, string>>({});
+  useLegacyMaterialList(Object.values(assetQueries).some(query => query.trim().length > 0));
   const pairs = editableMatchingPairs(block.pairs ?? [], draftRowsRef.current);
   const maxErrors = block.assessment?.maxErrors ?? DEFAULT_MATCHING_PAIR_MAX_ERRORS;
   const effectiveMaxErrors = matchingEffectiveMaxErrors(maxErrors, pairs.length);

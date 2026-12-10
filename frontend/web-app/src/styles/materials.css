@@ -1326,6 +1326,8 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
+  /* Typing into the hidden input must not scroll the video away from the pointer mapping. */
+  overflow: clip;
   background: #111111;
   outline: none;
   touch-action: none;

@@ -8,9 +8,9 @@ const PAGE_SIZE = 25;
 
 const SavedWhiteboardDialog = lazy(() => import("../../classroom/ui/SavedWhiteboardDialog").then((module) => ({ default: module.SavedWhiteboardDialog })));
 
-export function StudentWhiteboardHistory() {
+export function StudentWhiteboardHistory({ query, initiallyOpen = false }: {query?: string; initiallyOpen?: boolean} = {}) {
   const { t, i18n } = useAppTranslation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const [attempt, setAttempt] = useState(0);
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
@@ -25,7 +25,8 @@ export function StudentWhiteboardHistory() {
     setBoards([]);
     setFailed(false);
     setLoading(true);
-    void fetchWhiteboardLibraryPage(page * PAGE_SIZE, PAGE_SIZE).then((result) => {
+    const request = query ? fetchWhiteboardLibraryPage(page * PAGE_SIZE, PAGE_SIZE, query) : fetchWhiteboardLibraryPage(page * PAGE_SIZE, PAGE_SIZE);
+    void request.then((result) => {
       if (!cancelled) {
         setBoards(result.items);
         setTotal(result.total);
@@ -36,10 +37,10 @@ export function StudentWhiteboardHistory() {
       if (!cancelled) setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [attempt, open, page]);
+  }, [attempt, open, page, query]);
 
   return (
-    <details className="playsay-schedule-archive" onToggle={(event) => {
+    <details open={open} className="playsay-schedule-archive" onToggle={(event) => {
       const nextOpen = event.currentTarget.open;
       setOpen(nextOpen);
       if (!nextOpen) {

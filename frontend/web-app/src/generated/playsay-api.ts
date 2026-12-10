@@ -520,6 +520,43 @@ export interface LessonMaterialResponse {
   updatedAt: string;
 }
 
+export interface CatalogTitleDecision {
+  action: string;
+  expectedTitle: string;
+  /** @nullable */
+  title?: string | null;
+}
+
+export interface CatalogEnrichmentEdit {
+  pageId: string;
+  field: string;
+  concept: string;
+  labelEn: string;
+  labelRu: string;
+  evidence: string;
+  evidencePageId: string;
+  reject: boolean;
+  expectedRevision: string;
+  /** @nullable */
+  replacementConcept?: string | null;
+}
+
+export interface CatalogEnrichmentValue {
+  pageId: string;
+  field: string;
+  concept: string;
+  labelEn: string;
+  labelRu: string;
+  evidence: string;
+  evidencePageId: string;
+  source: string;
+  revision: string;
+}
+
+export interface CatalogCleanAssetConfirmation {
+  expectedSha256: string;
+}
+
 export interface CourseRequest {
   /** @maxLength 160 */
   title: string;
@@ -691,6 +728,47 @@ export interface UpdateUserRolesRequest {
 export interface AssignPrimaryTeacherRequest {
   /** @minLength 1 */
   teacherSubject: string;
+}
+
+export interface CatalogVocabularyRename {
+  labelEn: string;
+  labelRu: string;
+}
+
+export interface CatalogVocabularyEntry {
+  field: string;
+  concept: string;
+  labelEn: string;
+  labelRu: string;
+  synonyms: string[];
+}
+
+export interface CatalogBudgetLimits {
+  callsPerHour: number;
+  callsPerDay: number;
+  usdPerDay: number;
+  usdPerMonth: number;
+}
+
+export interface CatalogBudgetUsage {
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  usd: number;
+}
+
+export interface CatalogBudgetView {
+  externalEnabled: boolean;
+  priced: boolean;
+  inputUsdPerMillion: number;
+  outputUsdPerMillion: number;
+  ceilings: CatalogBudgetLimits;
+  limits: CatalogBudgetLimits;
+  hour: CatalogBudgetUsage;
+  day: CatalogBudgetUsage;
+  month: CatalogBudgetUsage;
+  /** @nullable */
+  updatedAt?: string | null;
 }
 
 export interface WorksheetImportCreateRequest {
@@ -1456,6 +1534,11 @@ export interface MaterialVideoPlaybackResponse {
   cacheStatus?: MaterialVideoPlaybackResponseCacheStatus;
 }
 
+export interface CatalogStudyCopyRequest {
+  /** @nullable */
+  pageId?: string | null;
+}
+
 export interface MaterialImagePageResponse {
   material: LessonMaterialResponse;
   activePageId: string;
@@ -1483,6 +1566,10 @@ export interface MaterialGameAttachRequest {
   blockId: string;
   pageId: string;
   expectedUpdatedAt: string;
+}
+
+export interface CatalogConfirmRequest {
+  revisions: string[];
 }
 
 export interface MaterialHtmlGameEnrichmentRequest {
@@ -1706,6 +1793,48 @@ export interface MaterialAiDraftRequest {
      * @nullable
      */
   sourceFileName?: string | null;
+}
+
+export interface CatalogSearchFeedback {
+  query: string;
+  entryPoint: string;
+}
+
+export interface CatalogBulkEdit {
+  materialIds: string[];
+  field: string;
+  operation: string;
+  concept: string;
+  /** @nullable */
+  replacementConcept?: string | null;
+}
+
+export interface CatalogBulkResult {
+  changed: string[];
+  unchanged: string[];
+  skipped: string[];
+}
+
+export interface CatalogPresentationRequest {
+  commandId: string;
+  materialId: string;
+  /** @nullable */
+  expectedMaterialId?: string | null;
+  /** @nullable */
+  participantSubject?: string | null;
+}
+
+export interface CatalogPresentationRestoreRequest {
+  /** @nullable */
+  participantSubject?: string | null;
+}
+
+export interface CatalogAssignmentRequest {
+  materialId: string;
+  /** @nullable */
+  expectedMaterialId?: string | null;
+  /** @nullable */
+  participantSubject?: string | null;
 }
 
 export type VocabularyAssignmentProgressUpdateRequestState = typeof VocabularyAssignmentProgressUpdateRequestState[keyof typeof VocabularyAssignmentProgressUpdateRequestState];
@@ -2196,6 +2325,22 @@ export interface EmailDeliveryResendResponse {
   providerStatus?: string | null;
 }
 
+export interface CatalogVocabularyDecision {
+  source: string;
+  /** @nullable */
+  field?: string | null;
+  term: string;
+  action: string;
+  /** @nullable */
+  targetField?: string | null;
+  /** @nullable */
+  targetConcept?: string | null;
+  /** @nullable */
+  labelEn?: string | null;
+  /** @nullable */
+  labelRu?: string | null;
+}
+
 export interface ScheduledLessonScheduleUpdateRequest {
   scheduledStart: string;
   scheduledEnd: string;
@@ -2380,6 +2525,99 @@ export interface WorksheetSourceAttachmentResponse {
   byteSize: number;
 }
 
+export interface CatalogSuggestedTitle {
+  labelEn: string;
+  labelRu: string;
+}
+
+export interface MaterialCatalogCopy {
+  materialId: string;
+  title: string;
+  /** @nullable */
+  lessonId?: string | null;
+  /** @nullable */
+  lessonStart?: string | null;
+  addedPages: number;
+  owned: boolean;
+}
+
+export interface MaterialCatalogFacet {
+  field: string;
+  concept: string;
+  labelEn: string;
+  labelRu: string;
+  count: number;
+}
+
+export interface MaterialCatalogValue {
+  field: string;
+  concept: string;
+  labelEn: string;
+  labelRu: string;
+  source: string;
+  /** @nullable */
+  evidence?: string | null;
+  /** @nullable */
+  evidencePageId?: string | null;
+}
+
+export interface MaterialCatalogOccurrence {
+  materialId: string;
+  title: string;
+  pageId: string;
+  pagePosition: number;
+  /** @nullable */
+  lessonId?: string | null;
+  assetId: string;
+  owned: boolean;
+  values: MaterialCatalogValue[];
+}
+
+export interface MaterialCatalogItem {
+  id: string;
+  title: string;
+  isLessonMaterial: boolean;
+  owned: boolean;
+  favourite: boolean;
+  readOnly: boolean;
+  /** @nullable */
+  description?: string | null;
+  /** @nullable */
+  thumbnailAssetId?: string | null;
+  /** @nullable */
+  lessonId?: string | null;
+  useCount: number;
+  /** @nullable */
+  lastUsedAt?: string | null;
+  reasonCodes: string[];
+  /** @nullable */
+  historyKind?: string | null;
+  values: MaterialCatalogValue[];
+  occurrences: MaterialCatalogOccurrence[];
+  lessonCount: number;
+  updatedAt: string;
+  /** @nullable */
+  recentKind?: string | null;
+  /** @nullable */
+  matchField?: string | null;
+  /** @nullable */
+  primaryBlockType?: string | null;
+  /** @nullable */
+  reasonLevel?: string | null;
+  reasonValue?: MaterialCatalogValue | null;
+  suggestedTitle?: CatalogSuggestedTitle | null;
+  unconfirmed: boolean;
+  copies: MaterialCatalogCopy[];
+}
+
+export interface MaterialCatalogPage {
+  items: MaterialCatalogItem[];
+  total: number;
+  offset: number;
+  limit: number;
+  facets: MaterialCatalogFacet[];
+}
+
 export type MaterialLibraryItemResponseKind = typeof MaterialLibraryItemResponseKind[keyof typeof MaterialLibraryItemResponseKind];
 
 
@@ -2525,6 +2763,51 @@ export interface EmailDeliveryDetailResponse {
   attempts: EmailProviderAttemptResponse[];
 }
 
+export interface CatalogVocabularyCandidate {
+  source: string;
+  /** @nullable */
+  field?: string | null;
+  term: string;
+  repeatCount: number;
+  /** @nullable */
+  lastSeen?: string | null;
+}
+
+export interface CatalogSearchMiss {
+  term: string;
+  entryPoint: string;
+  kind: string;
+  repeatCount: number;
+  lastSeen: string;
+}
+
+export interface CatalogCount {
+  code: string;
+  count: number;
+}
+
+export interface CatalogFieldCoverage {
+  field: string;
+  confirmed: number;
+  automatic: number;
+  missing: number;
+}
+
+export interface CatalogInventory {
+  generatedAt: string;
+  materials: number;
+  origins: CatalogCount[];
+  coverage: CatalogFieldCoverage[];
+  uninformativeTitles: number;
+  uninformativeTitleIds: string[];
+  imageRepeatGroups: number;
+  groupedLessonCopies: number;
+  unusedDays: number;
+  unusedMaterials: number;
+  unusedMaterialIds: string[];
+  skipReasons: CatalogCount[];
+}
+
 export interface ChatPushUnsubscribeRequest {
   /**
      * @minLength 0
@@ -2532,6 +2815,8 @@ export interface ChatPushUnsubscribeRequest {
      */
   endpoint: string;
 }
+
+export type DecideCatalogTitle200 = {[key: string]: string};
 
 export type CreateWorksheetImportBody = {
   metadata: WorksheetImportCreateRequest;
@@ -2659,6 +2944,42 @@ export type ListCollaborationDocumentsParams = {
 materialId: string;
 };
 
+export type ListTeacherMaterialCatalogParams = {
+mode?: string;
+query?: string;
+category?: string;
+owner?: string;
+level?: string;
+topic?: string;
+skill?: string;
+activity?: string;
+taskLevel?: string;
+ageBand?: string;
+maxDurationMin?: number;
+images?: boolean;
+lessonId?: string;
+participantSubject?: string;
+entryPoint?: string;
+offset?: number;
+limit?: number;
+};
+
+export type PreviewMaterialCatalogItemParams = {
+lessonId?: string;
+participantSubject?: string;
+};
+
+export type ListMaterialCatalogAssetsParams = {
+lessonId?: string;
+participantSubject?: string;
+};
+
+export type GetMaterialCatalogAssetParams = {
+lessonId?: string;
+participantSubject?: string;
+display?: boolean;
+};
+
 export type ListMaterialLibraryItemsParams = {
 category?: ListMaterialLibraryItemsCategory;
 /**
@@ -2697,6 +3018,8 @@ export const ListMaterialLibraryItemsKind = {
   LESSON_WHITEBOARD: 'LESSON_WHITEBOARD',
 } as const;
 
+export type GetCatalogConcepts200 = {[key: string]: string[]};
+
 export type GetHtmlGameCoverParams = {
 materialId?: string;
 };
@@ -2714,6 +3037,10 @@ providerStatus?: string;
 templateKey?: string;
 createdFrom?: string;
 createdTo?: string;
+};
+
+export type GetCatalogInventoryParams = {
+unusedDays?: number;
 };
 
 export type _DeleteParams = {
@@ -4118,6 +4445,305 @@ export const archiveMaterial = async (materialId: string, options?: RequestInit)
 
 
 
+export type decideCatalogTitleResponse200 = {
+  data: DecideCatalogTitle200
+  status: 200
+}
+
+export type decideCatalogTitleResponseSuccess = (decideCatalogTitleResponse200) & {
+  headers: Headers;
+};
+;
+
+export type decideCatalogTitleResponse = (decideCatalogTitleResponseSuccess)
+
+export const getDecideCatalogTitleUrl = (materialId: string,) => {
+
+
+
+
+  return `/api/materials/${materialId}/catalog-title`
+}
+
+/**
+ * @summary Accept, edit or reject a suggested material title
+ */
+export const decideCatalogTitle = async (materialId: string,
+    catalogTitleDecision: CatalogTitleDecision, options?: RequestInit): Promise<decideCatalogTitleResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getDecideCatalogTitleUrl(materialId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(catalogTitleDecision)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: decideCatalogTitleResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as decideCatalogTitleResponse
+}
+
+
+
+export type getCatalogEnrichmentResponse200 = {
+  data: CatalogEnrichmentValue[]
+  status: 200
+}
+
+export type getCatalogEnrichmentResponseSuccess = (getCatalogEnrichmentResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getCatalogEnrichmentResponse = (getCatalogEnrichmentResponseSuccess)
+
+export const getGetCatalogEnrichmentUrl = (materialId: string,) => {
+
+
+
+
+  return `/api/materials/${materialId}/catalog-enrichment`
+}
+
+/**
+ * @summary Read pedagogical catalog metadata for an accessible material
+ */
+export const getCatalogEnrichment = async (materialId: string, options?: RequestInit): Promise<getCatalogEnrichmentResponse> => {
+
+  const res = await fetch(getGetCatalogEnrichmentUrl(materialId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getCatalogEnrichmentResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getCatalogEnrichmentResponse
+}
+
+
+
+export type editCatalogEnrichmentResponse200 = {
+  data: CatalogEnrichmentValue[]
+  status: 200
+}
+
+export type editCatalogEnrichmentResponseSuccess = (editCatalogEnrichmentResponse200) & {
+  headers: Headers;
+};
+;
+
+export type editCatalogEnrichmentResponse = (editCatalogEnrichmentResponseSuccess)
+
+export const getEditCatalogEnrichmentUrl = (materialId: string,) => {
+
+
+
+
+  return `/api/materials/${materialId}/catalog-enrichment`
+}
+
+/**
+ * @summary Correct or reject a pedagogical catalog value
+ */
+export const editCatalogEnrichment = async (materialId: string,
+    catalogEnrichmentEdit: CatalogEnrichmentEdit, options?: RequestInit): Promise<editCatalogEnrichmentResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getEditCatalogEnrichmentUrl(materialId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(catalogEnrichmentEdit)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: editCatalogEnrichmentResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as editCatalogEnrichmentResponse
+}
+
+
+
+export type confirmCleanCatalogImageResponse204 = {
+  data: void
+  status: 204
+}
+
+export type confirmCleanCatalogImageResponseSuccess = (confirmCleanCatalogImageResponse204) & {
+  headers: Headers;
+};
+;
+
+export type confirmCleanCatalogImageResponse = (confirmCleanCatalogImageResponseSuccess)
+
+export const getConfirmCleanCatalogImageUrl = (materialId: string,
+    assetId: string,) => {
+
+
+
+
+  return `/api/materials/${materialId}/catalog-enrichment/clean-image/${assetId}`
+}
+
+/**
+ * @summary Confirm the current image contains only clean teaching content
+ */
+export const confirmCleanCatalogImage = async (materialId: string,
+    assetId: string,
+    catalogCleanAssetConfirmation: CatalogCleanAssetConfirmation, options?: RequestInit): Promise<confirmCleanCatalogImageResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getConfirmCleanCatalogImageUrl(materialId,assetId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(catalogCleanAssetConfirmation)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: confirmCleanCatalogImageResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as confirmCleanCatalogImageResponse
+}
+
+
+
+export type setMaterialCatalogFavouriteResponse204 = {
+  data: void
+  status: 204
+}
+
+export type setMaterialCatalogFavouriteResponseSuccess = (setMaterialCatalogFavouriteResponse204) & {
+  headers: Headers;
+};
+;
+
+export type setMaterialCatalogFavouriteResponse = (setMaterialCatalogFavouriteResponseSuccess)
+
+export const getSetMaterialCatalogFavouriteUrl = (materialId: string,) => {
+
+
+
+
+  return `/api/material-catalog/${materialId}/favourite`
+}
+
+export const setMaterialCatalogFavourite = async (materialId: string, options?: RequestInit): Promise<setMaterialCatalogFavouriteResponse> => {
+
+  const res = await fetch(getSetMaterialCatalogFavouriteUrl(materialId),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setMaterialCatalogFavouriteResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as setMaterialCatalogFavouriteResponse
+}
+
+
+
+export type removeMaterialCatalogFavouriteResponse204 = {
+  data: void
+  status: 204
+}
+
+export type removeMaterialCatalogFavouriteResponseSuccess = (removeMaterialCatalogFavouriteResponse204) & {
+  headers: Headers;
+};
+;
+
+export type removeMaterialCatalogFavouriteResponse = (removeMaterialCatalogFavouriteResponseSuccess)
+
+export const getRemoveMaterialCatalogFavouriteUrl = (materialId: string,) => {
+
+
+
+
+  return `/api/material-catalog/${materialId}/favourite`
+}
+
+export const removeMaterialCatalogFavourite = async (materialId: string, options?: RequestInit): Promise<removeMaterialCatalogFavouriteResponse> => {
+
+  const res = await fetch(getRemoveMaterialCatalogFavouriteUrl(materialId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: removeMaterialCatalogFavouriteResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as removeMaterialCatalogFavouriteResponse
+}
+
+
+
 export type getCourseResponse200 = {
   data: CourseResponse
   status: 200
@@ -4939,6 +5565,166 @@ export const removeTeacher = async (subject: string, options?: RequestInit): Pro
 
   const data: removeTeacherResponse['data'] = body ? JSON.parse(body) : undefined
   return { data, status: res.status, headers: res.headers } as removeTeacherResponse
+}
+
+
+
+export type renameCatalogVocabularyEntryResponse200 = {
+  data: CatalogVocabularyEntry
+  status: 200
+}
+
+export type renameCatalogVocabularyEntryResponseSuccess = (renameCatalogVocabularyEntryResponse200) & {
+  headers: Headers;
+};
+;
+
+export type renameCatalogVocabularyEntryResponse = (renameCatalogVocabularyEntryResponseSuccess)
+
+export const getRenameCatalogVocabularyEntryUrl = (field: string,
+    concept: string,) => {
+
+
+
+
+  return `/api/admin/catalog-vocabulary/${field}/${concept}`
+}
+
+/**
+ * @summary Rename a vocabulary entry without changing its code
+ */
+export const renameCatalogVocabularyEntry = async (field: string,
+    concept: string,
+    catalogVocabularyRename: CatalogVocabularyRename, options?: RequestInit): Promise<renameCatalogVocabularyEntryResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getRenameCatalogVocabularyEntryUrl(field,concept),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(catalogVocabularyRename)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: renameCatalogVocabularyEntryResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as renameCatalogVocabularyEntryResponse
+}
+
+
+
+export type getCatalogEnrichmentBudgetResponse200 = {
+  data: CatalogBudgetView
+  status: 200
+}
+
+export type getCatalogEnrichmentBudgetResponseSuccess = (getCatalogEnrichmentBudgetResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getCatalogEnrichmentBudgetResponse = (getCatalogEnrichmentBudgetResponseSuccess)
+
+export const getGetCatalogEnrichmentBudgetUrl = () => {
+
+
+
+
+  return `/api/admin/catalog-enrichment/budget`
+}
+
+/**
+ * @summary External classification usage, limits and ceilings
+ */
+export const getCatalogEnrichmentBudget = async ( options?: RequestInit): Promise<getCatalogEnrichmentBudgetResponse> => {
+
+  const res = await fetch(getGetCatalogEnrichmentBudgetUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getCatalogEnrichmentBudgetResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getCatalogEnrichmentBudgetResponse
+}
+
+
+
+export type updateCatalogEnrichmentBudgetResponse200 = {
+  data: CatalogBudgetView
+  status: 200
+}
+
+export type updateCatalogEnrichmentBudgetResponseSuccess = (updateCatalogEnrichmentBudgetResponse200) & {
+  headers: Headers;
+};
+;
+
+export type updateCatalogEnrichmentBudgetResponse = (updateCatalogEnrichmentBudgetResponseSuccess)
+
+export const getUpdateCatalogEnrichmentBudgetUrl = () => {
+
+
+
+
+  return `/api/admin/catalog-enrichment/budget`
+}
+
+/**
+ * @summary Set working limits no higher than the environment ceilings
+ */
+export const updateCatalogEnrichmentBudget = async (catalogBudgetLimits: CatalogBudgetLimits, options?: RequestInit): Promise<updateCatalogEnrichmentBudgetResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getUpdateCatalogEnrichmentBudgetUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(catalogBudgetLimits)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: updateCatalogEnrichmentBudgetResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as updateCatalogEnrichmentBudgetResponse
 }
 
 
@@ -8076,6 +8862,64 @@ const res = await fetch(getCreateMaterialVideoPlaybackUrl(materialId),
 
 
 
+export type saveCatalogStudyCopyResponse201 = {
+  data: LessonMaterialResponse
+  status: 201
+}
+
+export type saveCatalogStudyCopyResponseSuccess = (saveCatalogStudyCopyResponse201) & {
+  headers: Headers;
+};
+;
+
+export type saveCatalogStudyCopyResponse = (saveCatalogStudyCopyResponseSuccess)
+
+export const getSaveCatalogStudyCopyUrl = (materialId: string,) => {
+
+
+
+
+  return `/api/materials/${materialId}/study-copy`
+}
+
+/**
+ * @summary Save a lesson material or page as a new study material
+ */
+export const saveCatalogStudyCopy = async (materialId: string,
+    catalogStudyCopyRequest: CatalogStudyCopyRequest, options?: RequestInit): Promise<saveCatalogStudyCopyResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getSaveCatalogStudyCopyUrl(materialId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(catalogStudyCopyRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: saveCatalogStudyCopyResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as saveCatalogStudyCopyResponse
+}
+
+
+
 export type appendMaterialImagePageResponse201 = {
   data: MaterialImagePageResponse
   status: 201
@@ -8338,6 +9182,64 @@ const res = await fetch(getAttachHtmlGameToMaterialUrl(materialId),
 
   const data: attachHtmlGameToMaterialResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as attachHtmlGameToMaterialResponse
+}
+
+
+
+export type confirmCatalogEnrichmentResponse200 = {
+  data: CatalogEnrichmentValue[]
+  status: 200
+}
+
+export type confirmCatalogEnrichmentResponseSuccess = (confirmCatalogEnrichmentResponse200) & {
+  headers: Headers;
+};
+;
+
+export type confirmCatalogEnrichmentResponse = (confirmCatalogEnrichmentResponseSuccess)
+
+export const getConfirmCatalogEnrichmentUrl = (materialId: string,) => {
+
+
+
+
+  return `/api/materials/${materialId}/catalog-enrichment/confirm`
+}
+
+/**
+ * @summary Confirm all current automatic values of a material
+ */
+export const confirmCatalogEnrichment = async (materialId: string,
+    catalogConfirmRequest: CatalogConfirmRequest, options?: RequestInit): Promise<confirmCatalogEnrichmentResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getConfirmCatalogEnrichmentUrl(materialId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(catalogConfirmRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: confirmCatalogEnrichmentResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as confirmCatalogEnrichmentResponse
 }
 
 
@@ -9158,6 +10060,296 @@ const res = await fetch(getDraftMaterialWithAiUrl(),
 
   const data: draftMaterialWithAiResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as draftMaterialWithAiResponse
+}
+
+
+
+export type recordCatalogSearchFeedbackResponse204 = {
+  data: void
+  status: 204
+}
+
+export type recordCatalogSearchFeedbackResponseSuccess = (recordCatalogSearchFeedbackResponse204) & {
+  headers: Headers;
+};
+;
+
+export type recordCatalogSearchFeedbackResponse = (recordCatalogSearchFeedbackResponseSuccess)
+
+export const getRecordCatalogSearchFeedbackUrl = () => {
+
+
+
+
+  return `/api/material-catalog/search-feedback`
+}
+
+/**
+ * @summary Record that a query's results were left unopened
+ */
+export const recordCatalogSearchFeedback = async (catalogSearchFeedback: CatalogSearchFeedback, options?: RequestInit): Promise<recordCatalogSearchFeedbackResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getRecordCatalogSearchFeedbackUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(catalogSearchFeedback)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: recordCatalogSearchFeedbackResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as recordCatalogSearchFeedbackResponse
+}
+
+
+
+export type bulkEditCatalogEnrichmentResponse200 = {
+  data: CatalogBulkResult
+  status: 200
+}
+
+export type bulkEditCatalogEnrichmentResponseSuccess = (bulkEditCatalogEnrichmentResponse200) & {
+  headers: Headers;
+};
+;
+
+export type bulkEditCatalogEnrichmentResponse = (bulkEditCatalogEnrichmentResponseSuccess)
+
+export const getBulkEditCatalogEnrichmentUrl = () => {
+
+
+
+
+  return `/api/library/catalog-enrichment/bulk`
+}
+
+/**
+ * @summary Add, replace or remove a vocabulary value on selected materials
+ */
+export const bulkEditCatalogEnrichment = async (catalogBulkEdit: CatalogBulkEdit, options?: RequestInit): Promise<bulkEditCatalogEnrichmentResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getBulkEditCatalogEnrichmentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(catalogBulkEdit)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: bulkEditCatalogEnrichmentResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as bulkEditCatalogEnrichmentResponse
+}
+
+
+
+export type presentCatalogMaterialResponse200 = {
+  data: ScheduledLessonResponse
+  status: 200
+}
+
+export type presentCatalogMaterialResponseSuccess = (presentCatalogMaterialResponse200) & {
+  headers: Headers;
+};
+;
+
+export type presentCatalogMaterialResponse = (presentCatalogMaterialResponseSuccess)
+
+export const getPresentCatalogMaterialUrl = (lessonId: string,) => {
+
+
+
+
+  return `/api/lessons/${lessonId}/catalog-presentation`
+}
+
+/**
+ * @summary Confirm presentation to the shared class or a selected participant
+ */
+export const presentCatalogMaterial = async (lessonId: string,
+    catalogPresentationRequest: CatalogPresentationRequest, options?: RequestInit): Promise<presentCatalogMaterialResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPresentCatalogMaterialUrl(lessonId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(catalogPresentationRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: presentCatalogMaterialResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as presentCatalogMaterialResponse
+}
+
+
+
+export type restoreCatalogPresentationResponse200 = {
+  data: ScheduledLessonResponse
+  status: 200
+}
+
+export type restoreCatalogPresentationResponseSuccess = (restoreCatalogPresentationResponse200) & {
+  headers: Headers;
+};
+;
+
+export type restoreCatalogPresentationResponse = (restoreCatalogPresentationResponseSuccess)
+
+export const getRestoreCatalogPresentationUrl = (lessonId: string,
+    commandId: string,) => {
+
+
+
+
+  return `/api/lessons/${lessonId}/catalog-presentation/${commandId}/restore`
+}
+
+/**
+ * @summary Return the target to the material it had before a presentation
+ */
+export const restoreCatalogPresentation = async (lessonId: string,
+    commandId: string,
+    catalogPresentationRestoreRequest: CatalogPresentationRestoreRequest, options?: RequestInit): Promise<restoreCatalogPresentationResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getRestoreCatalogPresentationUrl(lessonId,commandId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(catalogPresentationRestoreRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: restoreCatalogPresentationResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as restoreCatalogPresentationResponse
+}
+
+
+
+export type assignCatalogMaterialResponse200 = {
+  data: ScheduledLessonResponse
+  status: 200
+}
+
+export type assignCatalogMaterialResponseSuccess = (assignCatalogMaterialResponse200) & {
+  headers: Headers;
+};
+;
+
+export type assignCatalogMaterialResponse = (assignCatalogMaterialResponseSuccess)
+
+export const getAssignCatalogMaterialUrl = (lessonId: string,) => {
+
+
+
+
+  return `/api/lessons/${lessonId}/catalog-assignment`
+}
+
+/**
+ * @summary Assign a catalog material while preparing a scheduled lesson
+ */
+export const assignCatalogMaterial = async (lessonId: string,
+    catalogAssignmentRequest: CatalogAssignmentRequest, options?: RequestInit): Promise<assignCatalogMaterialResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getAssignCatalogMaterialUrl(lessonId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(catalogAssignmentRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: assignCatalogMaterialResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as assignCatalogMaterialResponse
 }
 
 
@@ -11689,6 +12881,63 @@ export const resendEmailDelivery = async (id: string, options?: RequestInit): Pr
 
 
 
+export type decideCatalogVocabularyCandidateResponse200 = {
+  data: CatalogVocabularyEntry
+  status: 200
+}
+
+export type decideCatalogVocabularyCandidateResponseSuccess = (decideCatalogVocabularyCandidateResponse200) & {
+  headers: Headers;
+};
+;
+
+export type decideCatalogVocabularyCandidateResponse = (decideCatalogVocabularyCandidateResponseSuccess)
+
+export const getDecideCatalogVocabularyCandidateUrl = () => {
+
+
+
+
+  return `/api/admin/catalog-vocabulary/candidates/decision`
+}
+
+/**
+ * @summary Accept, merge as a synonym or reject a candidate
+ */
+export const decideCatalogVocabularyCandidate = async (catalogVocabularyDecision: CatalogVocabularyDecision, options?: RequestInit): Promise<decideCatalogVocabularyCandidateResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getDecideCatalogVocabularyCandidateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(catalogVocabularyDecision)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: decideCatalogVocabularyCandidateResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as decideCatalogVocabularyCandidateResponse
+}
+
+
+
 export type rescheduleScheduledLessonResponse200 = {
   data: ScheduledLessonResponse
   status: 200
@@ -13956,6 +15205,201 @@ export const getMaterialDocumentUpload = async (materialId: string,
 
 
 
+export type listTeacherMaterialCatalogResponse200 = {
+  data: MaterialCatalogPage
+  status: 200
+}
+
+export type listTeacherMaterialCatalogResponseSuccess = (listTeacherMaterialCatalogResponse200) & {
+  headers: Headers;
+};
+;
+
+export type listTeacherMaterialCatalogResponse = (listTeacherMaterialCatalogResponseSuccess)
+
+export const getListTeacherMaterialCatalogUrl = (params?: ListTeacherMaterialCatalogParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/material-catalog?${stringifiedParams}` : `/api/material-catalog`
+}
+
+export const listTeacherMaterialCatalog = async (params?: ListTeacherMaterialCatalogParams, options?: RequestInit): Promise<listTeacherMaterialCatalogResponse> => {
+
+  const res = await fetch(getListTeacherMaterialCatalogUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listTeacherMaterialCatalogResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listTeacherMaterialCatalogResponse
+}
+
+
+
+export type previewMaterialCatalogItemResponse200 = {
+  data: LessonMaterialResponse
+  status: 200
+}
+
+export type previewMaterialCatalogItemResponseSuccess = (previewMaterialCatalogItemResponse200) & {
+  headers: Headers;
+};
+;
+
+export type previewMaterialCatalogItemResponse = (previewMaterialCatalogItemResponseSuccess)
+
+export const getPreviewMaterialCatalogItemUrl = (materialId: string,
+    params?: PreviewMaterialCatalogItemParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/material-catalog/${materialId}/preview?${stringifiedParams}` : `/api/material-catalog/${materialId}/preview`
+}
+
+export const previewMaterialCatalogItem = async (materialId: string,
+    params?: PreviewMaterialCatalogItemParams, options?: RequestInit): Promise<previewMaterialCatalogItemResponse> => {
+
+  const res = await fetch(getPreviewMaterialCatalogItemUrl(materialId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: previewMaterialCatalogItemResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as previewMaterialCatalogItemResponse
+}
+
+
+
+export type listMaterialCatalogAssetsResponse200 = {
+  data: MaterialAssetResponse[]
+  status: 200
+}
+
+export type listMaterialCatalogAssetsResponseSuccess = (listMaterialCatalogAssetsResponse200) & {
+  headers: Headers;
+};
+;
+
+export type listMaterialCatalogAssetsResponse = (listMaterialCatalogAssetsResponseSuccess)
+
+export const getListMaterialCatalogAssetsUrl = (materialId: string,
+    params?: ListMaterialCatalogAssetsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/material-catalog/${materialId}/assets?${stringifiedParams}` : `/api/material-catalog/${materialId}/assets`
+}
+
+export const listMaterialCatalogAssets = async (materialId: string,
+    params?: ListMaterialCatalogAssetsParams, options?: RequestInit): Promise<listMaterialCatalogAssetsResponse> => {
+
+  const res = await fetch(getListMaterialCatalogAssetsUrl(materialId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listMaterialCatalogAssetsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listMaterialCatalogAssetsResponse
+}
+
+
+
+export type getMaterialCatalogAssetResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type getMaterialCatalogAssetResponseSuccess = (getMaterialCatalogAssetResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getMaterialCatalogAssetResponse = (getMaterialCatalogAssetResponseSuccess)
+
+export const getGetMaterialCatalogAssetUrl = (materialId: string,
+    assetId: string,
+    params?: GetMaterialCatalogAssetParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/material-catalog/${materialId}/assets/${assetId}/content?${stringifiedParams}` : `/api/material-catalog/${materialId}/assets/${assetId}/content`
+}
+
+export const getMaterialCatalogAsset = async (materialId: string,
+    assetId: string,
+    params?: GetMaterialCatalogAssetParams, options?: RequestInit): Promise<getMaterialCatalogAssetResponse> => {
+
+  const res = await fetch(getGetMaterialCatalogAssetUrl(materialId,assetId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: getMaterialCatalogAssetResponse['data'] = body as getMaterialCatalogAssetResponse['data']
+  return { data, status: res.status, headers: res.headers } as getMaterialCatalogAssetResponse
+}
+
+
+
 export type listMaterialLibraryItemsResponse200 = {
   data: MaterialLibraryPageResponse
   status: 200
@@ -13999,6 +15443,92 @@ export const listMaterialLibraryItems = async (params?: ListMaterialLibraryItems
 
   const data: listMaterialLibraryItemsResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as listMaterialLibraryItemsResponse
+}
+
+
+
+export type listCatalogVocabularyResponse200 = {
+  data: CatalogVocabularyEntry[]
+  status: 200
+}
+
+export type listCatalogVocabularyResponseSuccess = (listCatalogVocabularyResponse200) & {
+  headers: Headers;
+};
+;
+
+export type listCatalogVocabularyResponse = (listCatalogVocabularyResponseSuccess)
+
+export const getListCatalogVocabularyUrl = () => {
+
+
+
+
+  return `/api/library/catalog-vocabulary`
+}
+
+/**
+ * @summary List the governed pedagogical vocabulary
+ */
+export const listCatalogVocabulary = async ( options?: RequestInit): Promise<listCatalogVocabularyResponse> => {
+
+  const res = await fetch(getListCatalogVocabularyUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listCatalogVocabularyResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listCatalogVocabularyResponse
+}
+
+
+
+export type getCatalogConceptsResponse200 = {
+  data: GetCatalogConcepts200
+  status: 200
+}
+
+export type getCatalogConceptsResponseSuccess = (getCatalogConceptsResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getCatalogConceptsResponse = (getCatalogConceptsResponseSuccess)
+
+export const getGetCatalogConceptsUrl = () => {
+
+
+
+
+  return `/api/library/catalog-concepts`
+}
+
+/**
+ * @summary List supported pedagogical category codes
+ */
+export const getCatalogConcepts = async ( options?: RequestInit): Promise<getCatalogConceptsResponse> => {
+
+  const res = await fetch(getGetCatalogConceptsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getCatalogConceptsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getCatalogConceptsResponse
 }
 
 
@@ -14794,6 +16324,142 @@ export const getEmailDelivery = async (id: string, options?: RequestInit): Promi
 
   const data: getEmailDeliveryResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getEmailDeliveryResponse
+}
+
+
+
+export type listCatalogVocabularyCandidatesResponse200 = {
+  data: CatalogVocabularyCandidate[]
+  status: 200
+}
+
+export type listCatalogVocabularyCandidatesResponseSuccess = (listCatalogVocabularyCandidatesResponse200) & {
+  headers: Headers;
+};
+;
+
+export type listCatalogVocabularyCandidatesResponse = (listCatalogVocabularyCandidatesResponseSuccess)
+
+export const getListCatalogVocabularyCandidatesUrl = () => {
+
+
+
+
+  return `/api/admin/catalog-vocabulary/candidates`
+}
+
+/**
+ * @summary List terms awaiting a vocabulary decision
+ */
+export const listCatalogVocabularyCandidates = async ( options?: RequestInit): Promise<listCatalogVocabularyCandidatesResponse> => {
+
+  const res = await fetch(getListCatalogVocabularyCandidatesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listCatalogVocabularyCandidatesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listCatalogVocabularyCandidatesResponse
+}
+
+
+
+export type listCatalogSearchMissesResponse200 = {
+  data: CatalogSearchMiss[]
+  status: 200
+}
+
+export type listCatalogSearchMissesResponseSuccess = (listCatalogSearchMissesResponse200) & {
+  headers: Headers;
+};
+;
+
+export type listCatalogSearchMissesResponse = (listCatalogSearchMissesResponseSuccess)
+
+export const getListCatalogSearchMissesUrl = () => {
+
+
+
+
+  return `/api/admin/catalog-search-misses`
+}
+
+/**
+ * @summary Normalised queries without results or without an opened result
+ */
+export const listCatalogSearchMisses = async ( options?: RequestInit): Promise<listCatalogSearchMissesResponse> => {
+
+  const res = await fetch(getListCatalogSearchMissesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listCatalogSearchMissesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listCatalogSearchMissesResponse
+}
+
+
+
+export type getCatalogInventoryResponse200 = {
+  data: CatalogInventory
+  status: 200
+}
+
+export type getCatalogInventoryResponseSuccess = (getCatalogInventoryResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getCatalogInventoryResponse = (getCatalogInventoryResponseSuccess)
+
+export const getGetCatalogInventoryUrl = (params?: GetCatalogInventoryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/catalog-inventory?${stringifiedParams}` : `/api/admin/catalog-inventory`
+}
+
+/**
+ * @summary Aggregate counts describing the material collection
+ */
+export const getCatalogInventory = async (params?: GetCatalogInventoryParams, options?: RequestInit): Promise<getCatalogInventoryResponse> => {
+
+  const res = await fetch(getGetCatalogInventoryUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getCatalogInventoryResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getCatalogInventoryResponse
 }
 
 

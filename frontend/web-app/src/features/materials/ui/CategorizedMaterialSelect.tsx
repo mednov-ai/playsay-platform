@@ -1,3 +1,4 @@
+import { useLegacyMaterialList } from "../model/legacyMaterialList";
 import { useState, type SelectHTMLAttributes } from "react";
 import type { LessonMaterial } from "../../../shared/api/types";
 import { useAppTranslation } from "../../../shared/i18n";
@@ -7,6 +8,7 @@ import { isLessonMaterial } from "../model/materialCategory";
 export function CategorizedMaterialSelect({ materials, children, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { materials: LessonMaterial[] }) {
   const { t } = useAppTranslation();
   const [includeLesson, setIncludeLesson] = useState(false);
+  useLegacyMaterialList(true);
   const selected = new Set(Array.isArray(props.value) ? props.value.map(String) : [String(props.value ?? "")]);
   return <span className="grid min-w-0 flex-[3_1_12rem] gap-1">
     <select {...props}>

@@ -1,5 +1,7 @@
+import { teacherMaterialCatalogEnabled } from "../shared/config/teacherMaterialCatalog";
+import { showErrorToast } from "../shared/ui/ErrorToast";
 import { serverNowMs, subscribeServerClock } from "../shared/lib/serverClock";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { workspaceTabsForProfile } from "../entities/workspace/model";
 import { compareJoinableLessons, isArchivedScheduleLesson, isJoinableScheduledLesson } from "../entities/schedule/model";
 import { rememberChatTargetFromLocation } from "../features/chat/model/chatDeepLink";
@@ -88,6 +90,7 @@ export function useAppController(): AppShellProps {
   const [adminMessage, setAdminMessage] = useState<string | null>(null);
   const [adminLoading, setAdminLoading] = useState(false);
   const [materials, setMaterials] = useState<LessonMaterial[]>([]);
+  const legacyRequest = useRef<{scope: string; promise: Promise<void>} | null>(null);
   const [materialMessage, setMaterialMessage] = useState<string | null>(null);
   const [materialLoading, setMaterialLoading] = useState(false);
   const [scheduledLessons, setScheduledLessons] = useState<ScheduledLesson[]>([]);
@@ -103,6 +106,17 @@ export function useAppController(): AppShellProps {
   const routeLessonId = classroomLessonIdFromPath(currentPath);
   const preparationLessonId = lessonPreparationIdFromPath(currentPath);
   const isProfileRoute = isProfilePath(currentPath);
+
+  const applySessionError = useCallback((caught: unknown, fallback: string): string => {
+    const message = caught instanceof Error ? caught.message : fallback;
+    if (caught instanceof ApiError && caught.errorCode === "SESSION_CHANGED") return t("sessionRecovery.retry");
+    if (caught instanceof ApiError && caught.status === 401) {
+      reportSessionRecovery("signInRequired");
+      // Keep the current classroom mounted; new API operations remain unauthorized.
+      return t("sessionRecovery.signInRequired");
+    }
+    return message;
+  }, [t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -177,11 +191,12 @@ export function useAppController(): AppShellProps {
             if (readTokens()) { setError(t("sessionRecovery.unavailable")); setStatus("error"); reportSessionRecovery("unavailable"); }
             return;
           }
+          legacyRequest.current = null;
+          setMaterials([]);
           if (profile?.subject !== me.subject) {
             clearConflictDrafts();
             appQueryClient.clear();
             setAdminUsers([]);
-            setMaterials([]);
             setScheduledLessons([]);
             setStudentUsers([]);
             setRoomSession(null);
@@ -189,7 +204,8 @@ export function useAppController(): AppShellProps {
           }
           setProfile(me);
           setAppProfile(authenticatedAppProfile);
-          setMaterialLoading(true);
+          const legacyBootstrap = !teacherMaterialCatalogEnabled();
+          setMaterialLoading(legacyBootstrap);
           setScheduleLoading(true);
           setAdminLoading(canManagePeople);
           setStatus("authenticated");
@@ -199,10 +215,10 @@ export function useAppController(): AppShellProps {
             (me.roles.includes("ADMIN") ? fetchAdminUserProfiles() : Promise.resolve([]))
               .then((users) => { if (!cancelled && generation === getCredentialGeneration()) setAdminUsers(users); })
               .catch((caught) => { if (!cancelled && generation === getCredentialGeneration()) setAdminMessage(applySessionError(caught, t("errors.requestFailed", { status: 503 }))); }),
-            fetchMaterials()
+            legacyBootstrap ? fetchMaterials()
               .then((items) => { if (!cancelled && generation === getCredentialGeneration()) setMaterials(items); })
               .catch((caught) => { if (!cancelled && generation === getCredentialGeneration()) setMaterialMessage(applySessionError(caught, t("errors.requestFailed", { status: 503 }))); })
-              .finally(() => { if (!cancelled) setMaterialLoading(false); }),
+              .finally(() => { if (!cancelled) setMaterialLoading(false); }) : Promise.resolve(),
             fetchScheduledLessons()
               .then((items) => { if (!cancelled && generation === getCredentialGeneration()) setScheduledLessons(items); })
               .catch((caught) => { if (!cancelled && generation === getCredentialGeneration()) setScheduleMessage(applySessionError(caught, t("errors.requestFailed", { status: 503 }))); })
@@ -258,6 +274,37 @@ export function useAppController(): AppShellProps {
   }, [classroomLesson, roomSession]);
 
   const isAuthenticated = status === "authenticated" && profile !== null && recoveryPhase !== "signInRequired" && recoveryPhase !== "protocolError";
+  const materialGeneration = getCredentialGeneration();
+  const materialScope = isAuthenticated && profile && teacherMaterialCatalogEnabled()
+    ? JSON.stringify([profile.subject, profile.roles]) : null;
+  const ensureLegacyMaterialList = useCallback(async () => {
+    if (!materialScope || getCredentialGeneration() !== materialGeneration) return;
+    // Token renewal may advance the generation before the list request begins.
+    let token: string | null;
+    try {
+      token = await getValidAccessToken();
+    } catch (caught) {
+      setMaterialMessage(applySessionError(caught, t("materials.messages.refreshFailed")));
+      return;
+    }
+    if (!token || readTokens()?.accessToken !== token) return;
+    const generation = getCredentialGeneration();
+    const requestScope = `${materialScope}/${generation}`;
+    if (legacyRequest.current?.scope === requestScope) return legacyRequest.current.promise;
+    const isCurrent = () => generation === getCredentialGeneration() && legacyRequest.current?.promise === promise;
+    const promise = fetchMaterials().then(items => {
+      if (isCurrent()) setMaterials(items);
+    }).catch(caught => {
+      if (!isCurrent()) return;
+      legacyRequest.current = null;
+      setMaterialMessage(applySessionError(caught, t("materials.messages.refreshFailed")));
+      showErrorToast(caught, "materials.messages.refreshFailed");
+    });
+    legacyRequest.current = {scope: requestScope, promise};
+    return promise;
+  }, [materialScope, materialGeneration, applySessionError, t]);
+
+  const invalidateLegacyMaterialList = useCallback(() => { legacyRequest.current = null; }, []);
   const isAdmin = profile?.roles.includes("ADMIN") ?? false;
   const canManagePeople = profile?.roles.some((role) => role === "TEACHER" || role === "ADMIN") ?? false;
   const isClassroomOpen = classroomLesson !== null || roomSession !== null;
@@ -350,6 +397,7 @@ export function useAppController(): AppShellProps {
   });
   const {
     assignMaterialToScheduledLesson,
+    onCatalogPresented,
     cancelScheduledLesson,
     completeScheduledLesson,
     extendLessonAccess,
@@ -483,16 +531,6 @@ export function useAppController(): AppShellProps {
     window.location.assign(logoutUrl);
   }
 
-  function applySessionError(caught: unknown, fallback: string): string {
-    const message = caught instanceof Error ? caught.message : fallback;
-    if (caught instanceof ApiError && caught.errorCode === "SESSION_CHANGED") return t("sessionRecovery.retry");
-    if (caught instanceof ApiError && caught.status === 401) {
-      reportSessionRecovery("signInRequired");
-      // Keep the current classroom mounted; new API operations remain unauthorized.
-      return t("sessionRecovery.signInRequired");
-    }
-    return message;
-  }
 
   function retrySessionRecovery() {
     reportSessionRecovery("recovering");
@@ -522,6 +560,8 @@ export function useAppController(): AppShellProps {
 
 
   return {
+    ensureLegacyMaterialList,
+    invalidateLegacyMaterialList,
     recoveryPhase,
     retrySessionRecovery,
     continueSessionLogin,
@@ -531,6 +571,7 @@ export function useAppController(): AppShellProps {
     anyLessonLoading,
     appProfile,
     assignMaterialToScheduledLesson,
+    onCatalogPresented,
     cancelScheduledLesson,
     completeScheduledLesson,
     extendLessonAccess,

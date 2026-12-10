@@ -25,6 +25,8 @@ class MaterialAssetEntity(
     var kind: String = "",
     @Column(name = "storage_key", length = 1024)
     var storageKey: String? = null,
+    @Column(name = "catalog_sha256", length = 64)
+    var catalogSha256: String? = null,
     @Column(name = "external_url", columnDefinition = "TEXT")
     var externalUrl: String? = null,
     @Column(name = "provider", nullable = false, length = 48)

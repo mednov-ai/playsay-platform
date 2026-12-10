@@ -1,6 +1,6 @@
 import { uploadedHtmlGameReference } from "../model/uploadedHtmlGameReference";
 import { requestGameProcessing } from "../../../shared/api/games";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { type CourseLessonMap } from "../../../entities/schedule/model";
 import {
   fetchMaterial,
@@ -71,7 +71,11 @@ import { MaterialEditorHeader } from "./MaterialEditorHeader";
 import { MaterialEditorForm } from "./MaterialEditorForm";
 import { MaterialLessonLinkPanel } from "./MaterialLessonLinkPanel";
 import { MaterialLibraryHeader } from "./MaterialLibraryHeader";
+import { teacherMaterialCatalogEnabled } from "../../../shared/config/teacherMaterialCatalog";
 import { MaterialLibraryList } from "./MaterialLibraryList";
+import { TeacherMaterialCatalog } from "./TeacherMaterialCatalog";
+import { CatalogCollectionPanel } from "./CatalogCollectionPanel";
+import { Button } from "../../../components/ui/button";
 import { MaterialPlayPreviewDialog } from "./MaterialPlayPreviewDialog";
 import { GameAdaptationReviewDialog } from "./GameAdaptationReviewDialog";
 import { MaterialReaderPreview } from "./MaterialReaderPreview";
@@ -128,6 +132,8 @@ export function MaterialLibraryPanel({
   const [draftUrlGuidance, setDraftUrlGuidance] = useState<string | null>(null);
   const [draftImage, setDraftImage] = useState<MaterialDraftSourceImage | null>(null);
   const [draftImageMessage, setDraftImageMessage] = useState<string | null>(null);
+  const [selectedDocument, setSelectedDocument] = useState<LessonMaterial | null>(null);
+  const [catalogRevision, setCatalogRevision] = useState(0);
   const [workspaceMode, setWorkspaceMode] = useState<"library" | "edit" | "preview">("library");
   const [worksheetImportOpen, setWorksheetImportOpen] = useState(false);
   const [videoMetadataBlockId, setVideoMetadataBlockId] = useState<string | null>(null);
@@ -155,10 +161,22 @@ export function MaterialLibraryPanel({
   const formRef = useRef(form);
   const savedFormFingerprintRef = useRef(savedFormFingerprint);
   const documentUploadDraftRef = useRef<PendingDocumentMaterialUpload | null>(null);
+  const catalogEnabled = teacherMaterialCatalogEnabled();
+  const assetMaterials = useMemo(() => {
+    if (!catalogEnabled) return materials;
+    if (workspaceMode === "library") return [];
+    const selected = materials.find(item => item.id === form.id) ?? (selectedDocument?.id === form.id ? selectedDocument : null);
+    return selected ? [selected, ...materials.filter(item => item.id !== selected.id)] : materials;
+  }, [catalogEnabled, workspaceMode, materials, form.id, selectedDocument]);
+  function refreshLibrary() {
+    if (catalogEnabled) setCatalogRevision(revision => revision + 1);
+    onRefresh();
+  }
+
   const { assetLibrary, currentMaterialAssets, syncMaterialAssets } = useMaterialAssets({
     canManage,
     formMaterialId: form.id,
-    materials,
+    materials: assetMaterials,
   });
   const canGenerateDraft = draftPrompt.trim().length > 0 || draftImage !== null;
   const canGenerateUrlDraft = draftUrl.trim().length > 0;
@@ -215,9 +233,9 @@ export function MaterialLibraryPanel({
             }
           }
           const assets = await fetchMaterialAssets(materialId);
-          const material = materials.find((item) => item.id === materialId);
+          const material = assetMaterials.find((item) => item.id === materialId);
           if (material) syncMaterialAssets(material, assets);
-          onRefresh();
+          refreshLibrary();
           return;
         }
         if (status.status === "FAILED") return;
@@ -239,7 +257,7 @@ export function MaterialLibraryPanel({
         if (status.status === "READY_FOR_REVIEW" || status.status === "FAILED") {
           if (status.status === "READY_FOR_REVIEW") {
             const assets = await fetchMaterialAssets(materialId);
-            const material = materials.find((item) => item.id === materialId);
+            const material = assetMaterials.find((item) => item.id === materialId);
             if (material) syncMaterialAssets(material, assets);
           }
           return;
@@ -326,6 +344,7 @@ export function MaterialLibraryPanel({
   }
 
   function selectMaterial(material: LessonMaterial) {
+    setSelectedDocument(material);
     const nextForm = materialToForm(material);
     setForm(nextForm);
     setSavedFormFingerprint(materialFormFingerprint(nextForm));
@@ -774,7 +793,7 @@ export function MaterialLibraryPanel({
       setWorkspaceMode("preview");
       setAssetUploadMessage(t("materials.document.uploadReady"));
       documentUploadDraftRef.current = null;
-      onRefresh();
+      refreshLibrary();
     } catch (caught) {
       const reason = caught instanceof Error ? caught.message : t("materials.document.uploadFailed");
       setAssetUploadMessage(`${reason} ${t("materials.document.uploadRecovery")}`);
@@ -921,7 +940,7 @@ export function MaterialLibraryPanel({
     savedFormFingerprintRef.current = fingerprint;
     setSavedFormFingerprint(fingerprint);
     syncMaterialAssets(material, assets);
-    onRefresh();
+    refreshLibrary();
   }
 
   function requestPalette() {
@@ -1009,7 +1028,7 @@ export function MaterialLibraryPanel({
         setWorksheetImportOpen(false);
         void fetchMaterial(materialId).then((material) => {
           selectMaterial(material);
-          onRefresh();
+          refreshLibrary();
         });
       }}
     />;
@@ -1046,17 +1065,15 @@ export function MaterialLibraryPanel({
           <MaterialLibraryHeader
             disabled={disabled}
             loading={loading}
-            onRefresh={onRefresh}
+            onRefresh={refreshLibrary}
             withBorder
           />
-          <div className="playsay-material-library-workspace">
-            <MaterialLibraryList
-              activeMaterialId={form.id}
-              disabled={disabled}
-              materials={materials}
-              onCreateNew={resetForm}
-              onSelectMaterial={selectMaterial}
-            />
+          <div className="playsay-material-library-workspace" data-catalog-enabled={teacherMaterialCatalogEnabled()}>
+            {teacherMaterialCatalogEnabled() ? <div className="min-w-0">
+              <Button type="button" variant="outline" disabled={disabled} onClick={resetForm}>{t("materials.library.new")}</Button>
+              <TeacherMaterialCatalog refreshRevision={catalogRevision} key={profile.subject} admin={profile.roles.includes("ADMIN")} disabled={disabled} onAuthor={selectMaterial}/>
+              {profile.roles.includes("ADMIN") && <CatalogCollectionPanel onChange={refreshLibrary}/>}
+            </div> : <MaterialLibraryList activeMaterialId={form.id} disabled={disabled} materials={materials} onCreateNew={resetForm} onSelectMaterial={selectMaterial}/>}
             <div className="grid content-start gap-3">
               <MaterialDraftPanel
                 canGenerateDraft={canGenerateDraft}

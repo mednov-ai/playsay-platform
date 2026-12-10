@@ -151,6 +151,16 @@ export function useScheduleActions({
     }
   }
 
+  function onCatalogPresented(lesson: ScheduledLesson) {
+    setScheduledLessons(current => {
+      const previous = current.find(item => item.id === lesson.id);
+      if (previous && Date.parse(previous.updatedAt) > Date.parse(lesson.updatedAt)) return current;
+      return upsertScheduledLesson(current, lesson);
+    });
+    setRoomSession(current => current?.lessonId === lesson.id && Date.parse(current.lessonUpdatedAt) <= Date.parse(lesson.updatedAt)
+      ? roomSessionFromScheduledLesson(current, lesson) : current);
+  }
+
   async function assignMaterialToScheduledLesson(lessonId: string, materialId: string | null): Promise<ScheduledLesson | null> {
     const lesson = scheduledLessons.find((item) => item.id === lessonId);
     if (!lesson) {
@@ -356,6 +366,7 @@ export function useScheduleActions({
 
   return {
     assignMaterialToScheduledLesson,
+    onCatalogPresented,
     cancelScheduledLesson,
     completeScheduledLesson,
     extendLessonAccess,

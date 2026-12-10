@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { LegacyMaterialListContext } from "../features/materials/model/legacyMaterialList";
 import { AppShell } from "./AppShell";
 import { useAppController } from "./useAppController";
 import { isStudentInvitePath, lessonAccessRouteFromPath, lessonGuestRouteFromPath, paymentTokenFromPath, registrationRouteFromPath, subscribeToPathnameHistory } from "./routes";
@@ -49,5 +50,8 @@ function currentPublicLocation(): string {
 }
 
 function AuthenticatedApp() {
-  return <AppShell {...useAppController()} />;
+  const controller = useAppController();
+  return <LegacyMaterialListContext.Provider value={controller.ensureLegacyMaterialList}>
+    <AppShell {...controller} />
+  </LegacyMaterialListContext.Provider>;
 }

@@ -25,7 +25,7 @@ class GeneratedImageObjects(
         } catch (error: MaterialObjectStorageException) {
             throw ProjectResponseException.localized(HttpStatus.BAD_GATEWAY, MetaData.ErrorCodes.MATERIAL_ASSET_STORAGE_FAILED)
         }
-        return PreparedMaterialImage(key, image.bytes.size, image.copy(bytes = byteArrayOf()))
+        return PreparedMaterialImage(key, image.bytes.size, catalogImageDigest(image.bytes), image.copy(bytes = byteArrayOf()))
     }
 
     internal fun publish(materialId: UUID, key: String, replaced: String?) {

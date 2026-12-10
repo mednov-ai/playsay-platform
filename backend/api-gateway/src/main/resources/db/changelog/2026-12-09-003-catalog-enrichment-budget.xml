@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- Administrator limits (never above the environment ceilings) and hourly usage totals. Runs on every database. -->
+    <changeSet id="2026-12-09-003-catalog-enrichment-budget" author="playsay">
+        <sql>
+            CREATE TABLE catalog_enrichment_settings (
+                singleton INT PRIMARY KEY,
+                calls_per_hour INT,
+                calls_per_day INT,
+                usd_per_day NUMERIC(12,4),
+                usd_per_month NUMERIC(12,4),
+                updated_by UUID,
+                updated_at TIMESTAMP WITH TIME ZONE
+            );
+            INSERT INTO catalog_enrichment_settings(singleton) VALUES (1);
+            CREATE TABLE catalog_enrichment_usage (
+                hour_utc BIGINT PRIMARY KEY,
+                calls INT NOT NULL DEFAULT 0,
+                input_tokens BIGINT NOT NULL DEFAULT 0,
+                output_tokens BIGINT NOT NULL DEFAULT 0,
+                usd NUMERIC(14,6) NOT NULL DEFAULT 0
+            );
+        </sql>
+    </changeSet>
+</databaseChangeLog>

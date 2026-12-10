@@ -56,12 +56,18 @@ class MaterialAssetService(
     fun isDocumentSource(materialId: UUID, assetId: UUID): Boolean =
         findAsset(assetId)?.let { asset -> asset.materialId == materialId && asset.kind == "DOCUMENT_SOURCE" } == true
 
-    fun content(materialId: UUID, assetId: UUID): ResponseEntity<ByteArray> {
+    fun content(materialId: UUID, assetId: UUID): ResponseEntity<ByteArray> =
+        readContent(contentKey(materialId, assetId))
+
+    internal fun contentKey(materialId: UUID, assetId: UUID): String {
         val asset = findAsset(assetId)
             ?.takeIf { found -> found.materialId == materialId }
             ?: throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.MATERIAL_ASSET_NOT_FOUND)
-        val storageKey = gameStorageKey(asset) ?: asset.storageKey?.trim()?.takeIf { key -> key.isNotEmpty() }
+        return gameStorageKey(asset) ?: asset.storageKey?.trim()?.takeIf { key -> key.isNotEmpty() }
             ?: throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.MATERIAL_ASSET_CONTENT_NOT_FOUND)
+    }
+
+    internal fun readContent(storageKey: String): ResponseEntity<ByteArray> {
         val content = try {
             materialObjectStorage.getObject(storageKey)
         } catch (exception: MaterialObjectNotFoundException) {
@@ -184,6 +190,7 @@ class MaterialAssetService(
                 id = copiedAssetId,
                 materialId = targetMaterialId,
                 kind = sourceAsset.kind,
+                catalogSha256 = sourceAsset.catalogSha256,
                 storageKey = copiedStorageKey,
                 externalUrl = sourceAsset.externalUrl,
                 provider = sourceAsset.provider,
@@ -266,6 +273,7 @@ class MaterialAssetService(
         val asset = previous ?: MaterialAssetEntity(materialId = materialId, createdAt = Instant.now())
         val tags = previous?.let(::materialAssetTags).orEmpty()
         asset.kind = "GENERATED_IMAGE"
+        asset.catalogSha256 = image.sha256
         asset.storageKey = image.storageKey
         asset.provider = "AI"
         asset.externalUrl = null

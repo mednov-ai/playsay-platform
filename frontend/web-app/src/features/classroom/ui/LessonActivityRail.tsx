@@ -34,6 +34,7 @@ export function LessonActivityRail({
   tab: requestedTab,
   assignmentMessage,
   assigningMaterial,
+  catalogPicker,
   currentMaterialId,
   lessonId,
   materials,
@@ -66,6 +67,7 @@ export function LessonActivityRail({
   showStrip?: boolean;
   tab?: LessonPanelTab;
   assignmentMessage?: string | null;
+  catalogPicker?: ReactNode;
   assigningMaterial: boolean;
   currentMaterialId: string | null;
   lessonId: string;
@@ -117,7 +119,7 @@ export function LessonActivityRail({
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeRef.current?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || rail.querySelector("dialog[open]")) return;
       if (event.key === "Escape") {
         // An open child menu owns the first Escape and restores focus to its trigger.
         if (rail.querySelector('[role="menu"], [role="dialog"], [role="alertdialog"], dialog[open]')) return;
@@ -353,7 +355,7 @@ export function LessonActivityRail({
                 pages
               ) : tab === "MATERIALS" ? (
                 <div className="grid gap-3">
-                  <label className="grid gap-1 text-sm font-black">
+                  {catalogPicker ?? <><label className="grid gap-1 text-sm font-black">
                     {t("classroom.material.pickerLabel")}
                     <CategorizedMaterialSelect materials={materials} className="playsay-input" disabled={assigningMaterial || materials.length === 0} onChange={(event) => onSelectMaterial(event.target.value)} value={selectedMaterialId}>
                       <option value="">{t("classroom.material.pickerEmpty")}</option>
@@ -362,7 +364,7 @@ export function LessonActivityRail({
                   </label>
                   <Button disabled={assigningMaterial || selectedMaterialId === (currentMaterialId ?? "")} onClick={onAssignMaterial} type="button">
                     <BookOpen className="h-4 w-4" />{t("classroom.actions.assign")}
-                  </Button>
+                  </Button></>}
                   <TeacherAddMaterialMenu
                     onUploadHtmlGamePage={onUploadHtmlGamePage}
                     onUploadImagePage={onUploadImagePage}

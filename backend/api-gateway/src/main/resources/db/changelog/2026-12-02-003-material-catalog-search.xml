@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="2026-12-02-material-catalog-favourite" author="codex">
+        <createTable tableName="material_catalog_favourite">
+            <column name="teacher_id" type="uuid"><constraints nullable="false" foreignKeyName="fk_catalog_favourite_teacher" references="app_user(id)" deleteCascade="true"/></column>
+            <column name="material_id" type="uuid"><constraints nullable="false" foreignKeyName="fk_catalog_favourite_material" references="lesson_material(id)" deleteCascade="true"/></column>
+        </createTable>
+        <addPrimaryKey tableName="material_catalog_favourite" columnNames="teacher_id,material_id" constraintName="pk_material_catalog_favourite"/>
+    </changeSet>
+    <changeSet id="2026-12-02-material-catalog-search" author="codex" dbms="postgresql">
+        <sql splitStatements="false"><![CDATA[
+            CREATE FUNCTION catalog_level_matches(value text, target text) RETURNS boolean
+            LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+                SELECT target = 'UNSPECIFIED' AND value IS NULL OR EXISTS (
+                    SELECT 1 FROM (SELECT string_to_array(replace(upper(value),'PRE-A1','PREA1'),'-') bounds,
+                       ARRAY['PREA1','A1','A2','B1','B2','C1','C2'] levels) x
+                    WHERE array_position(levels,replace(upper(target),'PRE-A1','PREA1'))
+                        BETWEEN array_position(levels,bounds[1]) AND array_position(levels,bounds[cardinality(bounds)])
+                )
+            $$;
+            CREATE FUNCTION catalog_teaching_text(doc text) RETURNS text
+            LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+                WITH input AS (SELECT CASE WHEN doc IS JSON OBJECT THEN doc::jsonb ELSE '{}'::jsonb END AS j)
+                SELECT COALESCE(string_agg(s.value #>> '{}', ' '), '')
+                FROM input, unnest(ARRAY[
+                    '$.pages[*].title', '$.pages[*].blocks[*].title', '$.pages[*].blocks[*].body',
+                    '$.pages[*].blocks[*].prompt', '$.pages[*].blocks[*].caption', '$.pages[*].blocks[*].alt',
+                    '$.pages[*].blocks[*].items[*].prompt', '$.pages[*].blocks[*].cards[*].front'
+                ]) path, LATERAL jsonb_path_query(input.j, path::jsonpath) s(value)
+                WHERE jsonb_typeof(s.value) = 'string'
+            $$;
+            CREATE TABLE material_catalog_text (
+                material_id uuid PRIMARY KEY REFERENCES lesson_material(id) ON DELETE CASCADE ON UPDATE CASCADE,
+                body text NOT NULL,
+                source_kind text,
+                source_lesson_id text
+            );
+            CREATE FUNCTION catalog_index_material(m lesson_material) RETURNS void LANGUAGE sql AS $$
+                INSERT INTO material_catalog_text(material_id, body, source_kind, source_lesson_id)
+                SELECT m.id, CASE WHEN m.is_lesson_material OR meta->>'kind' IN ('LIVE_LESSON_COPY','LIVE_LESSON_CREATE') THEN ''
+                    ELSE catalog_teaching_text(m.document) END, meta->>'kind', meta->>'sourceLessonId'
+                FROM (SELECT CASE WHEN m.source_meta IS JSON OBJECT THEN m.source_meta::jsonb ELSE '{}'::jsonb END AS meta) src
+                ON CONFLICT (material_id) DO UPDATE SET body=excluded.body,
+                    source_kind=excluded.source_kind, source_lesson_id=excluded.source_lesson_id
+            $$;
+            CREATE FUNCTION catalog_index_material_trigger() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                PERFORM catalog_index_material(NEW);
+                RETURN NEW;
+            END $$;
+            CREATE TRIGGER material_catalog_text_on_write AFTER INSERT OR UPDATE OF document, source_meta, is_lesson_material
+                ON lesson_material FOR EACH ROW EXECUTE FUNCTION catalog_index_material_trigger();
+            SELECT catalog_index_material(m) FROM lesson_material m;
+            CREATE INDEX ix_catalog_source_lesson ON material_catalog_text(source_lesson_id) WHERE source_lesson_id IS NOT NULL;
+        ]]></sql>
+    </changeSet>
+</databaseChangeLog>

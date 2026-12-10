@@ -133,6 +133,7 @@ class MaterialAssetUploadService(
                     id = id,
                     materialId = materialId,
                     kind = "UPLOADED_IMAGE",
+                    catalogSha256 = catalogImageDigest(bytes),
                     storageKey = storageKey,
                     externalUrl = null,
                     provider = "USER",

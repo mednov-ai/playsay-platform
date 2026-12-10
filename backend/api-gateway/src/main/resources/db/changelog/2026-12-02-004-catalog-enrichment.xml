@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="2026-12-02-004-catalog-enrichment" author="honey-school">
+        <sql>
+            CREATE TABLE catalog_enrichment_job (
+                material_id UUID PRIMARY KEY REFERENCES lesson_material(id) ON DELETE CASCADE,
+                observed_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                classifier_version VARCHAR(64) NOT NULL,
+                signature VARCHAR(64) NOT NULL,
+                state VARCHAR(16) NOT NULL,
+                next_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                lease_token UUID,
+                page_cursor INT NOT NULL,
+                reason VARCHAR(32)
+            );
+            CREATE INDEX ix_catalog_enrichment_due ON catalog_enrichment_job (state, next_at);
+            CREATE TABLE catalog_enrichment_value (
+                material_id UUID NOT NULL REFERENCES lesson_material(id) ON DELETE CASCADE,
+                page_id VARCHAR(160) NOT NULL, field VARCHAR(20) NOT NULL,
+                concept VARCHAR(120) NOT NULL, label_en VARCHAR(240) NOT NULL, label_ru VARCHAR(240) NOT NULL,
+                evidence VARCHAR(480) NOT NULL, evidence_page_id VARCHAR(160) NOT NULL,
+                source VARCHAR(8) NOT NULL,
+                PRIMARY KEY (material_id, page_id, field, concept)
+            );
+            CREATE INDEX ix_catalog_enrichment_concept ON catalog_enrichment_value (field, concept, material_id);
+            CREATE TABLE catalog_enrichment_clean_asset (
+                asset_id UUID PRIMARY KEY REFERENCES material_asset(id) ON DELETE CASCADE,
+                content_sha256 VARCHAR(64) NOT NULL
+            );
+            CREATE TABLE catalog_enrichment_budget (
+                singleton INT PRIMARY KEY,
+                day_utc DATE NOT NULL,
+                reserved_calls INT NOT NULL
+            );
+            INSERT INTO catalog_enrichment_budget VALUES (1, DATE '2000-01-01', 0);
+        </sql>
+    </changeSet>
+    <changeSet id="2026-12-02-004-catalog-admission-limits" author="honey-school">
+        <addColumn tableName="catalog_enrichment_budget">
+            <column name="hour_utc" type="BIGINT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="hour_calls" type="INT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="admission_sequence" type="BIGINT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

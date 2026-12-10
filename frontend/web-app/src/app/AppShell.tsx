@@ -1,3 +1,4 @@
+import { teacherMaterialCatalogEnabled } from "../shared/config/teacherMaterialCatalog";
 import { SessionRecoveryNotice } from "../shared/ui/SessionRecoveryNotice";
 import type { RecoveryPhase } from "../shared/api/sessionRecovery";
 import { LessonExtensionOffer } from "../features/classroom/ui/LessonExtensionOffer";
@@ -89,6 +90,7 @@ export type AppShellProps = {
   adminUsers: AdminUserProfile[];
   anyLessonLoading: boolean;
   appProfile: AppUserProfile | null;
+  onCatalogPresented?: (lesson: ScheduledLesson) => void;
   assignMaterialToScheduledLesson: (lessonId: string, materialId: string | null) => Promise<ScheduledLesson | null>;
   cancelScheduledLesson: (lesson: ScheduledLesson) => Promise<void>;
   classroomLesson: ScheduledLesson | null;
@@ -140,6 +142,8 @@ export type AppShellProps = {
   profileSaving: boolean;
   refreshAdminUsers: () => Promise<void>;
   refreshCourses: () => Promise<void>;
+  invalidateLegacyMaterialList?: () => void;
+  ensureLegacyMaterialList?: () => Promise<void>;
   refreshMaterials: () => Promise<void>;
   refreshPaymentInvoices: () => Promise<void>;
   refreshSchedule: () => Promise<void>;
@@ -287,6 +291,11 @@ export function AppShell(props: AppShellProps) {
     ));
   }, []);
 
+  function refreshMaterialIndex() {
+    if (teacherMaterialCatalogEnabled()) props.invalidateLegacyMaterialList?.();
+    else void refreshMaterials();
+  }
+
   function selectWorkspaceTab(nextTab: WorkspaceTab) {
     if (nextTab === workspaceTab) {
       return;
@@ -413,6 +422,7 @@ export function AppShell(props: AppShellProps) {
             <LessonExtensionOffer session={roomSession} nowMs={nowMs} onExtend={extendLessonAccess} canManageSchedule={canManageSchedule} />
             <LiveLessonExperience
               materials={materials}
+              onCatalogPresented={props.onCatalogPresented}
               onAssignMaterial={(lessonId, materialId) => assignMaterialToScheduledLesson(lessonId, materialId)}
               onComplete={() => void completeScheduledLesson(roomSession.lessonId)}
               onLeave={leaveScheduledLessonRoom}
@@ -464,6 +474,7 @@ export function AppShell(props: AppShellProps) {
               lesson={preparationLesson}
               materials={materials}
               message={roomMessage ?? scheduleMessage}
+              onAssigned={props.onCatalogPresented}
               onAssignMaterial={assignMaterialToScheduledLesson}
               onBack={closeLessonPreparation}
               onCopyLinks={copyScheduledLessonLinks}
@@ -532,7 +543,7 @@ export function AppShell(props: AppShellProps) {
 
               {workspaceTab === "emails" ? <EmailDeliveriesPanel /> : null}
 
-              {workspaceTab === "games" && profile?.roles.some((role) => role === "TEACHER" || role === "ADMIN") ? <HtmlGameLibraryPanel materials={materials} profile={profile} onMaterialSaved={() => void refreshMaterials()} /> : null}
+              {workspaceTab === "games" && profile?.roles.some((role) => role === "TEACHER" || role === "ADMIN") ? <HtmlGameLibraryPanel materials={materials} profile={profile} onMaterialSaved={refreshMaterialIndex} /> : null}
 
               {workspaceTab === "materials" ? (
                 <MaterialLibraryPanel
@@ -549,7 +560,7 @@ export function AppShell(props: AppShellProps) {
                   onSuggestAcceptedAnswers={(materialId, input) => suggestAcceptedAnswersForMaterial(materialId, input)}
                   onUpdateAsset={(materialId, assetId, input) => updateMaterialAssetMetadata(materialId, assetId, input)}
                   onLinkLesson={(courseId, lesson, materialId) => void linkMaterialToCourseLesson(courseId, lesson, materialId)}
-                  onRefresh={() => void refreshMaterials()}
+                  onRefresh={refreshMaterialIndex}
                   onSave={(input, materialId) => upsertMaterial(input, materialId)}
                   onAuthoringStateChange={handleMaterialAuthoringStateChange}
                   profile={profile}

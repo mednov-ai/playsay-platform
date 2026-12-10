@@ -1,3 +1,4 @@
+import { useLegacyMaterialList } from "../../materials/model/legacyMaterialList";
 import { isLessonMaterial } from "../../materials/model/materialCategory";
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, BookOpen, CalendarClock, Check, Loader2, Plus, Users, X } from "lucide-react";
@@ -61,6 +62,7 @@ export function LessonAssignmentWizard({
   const { t } = useAppTranslation();
   const [step, setStep] = useState<WizardStep>(0);
   const [form, setForm] = useState<ScheduleFormState>(() => defaultScheduleForm(""));
+  useLegacyMaterialList(open && step === 2);
   const [studentPickerOpen, setStudentPickerOpen] = useState(false);
   const [studentSearchQuery, setStudentSearchQuery] = useState("");
   const [draftStudentSubjects, setDraftStudentSubjects] = useState<string[]>([]);

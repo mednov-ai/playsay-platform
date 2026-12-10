@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="2026-12-09-001-catalog-presentation-restore" author="honey-school">
+        <sql>
+            ALTER TABLE material_catalog_usage ADD COLUMN previous_material_id UUID;
+            ALTER TABLE material_catalog_usage ADD COLUMN restorable BOOLEAN NOT NULL DEFAULT FALSE;
+            ALTER TABLE material_catalog_usage ADD COLUMN cancelled_at TIMESTAMP WITH TIME ZONE;
+            CREATE INDEX ix_catalog_usage_target_time ON material_catalog_usage (lesson_id, teacher_id, student_id, last_used_at);
+        </sql>
+    </changeSet>
+    <changeSet id="2026-12-09-001-catalog-primary-block-type" author="honey-school" dbms="postgresql">
+        <sql splitStatements="false"><![CDATA[
+            ALTER TABLE material_catalog_text ADD COLUMN primary_block_type text;
+            CREATE OR REPLACE FUNCTION catalog_index_material(m lesson_material) RETURNS void LANGUAGE sql AS $$
+                INSERT INTO material_catalog_text(material_id, body, source_kind, source_lesson_id, primary_block_type)
+                SELECT m.id, CASE WHEN m.is_lesson_material OR meta->>'kind' IN ('LIVE_LESSON_COPY','LIVE_LESSON_CREATE') THEN ''
+                    ELSE catalog_teaching_text(m.document) END, meta->>'kind', meta->>'sourceLessonId',
+                    left(jsonb_path_query_first(doc, '$.pages[*].blocks[*].type') #>> '{}', 40)
+                FROM (SELECT CASE WHEN m.source_meta IS JSON OBJECT THEN m.source_meta::jsonb ELSE '{}'::jsonb END AS meta,
+                             CASE WHEN m.document IS JSON OBJECT THEN m.document::jsonb ELSE '{}'::jsonb END AS doc) src
+                ON CONFLICT (material_id) DO UPDATE SET body=excluded.body, source_kind=excluded.source_kind,
+                    source_lesson_id=excluded.source_lesson_id, primary_block_type=excluded.primary_block_type
+            $$;
+            SELECT catalog_index_material(m) FROM lesson_material m;
+        ]]></sql>
+    </changeSet>
+</databaseChangeLog>

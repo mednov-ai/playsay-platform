@@ -2,7 +2,7 @@ package com.playsay.gateway.service
 
 import com.playsay.gateway.client.GameAdapterClientException
 import com.playsay.gateway.client.MaterialGameAdapterClient
-
+import com.playsay.gateway.entity.LessonMaterialEntity
 import com.playsay.gateway.entity.MaterialGameAdaptationEntity
 import com.playsay.gateway.error.ProjectResponseException
 import com.playsay.gateway.repo.LessonMaterialRepo
@@ -96,9 +96,11 @@ class MaterialGameAdaptationServiceFailureTest {
         val assetService = mock(MaterialAssetService::class.java)
         val uploadService = mock(MaterialAssetUploadService::class.java)
         val adapterClient = mock(MaterialGameAdapterClient::class.java)
+        val materials = mock(LessonMaterialRepo::class.java)
+        `when`(materials.findById(job.materialId)).thenReturn(Optional.of(LessonMaterialEntity(id = job.materialId)))
         val localService = MaterialGameAdaptationService(
             repo = repo,
-            lessonMaterialRepo = mock(LessonMaterialRepo::class.java),
+            lessonMaterialRepo = materials,
             materialAssetService = assetService,
             materialAssetUploadService = uploadService,
             adapterClient = adapterClient,

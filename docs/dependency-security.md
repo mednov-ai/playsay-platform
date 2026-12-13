@@ -2,6 +2,10 @@
 
 Honey School uses OWASP Dependency-Check 13.0.0 to check resolved JVM dependencies before image publication. This policy covers every Java/Kotlin module in the backend settings, including internal contracts, shared/test libraries and the Keycloak authenticator, and separately covers the included `build-logic` build. Node packages, container OS packages and source-code security analysis are separate concerns.
 
+## Teacher MCP DEV candidate
+
+The Keycloak server and its Gradle inventory pin the Microsoft JDBC driver at 13.6.3.jre11 after CVE-2026-70003 blocked 13.4.0.jre11. The server build checks that exactly one matching driver ships. The Keycloak 26.8.2-4 base includes sqlite-libs 3.34.1-12.el9_9. A pinned UBI builder updates the three glibc packages to 2.34-290.el9_9.2 (RHSA-2026:110819) using the base RPM database. Both Quarkus augmentation and the final image use the patched runtime. The full image scan remains mandatory.
+
 ## Coverage and gate
 
 `scripts/ci/check-jvm-dependencies.sh` is the supported entry point. The shared Gradle init script in `backend/gradle/dependency-security.init.gradle` applies the plugin in an isolated classloader so application plugin dependencies cannot replace scanner dependencies. Normal test/package commands are unaffected; every checked-in JVM Jenkins publication path explicitly runs the security entry point first. Adding only a dependency to `check` would not cover those pipelines.

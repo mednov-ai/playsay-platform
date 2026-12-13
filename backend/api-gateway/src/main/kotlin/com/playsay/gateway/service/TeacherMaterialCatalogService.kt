@@ -50,9 +50,22 @@ class TeacherMaterialCatalogService(
 
     private fun read(auth: JwtAuthenticationToken, q: MaterialCatalogQuery): MaterialCatalogPage {
         val actor = teacher(auth)
+        val page = searchCatalog(actor, auth.isScheduleAdmin(), q)
+        val textOnly = page.items.filter { it.thumbnailAssetId == null && !it.readOnly && !it.isLessonMaterial }.map { it.id }
+        if (textOnly.isEmpty()) return page
+        val excerpts = repo.documents(textOnly).mapValues { com.playsay.gateway.service.catalog.catalogTaskExcerpt(it.value) }
+        return page.copy(items = page.items.map { it.copy(excerpt = excerpts[it.id]) })
+    }
+
+    /** The MCP identity is already verified. It never inherits a browser admin's expanded scope. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    internal fun listForTeacher(owner: UUID, query: MaterialCatalogQuery): MaterialCatalogPage =
+        searchCatalog(owner, false, query)
+
+    private fun searchCatalog(actor: UUID, admin: Boolean, q: MaterialCatalogQuery): MaterialCatalogPage {
         validate(q)
         val search = if (q.taskLevel == null) q else q.copy(images = true)
-        return repo.list(actor, auth.isScheduleAdmin(), clock.instant(), search)
+        return repo.list(actor, admin, clock.instant(), search)
     }
 
     /** Records that a teacher left a query's results without opening any. */
@@ -68,12 +81,16 @@ class TeacherMaterialCatalogService(
         if (q.mode !in modes || q.category !in setOf("STUDY","LESSON","ALL") || q.owner !in setOf("ALL","OWNED","SHARED") ||
             q.offset < 0 || q.limit !in 1..100 || q.query.orEmpty().length > 200 ||
             (q.entryPoint != null && q.entryPoint !in com.playsay.gateway.service.catalog.CatalogCollectionInsights.ENTRY_POINTS) ||
-            listOf(q.skill, q.topic, q.activity, q.ageBand).any { it.orEmpty().length > 120 } ||
+            !validLabels(q) ||
             (q.maxDurationMin != null && q.maxDurationMin < 1) || q.level !in levels || q.taskLevel !in levels ||
             !validTarget(q)) {
             throw ProjectResponseException.localized(HttpStatus.BAD_REQUEST, MetaData.ErrorCodes.COLLABORATION_SCOPE_INVALID)
         }
     }
+
+    private fun validLabels(q: MaterialCatalogQuery) =
+        (q.purpose == null || q.purpose in com.playsay.gateway.service.catalog.CatalogConcepts.purposes) &&
+            listOf(q.skill, q.topic, q.activity, q.grammar, q.ageBand).none { it.orEmpty().length > 120 }
 
     private fun validTarget(q: MaterialCatalogQuery) = q.participantSubject == null ||
         (q.lessonId != null && q.participantSubject.length in 1..255)
@@ -141,7 +158,7 @@ class TeacherMaterialCatalogService(
     }
 
     private companion object {
-        val modes = setOf("SEARCH","RECENT","RECOMMENDATIONS","FAVOURITES","PLAN","PREVIOUS","REVIEW")
+        val modes = setOf("SEARCH","RECENT","RECOMMENDATIONS","FAVOURITES","PLAN","PREVIOUS","REVIEW","SHELF","UNSORTED")
         val levels = setOf(null,"UNSPECIFIED","PRE-A1","A1","A2","B1","B2","C1","C2")
     }
 }

@@ -127,6 +127,8 @@ object MetaData {
     }
 
     object ErrorCodes {
+        const val MCP_MODEL_DISABLED = "MCP_MODEL_DISABLED"
+        const val MCP_ACCESS_DENIED = "MCP_ACCESS_DENIED"
         const val ADMIN_ROLE_REQUIRED = "ADMIN_ROLE_REQUIRED"
         const val TEACHER_OR_ADMIN_ROLE_REQUIRED = "TEACHER_OR_ADMIN_ROLE_REQUIRED"
         const val COURSE_NOT_FOUND = "COURSE_NOT_FOUND"

@@ -65,6 +65,7 @@ dependencies {
     compileOnly("com.fasterxml.jackson.core:jackson-databind")
 
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
+    testRuntimeOnly("com.h2database:h2:2.4.240")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.11.4")
     testImplementation("org.mockito:mockito-core:5.15.2")
     testImplementation("org.keycloak:keycloak-server-spi:26.8.2")

@@ -1,3 +1,4 @@
+import { McpTokens } from "./McpTokens";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Loader2, Plus, RefreshCw, Save, Search, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { Button } from "../../../components/ui/button";
@@ -197,6 +198,7 @@ function UserCard({
           <span className="rounded-lg bg-muted px-2 py-1 text-xs font-bold">{t(`userManagement.status.${user.status}`)}</span>
         </div>
         <p className="truncate text-sm text-muted-foreground">{user.email ?? user.username ?? user.subject}</p>
+        {active && user.roles.includes("TEACHER") && !deleting && <McpTokens subject={user.subject} name={user.displayName ?? user.username ?? user.subject} />}
         {user.activeDelegates.length > 0 ? <p className="mt-1 text-xs font-bold text-primary">{t("userManagement.student.delegateCount", { count: user.activeDelegates.length })}</p> : null}
       </div>
       <div className="grid gap-3">

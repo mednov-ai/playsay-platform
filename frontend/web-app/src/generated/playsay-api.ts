@@ -432,6 +432,16 @@ export interface AssignmentSubmissionResponse {
   updatedAt: string;
 }
 
+export interface McpConsent {
+  autoPublish: boolean;
+}
+
+export interface McpConnection {
+  id: string;
+  label: string;
+  autoPublish: boolean;
+}
+
 export type LessonMaterialRequestCefrLevel = typeof LessonMaterialRequestCefrLevel[keyof typeof LessonMaterialRequestCefrLevel];
 
 
@@ -551,6 +561,10 @@ export interface CatalogEnrichmentValue {
   evidencePageId: string;
   source: string;
   revision: string;
+}
+
+export interface CatalogPurposeRequest {
+  purpose: string;
 }
 
 export interface CatalogCleanAssetConfirmation {
@@ -1800,6 +1814,23 @@ export interface CatalogSearchFeedback {
   entryPoint: string;
 }
 
+export interface CatalogFileDecision {
+  materialId: string;
+  assetId: string;
+  expectedSha256: string;
+  decision: string;
+}
+
+export interface CatalogFileDecisions {
+  files: CatalogFileDecision[];
+}
+
+export interface CatalogFileOutcome {
+  materialId: string;
+  assetId: string;
+  status: string;
+}
+
 export interface CatalogBulkEdit {
   materialIds: string[];
   field: string;
@@ -2316,6 +2347,35 @@ export interface CreateUserManagementUserRequest {
   primaryTeacherSubject?: string | null;
 }
 
+export interface McpTokenInput {
+  commandId: string;
+  label: string;
+  scopes: string[];
+}
+
+export interface McpTokenInfo {
+  id: string;
+  label: string;
+  scopes: string[];
+  issuedAt: number;
+  expiresAt: number;
+  /** @nullable */
+  lastUsed?: number | null;
+  version: number;
+  status: string;
+}
+
+export interface McpTokenReceipt {
+  item: McpTokenInfo;
+  /** @nullable */
+  secret?: string | null;
+}
+
+export interface McpTokenAction {
+  commandId: string;
+  version: number;
+}
+
 export interface EmailDeliveryResendResponse {
   deliveryAttemptId: string;
   status: string;
@@ -2541,6 +2601,11 @@ export interface MaterialCatalogCopy {
   owned: boolean;
 }
 
+export interface MaterialCatalogDepartment {
+  purpose: string;
+  count: number;
+}
+
 export interface MaterialCatalogFacet {
   field: string;
   concept: string;
@@ -2571,6 +2636,11 @@ export interface MaterialCatalogOccurrence {
   assetId: string;
   owned: boolean;
   values: MaterialCatalogValue[];
+}
+
+export interface MaterialCatalogPicture {
+  assetId: string;
+  state: string;
 }
 
 export interface MaterialCatalogItem {
@@ -2608,6 +2678,12 @@ export interface MaterialCatalogItem {
   suggestedTitle?: CatalogSuggestedTitle | null;
   unconfirmed: boolean;
   copies: MaterialCatalogCopy[];
+  editable: boolean;
+  /** @nullable */
+  excerpt?: string | null;
+  /** @nullable */
+  unsortedReason?: string | null;
+  pictures: MaterialCatalogPicture[];
 }
 
 export interface MaterialCatalogPage {
@@ -2616,6 +2692,7 @@ export interface MaterialCatalogPage {
   offset: number;
   limit: number;
   facets: MaterialCatalogFacet[];
+  departments: MaterialCatalogDepartment[];
 }
 
 export type MaterialLibraryItemResponseKind = typeof MaterialLibraryItemResponseKind[keyof typeof MaterialLibraryItemResponseKind];
@@ -2944,6 +3021,8 @@ export type ListCollaborationDocumentsParams = {
 materialId: string;
 };
 
+export type McpPreview200 = {[key: string]: unknown};
+
 export type ListTeacherMaterialCatalogParams = {
 mode?: string;
 query?: string;
@@ -2953,6 +3032,8 @@ level?: string;
 topic?: string;
 skill?: string;
 activity?: string;
+grammar?: string;
+purpose?: string;
 taskLevel?: string;
 ageBand?: string;
 maxDurationMin?: number;
@@ -4247,6 +4328,61 @@ const res = await fetch(getSaveMyHomeworkAssignmentSubmissionUrl(assignmentId),
 
 
 
+export type updateMcpConnectionResponse200 = {
+  data: McpConnection
+  status: 200
+}
+
+export type updateMcpConnectionResponseSuccess = (updateMcpConnectionResponse200) & {
+  headers: Headers;
+};
+;
+
+export type updateMcpConnectionResponse = (updateMcpConnectionResponseSuccess)
+
+export const getUpdateMcpConnectionUrl = (id: string,) => {
+
+
+
+
+  return `/api/mcp-workspace/connections/${id}`
+}
+
+export const updateMcpConnection = async (id: string,
+    mcpConsent: McpConsent, options?: RequestInit): Promise<updateMcpConnectionResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getUpdateMcpConnectionUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(mcpConsent)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: updateMcpConnectionResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as updateMcpConnectionResponse
+}
+
+
+
 export type getMaterialResponse200 = {
   data: LessonMaterialResponse
   status: 200
@@ -4600,6 +4736,64 @@ const res = await fetch(getEditCatalogEnrichmentUrl(materialId),
 
   const data: editCatalogEnrichmentResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as editCatalogEnrichmentResponse
+}
+
+
+
+export type setCatalogPurposeResponse204 = {
+  data: void
+  status: 204
+}
+
+export type setCatalogPurposeResponseSuccess = (setCatalogPurposeResponse204) & {
+  headers: Headers;
+};
+;
+
+export type setCatalogPurposeResponse = (setCatalogPurposeResponseSuccess)
+
+export const getSetCatalogPurposeUrl = (materialId: string,) => {
+
+
+
+
+  return `/api/materials/${materialId}/catalog-enrichment/purpose`
+}
+
+/**
+ * @summary Place a material in one storefront department
+ */
+export const setCatalogPurpose = async (materialId: string,
+    catalogPurposeRequest: CatalogPurposeRequest, options?: RequestInit): Promise<setCatalogPurposeResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getSetCatalogPurposeUrl(materialId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(catalogPurposeRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setCatalogPurposeResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as setCatalogPurposeResponse
 }
 
 
@@ -10121,6 +10315,63 @@ const res = await fetch(getRecordCatalogSearchFeedbackUrl(),
 
 
 
+export type decideCatalogFilesResponse200 = {
+  data: CatalogFileOutcome[]
+  status: 200
+}
+
+export type decideCatalogFilesResponseSuccess = (decideCatalogFilesResponse200) & {
+  headers: Headers;
+};
+;
+
+export type decideCatalogFilesResponse = (decideCatalogFilesResponseSuccess)
+
+export const getDecideCatalogFilesUrl = () => {
+
+
+
+
+  return `/api/library/catalog-enrichment/files`
+}
+
+/**
+ * @summary Confirm or exclude up to 12 displayed pictures, each on its own
+ */
+export const decideCatalogFiles = async (catalogFileDecisions: CatalogFileDecisions, options?: RequestInit): Promise<decideCatalogFilesResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getDecideCatalogFilesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(catalogFileDecisions)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: decideCatalogFilesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as decideCatalogFilesResponse
+}
+
+
+
 export type bulkEditCatalogEnrichmentResponse200 = {
   data: CatalogBulkResult
   status: 200
@@ -12737,6 +12988,215 @@ const res = await fetch(getCreateUrl(),
 
 
 
+export type listMcpTokensResponse200 = {
+  data: McpTokenInfo[]
+  status: 200
+}
+
+export type listMcpTokensResponseSuccess = (listMcpTokensResponse200) & {
+  headers: Headers;
+};
+;
+
+export type listMcpTokensResponse = (listMcpTokensResponseSuccess)
+
+export const getListMcpTokensUrl = (subject: string,) => {
+
+
+
+
+  return `/api/admin/user-management/users/${subject}/mcp-tokens`
+}
+
+export const listMcpTokens = async (subject: string, options?: RequestInit): Promise<listMcpTokensResponse> => {
+
+  const res = await fetch(getListMcpTokensUrl(subject),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listMcpTokensResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listMcpTokensResponse
+}
+
+
+
+export type issueMcpTokenResponse200 = {
+  data: McpTokenReceipt
+  status: 200
+}
+
+export type issueMcpTokenResponseSuccess = (issueMcpTokenResponse200) & {
+  headers: Headers;
+};
+;
+
+export type issueMcpTokenResponse = (issueMcpTokenResponseSuccess)
+
+export const getIssueMcpTokenUrl = (subject: string,) => {
+
+
+
+
+  return `/api/admin/user-management/users/${subject}/mcp-tokens`
+}
+
+export const issueMcpToken = async (subject: string,
+    mcpTokenInput: McpTokenInput, options?: RequestInit): Promise<issueMcpTokenResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getIssueMcpTokenUrl(subject),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(mcpTokenInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: issueMcpTokenResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as issueMcpTokenResponse
+}
+
+
+
+export type rotateMcpTokenResponse200 = {
+  data: McpTokenReceipt
+  status: 200
+}
+
+export type rotateMcpTokenResponseSuccess = (rotateMcpTokenResponse200) & {
+  headers: Headers;
+};
+;
+
+export type rotateMcpTokenResponse = (rotateMcpTokenResponseSuccess)
+
+export const getRotateMcpTokenUrl = (subject: string,
+    id: string,) => {
+
+
+
+
+  return `/api/admin/user-management/users/${subject}/mcp-tokens/${id}/rotate`
+}
+
+export const rotateMcpToken = async (subject: string,
+    id: string,
+    mcpTokenAction: McpTokenAction, options?: RequestInit): Promise<rotateMcpTokenResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getRotateMcpTokenUrl(subject,id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(mcpTokenAction)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: rotateMcpTokenResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as rotateMcpTokenResponse
+}
+
+
+
+export type revokeMcpTokenResponse200 = {
+  data: McpTokenInfo
+  status: 200
+}
+
+export type revokeMcpTokenResponseSuccess = (revokeMcpTokenResponse200) & {
+  headers: Headers;
+};
+;
+
+export type revokeMcpTokenResponse = (revokeMcpTokenResponseSuccess)
+
+export const getRevokeMcpTokenUrl = (subject: string,
+    id: string,) => {
+
+
+
+
+  return `/api/admin/user-management/users/${subject}/mcp-tokens/${id}/revoke`
+}
+
+export const revokeMcpToken = async (subject: string,
+    id: string,
+    mcpTokenAction: McpTokenAction, options?: RequestInit): Promise<revokeMcpTokenResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getRevokeMcpTokenUrl(subject,id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(mcpTokenAction)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: revokeMcpTokenResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as revokeMcpTokenResponse
+}
+
+
+
 export type delegations1Response200 = {
   data: TeacherDelegationResponse[]
   status: 200
@@ -14919,6 +15379,86 @@ export const getMyHomeworkAssignmentMaterial = async (assignmentId: string, opti
 
 
 
+export type mcpPreviewResponse200 = {
+  data: McpPreview200
+  status: 200
+}
+
+export type mcpPreviewResponseSuccess = (mcpPreviewResponse200) & {
+  headers: Headers;
+};
+;
+
+export type mcpPreviewResponse = (mcpPreviewResponseSuccess)
+
+export const getMcpPreviewUrl = (id: string,) => {
+
+
+
+
+  return `/api/mcp-workspace/preview/${id}`
+}
+
+export const mcpPreview = async (id: string, options?: RequestInit): Promise<mcpPreviewResponse> => {
+
+  const res = await fetch(getMcpPreviewUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: mcpPreviewResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as mcpPreviewResponse
+}
+
+
+
+export type mcpConnectionsResponse200 = {
+  data: McpConnection[]
+  status: 200
+}
+
+export type mcpConnectionsResponseSuccess = (mcpConnectionsResponse200) & {
+  headers: Headers;
+};
+;
+
+export type mcpConnectionsResponse = (mcpConnectionsResponseSuccess)
+
+export const getMcpConnectionsUrl = () => {
+
+
+
+
+  return `/api/mcp-workspace/connections`
+}
+
+export const mcpConnections = async ( options?: RequestInit): Promise<mcpConnectionsResponse> => {
+
+  const res = await fetch(getMcpConnectionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: mcpConnectionsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as mcpConnectionsResponse
+}
+
+
+
 export type listResponse200 = {
   data: WorksheetSourceAttachmentResponse[]
   status: 200
@@ -16620,6 +17160,51 @@ export const revokeDelegation = async (id: string, options?: RequestInit): Promi
 
   const data: revokeDelegationResponse['data'] = body ? JSON.parse(body) : undefined
   return { data, status: res.status, headers: res.headers } as revokeDelegationResponse
+}
+
+
+
+export type restoreExcludedCatalogImageResponse204 = {
+  data: void
+  status: 204
+}
+
+export type restoreExcludedCatalogImageResponseSuccess = (restoreExcludedCatalogImageResponse204) & {
+  headers: Headers;
+};
+;
+
+export type restoreExcludedCatalogImageResponse = (restoreExcludedCatalogImageResponseSuccess)
+
+export const getRestoreExcludedCatalogImageUrl = (materialId: string,
+    assetId: string,) => {
+
+
+
+
+  return `/api/materials/${materialId}/catalog-enrichment/excluded-image/${assetId}`
+}
+
+/**
+ * @summary Return an excluded picture to review
+ */
+export const restoreExcludedCatalogImage = async (materialId: string,
+    assetId: string, options?: RequestInit): Promise<restoreExcludedCatalogImageResponse> => {
+
+  const res = await fetch(getRestoreExcludedCatalogImageUrl(materialId,assetId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: restoreExcludedCatalogImageResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as restoreExcludedCatalogImageResponse
 }
 
 

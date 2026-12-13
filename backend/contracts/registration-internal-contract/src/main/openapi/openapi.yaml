@@ -12,6 +12,33 @@ tags:
   - name: Invite authentication
   - name: Internal user management
 paths:
+  /api/internal/mcp-tokens/{operation}:
+    post:
+      tags: [Internal user management]
+      operationId: manageMcpConnection
+      security: [{serviceToken: []}]
+      parameters:
+        - name: operation
+          in: path
+          required: true
+          schema: {type: string, enum: [list, issue, rotate, revoke]}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/InternalMcpCommand"}
+      responses:
+        "200":
+          description: Keycloak management result, a list never includes a credential.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {type: array, items: {$ref: "#/components/schemas/InternalMcpInfo"}}
+                  - {type: object, properties: {item: {$ref: "#/components/schemas/InternalMcpInfo"}, secret: {type: string, nullable: true}}}
+        "403": {description: Forbidden}
+        "409": {description: Command or version conflict}
+        "503": {description: Issuer unavailable}
   /api/registration/start:
     post:
       tags: [Password registration]
@@ -356,6 +383,28 @@ components:
         type: string
         maxLength: 255
   schemas:
+    InternalMcpCommand:
+      type: object
+      required: [subject, actor]
+      properties:
+        subject: {type: string}
+        actor: {type: string}
+        commandId: {type: string, format: uuid}
+        id: {type: string, format: uuid}
+        label: {type: string, maxLength: 100}
+        scopes: {type: array, items: {type: string}}
+        version: {type: integer, format: int64}
+    InternalMcpInfo:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        label: {type: string}
+        status: {type: string}
+        scopes: {type: array, items: {type: string}}
+        version: {type: integer, format: int64}
+        issuedAt: {type: integer, format: int64}
+        expiresAt: {type: integer, format: int64}
+        lastUsed: {type: integer, format: int64, nullable: true}
     StartRegistrationRequest:
       type: object
       required: [email, password]

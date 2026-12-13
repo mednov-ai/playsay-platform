@@ -41,6 +41,16 @@ import java.util.UUID
 import java.time.Instant
 
 interface VocabularyEntryRepo : JpaRepository<VocabularyEntryEntity, UUID> {
+    @Query("""
+        select e.sourceText from VocabularyEntryEntity e
+        where e.ownerSubject = :subject and e.status = :status and e.practicePaused = false
+          and exists (select s.id from VocabularySkillStateEntity s
+              where s.entryId = e.id and s.ownerSubject = :subject and s.skillAvailable = true
+                and s.difficultyScore >= :threshold)
+        order by e.updatedAt desc, e.id
+    """)
+    fun difficultWords(subject: String, status: EntryStatus, threshold: java.math.BigDecimal, page: Pageable): List<String>
+
     fun deleteByOwnerSubject(ownerSubject: String): Long
     fun findAllByOwnerSubjectAndNormalizedSourceAndSourceLanguageAndTargetLanguageOrderByUpdatedAtDesc(ownerSubject: String, normalizedSource: String, sourceLanguage: String, targetLanguage: String): List<VocabularyEntryEntity>
     fun findByOwnerSubjectAndLexicalSenseId(ownerSubject: String, lexicalSenseId: UUID): VocabularyEntryEntity?

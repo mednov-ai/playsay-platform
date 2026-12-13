@@ -561,6 +561,31 @@ paths:
                 $ref: "#/components/schemas/AssignmentSubmissionResponse"
       security:
       - bearerAuth: []
+  /mcp-workspace/connections/{id}:
+    put:
+      tags:
+      - mcp-workspace-controller
+      operationId: updateMcpConnection
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/McpConsent"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McpConnection"
   /materials/{materialId}:
     get:
       tags:
@@ -730,6 +755,30 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/CatalogEnrichmentValue"
+      security:
+      - bearerAuth: []
+  /materials/{materialId}/catalog-enrichment/purpose:
+    put:
+      tags:
+      - catalog-enrichment-controller
+      summary: Place a material in one storefront department
+      operationId: setCatalogPurpose
+      parameters:
+      - name: materialId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogPurposeRequest"
+        required: true
+      responses:
+        "204":
+          description: No Content
       security:
       - bearerAuth: []
   /materials/{materialId}/catalog-enrichment/clean-image/{assetId}:
@@ -3586,6 +3635,29 @@ paths:
           description: No Content
       security:
       - bearerAuth: []
+  /library/catalog-enrichment/files:
+    post:
+      tags:
+      - catalog-enrichment-controller
+      summary: "Confirm or exclude up to 12 displayed pictures, each on its own"
+      operationId: decideCatalogFiles
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogFileDecisions"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CatalogFileOutcome"
+      security:
+      - bearerAuth: []
   /library/catalog-enrichment/bulk:
     post:
       tags:
@@ -5026,6 +5098,109 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserManagementUser"
+  /admin/user-management/users/{subject}/mcp-tokens:
+    get:
+      tags:
+      - mcp-token-controller
+      operationId: listMcpTokens
+      parameters:
+      - name: subject
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/McpTokenInfo"
+    post:
+      tags:
+      - mcp-token-controller
+      operationId: issueMcpToken
+      parameters:
+      - name: subject
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/McpTokenInput"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McpTokenReceipt"
+  /admin/user-management/users/{subject}/mcp-tokens/{id}/rotate:
+    post:
+      tags:
+      - mcp-token-controller
+      operationId: rotateMcpToken
+      parameters:
+      - name: subject
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/McpTokenAction"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McpTokenReceipt"
+  /admin/user-management/users/{subject}/mcp-tokens/{id}/revoke:
+    post:
+      tags:
+      - mcp-token-controller
+      operationId: revokeMcpToken
+      parameters:
+      - name: subject
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/McpTokenAction"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McpTokenInfo"
   /admin/user-management/delegations:
     get:
       tags:
@@ -6303,6 +6478,40 @@ paths:
                 $ref: "#/components/schemas/LessonMaterialResponse"
       security:
       - bearerAuth: []
+  /mcp-workspace/preview/{id}:
+    get:
+      tags:
+      - mcp-workspace-controller
+      operationId: mcpPreview
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+  /mcp-workspace/connections:
+    get:
+      tags:
+      - mcp-workspace-controller
+      operationId: mcpConnections
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/McpConnection"
   /materials/{materialId}/source-attachments:
     get:
       tags:
@@ -6521,6 +6730,16 @@ paths:
         schema:
           type: string
       - name: activity
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: grammar
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: purpose
         in: query
         required: false
         schema:
@@ -7468,6 +7687,30 @@ paths:
       responses:
         "204":
           description: No Content
+  /materials/{materialId}/catalog-enrichment/excluded-image/{assetId}:
+    delete:
+      tags:
+      - catalog-enrichment-controller
+      summary: Return an excluded picture to review
+      operationId: restoreExcludedCatalogImage
+      parameters:
+      - name: materialId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+      security:
+      - bearerAuth: []
   /admin/user-management/users/{subject}:
     delete:
       tags:
@@ -8315,6 +8558,27 @@ components:
       - materialId
       - updatedAt
       - userId
+    McpConsent:
+      type: object
+      properties:
+        autoPublish:
+          type: boolean
+      required:
+      - autoPublish
+    McpConnection:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+        autoPublish:
+          type: boolean
+      required:
+      - autoPublish
+      - id
+      - label
     LessonMaterialRequest:
       type: object
       properties:
@@ -8554,6 +8818,13 @@ components:
       - pageId
       - revision
       - source
+    CatalogPurposeRequest:
+      type: object
+      properties:
+        purpose:
+          type: string
+      required:
+      - purpose
     CatalogCleanAssetConfirmation:
       type: object
       properties:
@@ -10821,6 +11092,48 @@ components:
       required:
       - entryPoint
       - query
+    CatalogFileDecision:
+      type: object
+      properties:
+        materialId:
+          type: string
+          format: uuid
+        assetId:
+          type: string
+          format: uuid
+        expectedSha256:
+          type: string
+        decision:
+          type: string
+      required:
+      - assetId
+      - decision
+      - expectedSha256
+      - materialId
+    CatalogFileDecisions:
+      type: object
+      properties:
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogFileDecision"
+      required:
+      - files
+    CatalogFileOutcome:
+      type: object
+      properties:
+        materialId:
+          type: string
+          format: uuid
+        assetId:
+          type: string
+          format: uuid
+        status:
+          type: string
+      required:
+      - assetId
+      - materialId
+      - status
     CatalogBulkEdit:
       type: object
       properties:
@@ -11636,6 +11949,83 @@ components:
       - firstName
       - roles
       - username
+    McpTokenInput:
+      type: object
+      properties:
+        commandId:
+          type: string
+          format: uuid
+        label:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+          uniqueItems: true
+      required:
+      - commandId
+      - label
+      - scopes
+    McpTokenInfo:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+          uniqueItems: true
+        issuedAt:
+          type: integer
+          format: int64
+        expiresAt:
+          type: integer
+          format: int64
+        lastUsed:
+          type:
+          - integer
+          - "null"
+          format: int64
+        version:
+          type: integer
+          format: int64
+        status:
+          type: string
+      required:
+      - expiresAt
+      - id
+      - issuedAt
+      - label
+      - scopes
+      - status
+      - version
+    McpTokenReceipt:
+      type: object
+      properties:
+        item:
+          $ref: "#/components/schemas/McpTokenInfo"
+        secret:
+          type:
+          - string
+          - "null"
+      required:
+      - item
+    McpTokenAction:
+      type: object
+      properties:
+        commandId:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          format: int64
+      required:
+      - commandId
+      - version
     EmailDeliveryResendResponse:
       type: object
       properties:
@@ -12148,6 +12538,17 @@ components:
       - materialId
       - owned
       - title
+    MaterialCatalogDepartment:
+      type: object
+      properties:
+        purpose:
+          type: string
+        count:
+          type: integer
+          format: int32
+      required:
+      - count
+      - purpose
     MaterialCatalogFacet:
       type: object
       properties:
@@ -12258,14 +12659,30 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/MaterialCatalogCopy"
+        editable:
+          type: boolean
+        excerpt:
+          type:
+          - string
+          - "null"
+        unsortedReason:
+          type:
+          - string
+          - "null"
+        pictures:
+          type: array
+          items:
+            $ref: "#/components/schemas/MaterialCatalogPicture"
       required:
       - copies
+      - editable
       - favourite
       - id
       - isLessonMaterial
       - lessonCount
       - occurrences
       - owned
+      - pictures
       - readOnly
       - reasonCodes
       - title
@@ -12328,12 +12745,28 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/MaterialCatalogFacet"
+        departments:
+          type: array
+          items:
+            $ref: "#/components/schemas/MaterialCatalogDepartment"
       required:
+      - departments
       - facets
       - items
       - limit
       - offset
       - total
+    MaterialCatalogPicture:
+      type: object
+      properties:
+        assetId:
+          type: string
+          format: uuid
+        state:
+          type: string
+      required:
+      - assetId
+      - state
     MaterialCatalogValue:
       type: object
       properties:

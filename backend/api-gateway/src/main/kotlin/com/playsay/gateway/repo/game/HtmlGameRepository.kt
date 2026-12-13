@@ -17,6 +17,11 @@ class HtmlGameRepository(private val jdbc: JdbcTemplate, private val jsonMapper:
         return jdbc.query("$summarySql AND $clause WHERE g.id=?", mapper, *args).firstOrNull()
     }
 
+    fun blocksModels(gameId: UUID): Boolean = jdbc.queryForObject(
+        "SELECT COUNT(*) FROM html_game_revision WHERE game_id=? AND metadata LIKE '%NO_MODEL_CALLS%'",
+        Long::class.java, gameId,
+    )!! > 0
+
     fun creator(id: UUID): UUID? = jdbc.query("SELECT creator_user_id FROM html_game WHERE id=?", RowMapper { rs, _ -> rs.uuidOrNull("creator_user_id") }, id).firstOrNull()
 
     fun lockGame(id: UUID) { jdbc.queryForList("SELECT id FROM html_game WHERE id=? FOR UPDATE", id) }
@@ -47,6 +52,10 @@ class HtmlGameRepository(private val jdbc: JdbcTemplate, private val jsonMapper:
     fun insertBlob(id: UUID, key: String, hash: String, size: Int, contentType: String, now: java.sql.Timestamp) = jdbc.update("INSERT INTO html_game_blob(id,storage_key,sha256,byte_size,content_type,created_at) VALUES(?,?,?,?,?,?)", id, key, hash, size, contentType, now)
     fun storedBlob(id: UUID) = jdbc.queryForList("SELECT storage_key,sha256 FROM html_game_blob WHERE id=?", id)
     fun createGame(id: UUID, creator: UUID?, title: String, now: java.sql.Timestamp, topic: String = "", level: String? = null, derived: UUID? = null) = jdbc.update("INSERT INTO html_game(id,creator_user_id,title,topic,cefr_level,status,derived_from_revision_id,created_at,updated_at) VALUES(?,?,?,?,?,'ACTIVE',?,?,?)", id, creator, title, topic, level, derived, now, now)
+    fun publishRevision(id:UUID, version:Long, revision:UUID, title:String, topic:String, level:String, now:java.sql.Timestamp) =
+        jdbc.update("""UPDATE html_game SET current_revision_id=?,title=?,title_source='USER',topic=?,cefr_level=?,
+            updated_at=?,version=version+1 WHERE id=? AND version=? AND status='ACTIVE'""",revision,title,topic,level,now,id,version)
+
     fun advanceRevision(revision: UUID, now: java.sql.Timestamp, id: UUID) = jdbc.update("UPDATE html_game SET current_revision_id=?,version=version+1,updated_at=? WHERE id=?", revision, now, id)
     fun selectRevision(revision: UUID, now: java.sql.Timestamp, id: UUID, version: Long) = jdbc.update("UPDATE html_game SET current_revision_id=?,version=version+1,updated_at=? WHERE id=? AND version=?", revision, now, id, version)
     fun recordCommand(key: String, hash: String, id: UUID, revision: UUID) = jdbc.update("INSERT INTO html_game_command(command_key,payload_hash,game_id,revision_id) VALUES(?,?,?,?)", key, hash, id, revision)

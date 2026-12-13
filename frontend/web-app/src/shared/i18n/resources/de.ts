@@ -5,6 +5,59 @@ export const deChatPushNotification = {
 
 export const de = {
   catalog: {
+    purpose: {
+      grammar: "Grammatik",
+      vocabulary: "Wortschatz",
+      reading: "Lesen",
+      listening: "Hören",
+      speaking: "Sprechen",
+      writing: "Schreiben"
+    },
+    storefront: {
+      departments: "Abteilungen",
+      all: "Alle",
+      shelf: "Lernmaterialien",
+      back: "Zu den Regalen",
+      placeLabel: "Abteilung für „{{title}}“",
+      empty: "Noch keine Lernmaterialien. Erstelle das erste oder lade eine Datei hoch.",
+      emptyUnsorted: "Die Regale sind leer. Sortiere deine Materialien, dann erscheinen sie hier."
+    },
+    desk: {
+      open: "Sortieren ({{count}})",
+      title: "Sortiertisch",
+      intro: "Diese Materialien haben keine Abteilung. Lass die KI die Bilder ansehen, dann schlägt sie eine vor, oder wähle selbst.",
+      empty: "Alles ist sortiert.",
+      pictures: "Bilder zu prüfen: {{count}}",
+      picturesHint: "Sieh dir jedes Bild an. Markiere Bilder mit Namen, Lösungen oder Schülernotizen: Die KI erhält sie nicht.",
+      keepOut: "Nicht an KI senden",
+      keepOutLabel: "„{{title}}“ nicht an KI senden",
+      enlarge: "„{{title}}“ vergrößern",
+      broken: "Das Bild ließ sich nicht öffnen. Es wird übersprungen.",
+      statement: "Die übrigen Bilder enthalten nur Unterrichtsmaterial: keine personenbezogenen Daten, Lösungen oder Schülernotizen. Sie werden zur Analyse an OpenAI gesendet.",
+      allExcluded: "Kein Bild wird analysiert. Die Abteilung kannst du unten wählen.",
+      confirm: "Analyse erlauben ({{count}})",
+      exclude: "Von Analyse ausschließen ({{count}})",
+      progress: "{{seen}} von {{count}} angesehen",
+      manual: "Ohne Abteilung: {{count}}",
+      more: "Mehr anzeigen",
+      restore: "Erneut prüfen",
+      restored: "„{{title}}“: Die Bilder warten wieder auf Prüfung.",
+      placed: "„{{title}}“ ist jetzt in „{{department}}“.",
+      outcome: {
+        CONFIRMED: "Zur Analyse freigegeben: {{count}}",
+        EXCLUDED: "Ausgeschlossen: {{count}}",
+        CHANGED: "Nach dem Anzeigen geändert, bitte erneut prüfen: {{count}}",
+        BLOCKED: "Dasselbe Bild ist bereits ausgeschlossen: {{count}}",
+        UNAVAILABLE: "Nicht verarbeitet: {{count}}. Die Abteilung lässt sich von Hand wählen."
+      },
+      reason: {
+        AWAITING_CONFIRMATION: "Ein Bild wartet auf Prüfung",
+        AWAITING_DOCUMENT: "Eine Datei wartet auf Prüfung: Material und Lernmerkmale öffnen",
+        PENDING_ANALYSIS: "Wartet auf KI-Analyse",
+        EXCLUDED: "Ein Bild ist von der Analyse ausgeschlossen",
+        UNDETERMINED: "Die KI konnte die Abteilung nicht bestimmen"
+      }
+    },
     stale: "Die Stunde wurde geändert. Material und Ziel erneut prüfen.",
     concept: "Kategorie",
     cleanSource: "Datei für KI-Analyse prüfen",
@@ -33,7 +86,8 @@ export const de = {
       GRAMMAR: "Grammatik",
       SCENE: "Szene",
       ACTION: "Lernhandlung",
-      LEVEL: "GER-Niveau"
+      LEVEL: "GER-Niveau",
+      PURPOSE: "Abteilung"
     },
     results: "Gefundene Materialien",
     pages: "Katalogseiten",
@@ -50,7 +104,9 @@ export const de = {
     source: {
       AI: "KI",
       TEACHER: "Lehrkraft",
-      REJECTED: "Abgelehnt"
+      REJECTED: "Abgelehnt",
+      MCP: "MCP",
+      STRUCTURE: "Aus der Aufgabe"
     },
     uses: "Gezeigt in {{count}} Stunden",
     history: {
@@ -109,7 +165,8 @@ export const de = {
       SCENE: "Bildmotiv",
       LEVEL: "Niveau",
       TAG: "Schlagwort",
-      TEXT: "Aufgabentext"
+      TEXT: "Aufgabentext",
+      PURPOSE: "Abteilung"
     },
     reasonValue: {
       TOPIC: "Thema: {{value}}",
@@ -250,6 +307,48 @@ export const de = {
       accept: "Zum Vokabular hinzufügen",
       reject: "Ablehnen"
     }
+  },
+  mcp: {
+    "auto": "Spiele automatisch über MCP veröffentlichen",
+    "audience": "Darf diese Verbindung geprüfte Spiele für alle Lehrkräfte und Administratoren der Schule veröffentlichen?",
+    "preview": "Private Vorschau",
+    "unavailable": "Version geändert oder nicht verfügbar",
+    "min": "Min.",
+    "snapshot": "Nach erfolgreichem Synchronisationstest ist ein Vorschaubild verfügbar.",
+    "title": "MCP-Token",
+    "name": "Name der Verbindung",
+    "rights": "Berechtigungen",
+    "issue": "Für ein Jahr ausstellen",
+    "rotate": "Erneuern",
+    "revoke": "Widerrufen",
+    "confirm": "Bestätigen",
+    "cancel": "Abbrechen",
+    "close": "Schließen",
+    "warning": "Das Geheimnis erscheint nur einmal. Nur über einen sicheren Kanal an die Lehrkraft weitergeben. Nicht im Chat einfügen.",
+    "copy": "Token kopieren",
+    "copied": "Kopiert",
+    "expires": "Gültig bis",
+    "used": "Zuletzt verwendet",
+    "never": "Noch nie verwendet",
+    "failed": "Ergebnis unklar. Prüfen Sie die Verbindungen.",
+    "recent": "Melden Sie sich zum Ausstellen erneut als Administrator an.",
+    "busy": "In Bearbeitung…",
+    "disabled": "MCP ist in dieser Umgebung deaktiviert. Es können keine Tokens ausgestellt werden.",
+    "scopeOrganize": "Eigene Materialien ordnen und kennzeichnen",
+    "worksheetFailed": "Das Arbeitsblatt konnte nicht geöffnet werden. Prüfen Sie Ihre Zugriffsrechte.",
+    "scopeImages": "Freigegebene Bilder an den Client übermitteln",
+    "scopeCatalog": "Katalog lesen",
+    "scopeContext": "Lernübersichten lesen",
+    "scopeDrafts": "Entwürfe erstellen",
+    "scopePublish": "Spiele für alle Lehrkräfte und Administratoren veröffentlichen",
+    "scopeAssign": "Unterrichtsmaterial zuweisen",
+    "active": "Aktiv",
+    "expired": "Abgelaufen",
+    "revoked": "Widerrufen",
+    "issued": "Ausgestellt",
+    "repeat": "Das Geheimnis wurde bereits ausgegeben. Erneuern Sie den Token bei Verlust.",
+    "endpoint": "MCP-Adresse",
+    "teacher": "Lehrkraft"
   },
   whiteboard: {"historyLoadFailed": "Gespeicherte Tafeln konnten nicht geladen werden.", "historyPages": "Seiten des Tafelverlaufs", "historyPrevious": "Zurück", "historyNext": "Weiter", "historyPage": "Seite {{current}} von {{total}}", "historyTitle": "Gespeicherte Tafeln", "historyDescription": "Öffnen Sie eine gespeicherte Tafel zur Ansicht.", "historyEmpty": "Noch keine gespeicherten Tafeln.", "title": "Tafel", "surfaces": "Unterrichtsbereich", "material": "Material", "group": "Gemeinsame Unterrichtstafel", "background": "Hintergrund", "white": "Weiß", "cream": "Creme", "green": "Grün", "dark": "Dunkel", "custom": "Eigene Farbe", "learnerInk": "Lernende dürfen zeichnen", "clear": "Tafel leeren", "back": "Zum Material", "hand": "Tafel verschieben", "readOnly": "Gespeicherte Tafel · nur Ansicht", "watching": "Du siehst die Tafel", "ink": "Stiftfarbe", "width": "Linienstärke", "fontSize": "Textgröße", "zoomOut": "Verkleinern", "zoomIn": "Vergrößern", "zoom": "Zoom", "fit": "Alles anzeigen", "follow": "Zur Lehrkraft", "expand": "Arbeitsbereich erweitern", "retry": "Erneut versuchen", "contrast": "Diese Stiftfarbe hebt sich schlecht vom Hintergrund ab.", "limit": "Die Tafelgrenze oder das Inhaltslimit wurde erreicht.", "clearTitle": "Tafel leeren", "clearMessage": "Alle Zeichnungen von „{{target}}“ entfernen? Dies kann nicht rückgängig gemacht werden.", "cancel": "Abbrechen", "failed": "Die Tafel konnte nicht aktualisiert werden. Bitte erneut versuchen.", "close": "Tafel schließen", "open": "Tafel öffnen", "unsupported": "Lade die Seite neu, um die Tafel zu nutzen.", "status": {"connecting": "Tafel wird verbunden…", "connected": "Wird gespeichert…", "unsaved": "Änderungen noch nicht gespeichert", "saved": "Gespeichert", "error": "Speichern nicht bestätigt"}},
   lessonMaterials: {"search": "Materialien suchen", "include": "Unterrichtsmaterialien einbeziehen", "study": "Lernmaterialien", "lesson": "Unterrichtsmaterialien", "all": "Alle", "category": "Materialkategorie", "mark": "Unterrichtsmaterial", "hint": "Im Unterricht erstellt oder gespeichert. So bleiben Unterrichtsergebnisse von der Lernbibliothek getrennt.", "board": "Tafel", "empty": "Noch keine Materialien in dieser Kategorie."},

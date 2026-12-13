@@ -1,8 +1,10 @@
 import { teacherMaterialCatalogEnabled } from "../shared/config/teacherMaterialCatalog";
+
+import { McpConnections, McpPreview } from "../features/user-management/ui/McpWorkspace";
 import { SessionRecoveryNotice } from "../shared/ui/SessionRecoveryNotice";
 import type { RecoveryPhase } from "../shared/api/sessionRecovery";
 import { LessonExtensionOffer } from "../features/classroom/ui/LessonExtensionOffer";
-import { lazy, Suspense, useCallback, useState, type Dispatch, type MouseEvent, type SetStateAction } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type Dispatch, type MouseEvent, type SetStateAction } from "react";
 import { publicSiteUrl } from "@playsay/shared-ui";
 import { CalendarPlus, Loader2, LogIn, LogOut, Play, User, UserPlus, Video } from "lucide-react";
 import { type WorkspaceTab, type WorkspaceTabDefinition } from "../entities/workspace/model";
@@ -296,6 +298,14 @@ export function AppShell(props: AppShellProps) {
     else void refreshMaterials();
   }
 
+  const mcpSearch = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+  const mcpPreview = mcpSearch.get("mcpPreview");
+  const teacher = profile?.roles.includes("TEACHER");
+  const worksheet = mcpSearch.get("mcpWorksheet");
+  useEffect(() => {
+    if (teacher && worksheet && !isClassroomOpen) setWorkspaceTab("materials");
+  }, [teacher, worksheet, isClassroomOpen, setWorkspaceTab]);
+
   function selectWorkspaceTab(nextTab: WorkspaceTab) {
     if (nextTab === workspaceTab) {
       return;
@@ -445,9 +455,12 @@ export function AppShell(props: AppShellProps) {
           </Suspense>
         ) : !isAuthenticated ? (
           <WelcomeLanding profileSaving={profileSaving} status={status} />
+        ) : teacher && mcpPreview ? (
+          <McpPreview key={mcpPreview} id={mcpPreview} />
         ) : isProfileRoute ? (
           <div className="grid flex-1">
             <Suspense fallback={<PanelFallback />}>
+              {teacher && <McpConnections />}
               <ProfileAccountPanel
                 adminLoading={adminLoading}
                 adminMessage={adminMessage}

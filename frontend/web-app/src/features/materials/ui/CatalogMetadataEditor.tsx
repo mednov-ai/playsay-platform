@@ -104,7 +104,8 @@ export function CatalogMetadataEditor({ material, onChange }: { material: Lesson
         </div>
       )}
       <div className="catalog-chips">
-        {items?.map((item) => (
+        {/* The department has its own one-press control in the preview. */}
+        {items?.filter((item) => item.field !== "PURPOSE").map((item) => (
           <button
             type="button"
             key={[item.pageId, item.field, item.concept].join("/")}

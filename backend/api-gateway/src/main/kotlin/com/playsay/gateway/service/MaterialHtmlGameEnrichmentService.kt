@@ -61,6 +61,7 @@ class MaterialHtmlGameEnrichmentService(
         }
         val material = lessonMaterialRepo.lockById(materialId)
             ?: throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.MATERIAL_NOT_FOUND)
+        requireModelAllowed(material.sourceMeta)
         requireHtmlGameBlock(material.document, blockId, assetId)
         val now = Instant.now()
         val job = enrichmentRepo.findByMaterialIdAndAssetIdAndBlockId(materialId, assetId, blockId)
@@ -109,6 +110,7 @@ class MaterialHtmlGameEnrichmentService(
     fun process(jobId: UUID) {
         val job = enrichmentRepo.findById(jobId).orElse(null) ?: return
         try {
+            requireModelAllowed(lessonMaterialRepo.findById(job.materialId).orElseThrow().sourceMeta)
             val asset = materialAssetService.requireHtmlGameAsset(job.materialId, job.assetId)
             val bytes = materialAssetService.storedAssetBytes(job.materialId, job.assetId)
             val extracted = metadataService.extract(bytes, asset.metadataFileName(objectMapper))

@@ -309,6 +309,12 @@ export function detectTargetsForPaths(paths, options = {}) {
       continue;
     }
 
+    if (path.startsWith("backend/contracts/registration-internal-contract/")) {
+      deployTargets.add("registration-service");
+      deployTargets.add("api-gateway");
+      continue;
+    }
+
     if (path.startsWith("backend/contracts/worksheet-import-internal-contract/")) {
       deployTargets.add("worksheet-import-service");
       deployTargets.add("api-gateway");

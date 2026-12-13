@@ -36,7 +36,7 @@ class CatalogThumbnailService(private val storage: MaterialObjectStorage) {
             cached(source.sha256)?.let { return it }
             val bytes = storage.readAtMost(source.key, INPUT_LIMIT) ?: return null
             if (source.sha256 != null && source.sha256 != catalogImageDigest(bytes)) return null
-            val result = CatalogDisplayContent.rasterJpeg(bytes, 224)?.takeIf { it.size <= OUTPUT_LIMIT } ?: return null
+            val result = CatalogDisplayContent.rasterJpeg(bytes, MAX_EDGE)?.takeIf { it.size <= OUTPUT_LIMIT } ?: return null
             source.sha256?.let { synchronized(cache) { cache[it] = result } }
             return result
         } catch (_: MaterialObjectNotFoundException) {
@@ -53,15 +53,19 @@ class CatalogThumbnailService(private val storage: MaterialObjectStorage) {
     }
 
     private fun availableWorker(): Boolean = try {
-        workers.tryAcquire(150, TimeUnit.MILLISECONDS)
+        workers.tryAcquire(WAIT_MS, TimeUnit.MILLISECONDS)
     } catch (_: InterruptedException) {
         Thread.currentThread().interrupt()
         false
     }
 
     private companion object {
-        const val CACHE_ENTRIES = 64
+        const val CACHE_ENTRIES = 128
+        /** Sharp enough for a storefront cover on a high-density screen. */
+        const val MAX_EDGE = 480
+        /** A storefront page asks for several covers at once; they queue here instead of failing. */
+        const val WAIT_MS = 2_000L
         const val INPUT_LIMIT = 20 * 1024 * 1024
-        const val OUTPUT_LIMIT = 48 * 1024
+        const val OUTPUT_LIMIT = 120 * 1024
     }
 }

@@ -27,16 +27,20 @@ class CatalogEnrichmentWorker(
         if (!enabled || !busy.compareAndSet(false, true)) return
         executor.execute {
             try {
-                repeat(batch.coerceIn(1, 16)) {
-                    val claim = queue.claim(classifier.configured()) ?: return@execute
-                    process(claim)
-                }
+                processBatch()
             } catch (_: Exception) {
                 // Source data, asset keys and provider payloads must never enter diagnostics.
                 LoggerFactory.getLogger(javaClass).warn("Catalog classification poll failed")
             } finally {
                 busy.set(false)
             }
+        }
+    }
+
+    internal fun processBatch() {
+        repeat(batch.coerceIn(1, 16)) {
+            val claim = queue.claim(classifier.configured()) ?: return
+            process(claim)
         }
     }
 

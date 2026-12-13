@@ -343,6 +343,33 @@ export function MaterialLibraryPanel({
     setWorkspaceMode("edit");
   }
 
+  const [worksheetFailed, setWorksheetFailed] = useState(false);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get("mcpWorksheet");
+    if (!id || !canManage || form.id || loading || workspaceMode !== "library") return;
+    let active = true;
+    const finish = () => {
+      const current = new URL(window.location.href);
+      if (!active || current.searchParams.get("mcpWorksheet") !== id) return false;
+      current.searchParams.delete("mcpWorksheet");
+      window.history.replaceState(window.history.state, "", current);
+      return true;
+    };
+    // The storefront loads pages on demand. A new draft may be outside the current page.
+    const valid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);
+    const request = valid ? fetchMaterial(id) : Promise.reject(new Error("INVALID_ID"));
+    void request.then((material) => {
+      if (material.id !== id || material.ownerTeacherSubject !== profile?.subject) throw new Error("NOT_FOUND");
+      if (!finish()) return;
+      selectMaterial(material);
+      setWorkspaceMode("edit");
+    }).catch(() => {
+      if (finish()) setWorksheetFailed(true);
+    });
+    return () => { active = false; };
+  }, [canManage, form.id, loading, profile?.subject, workspaceMode]);
+
   function selectMaterial(material: LessonMaterial) {
     setSelectedDocument(material);
     const nextForm = materialToForm(material);
@@ -1069,6 +1096,7 @@ export function MaterialLibraryPanel({
             withBorder
           />
           <div className="playsay-material-library-workspace" data-catalog-enabled={teacherMaterialCatalogEnabled()}>
+            {worksheetFailed && <p role="alert">{t("mcp.worksheetFailed")}</p>}
             {teacherMaterialCatalogEnabled() ? <div className="min-w-0">
               <Button type="button" variant="outline" disabled={disabled} onClick={resetForm}>{t("materials.library.new")}</Button>
               <TeacherMaterialCatalog refreshRevision={catalogRevision} key={profile.subject} admin={profile.roles.includes("ADMIN")} disabled={disabled} onAuthor={selectMaterial}/>

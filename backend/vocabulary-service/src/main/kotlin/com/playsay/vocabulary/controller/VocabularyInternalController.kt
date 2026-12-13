@@ -1,5 +1,7 @@
 package com.playsay.vocabulary.controller
 
+import com.playsay.vocabulary.dto.McpVocabularyRequest
+import com.playsay.vocabulary.service.McpVocabularyService
 import com.playsay.vocabulary.dto.VocabularyHomeworkReworkRequest
 import com.playsay.vocabulary.service.VocabularyHomeworkReworkService
 import com.playsay.vocabulary.dto.VocabularyHomeworkPreparationRequest
@@ -24,9 +26,19 @@ import jakarta.validation.Valid
 class VocabularyInternalController(
     private val practices: VocabularyPracticeService,
     private val rework: VocabularyHomeworkReworkService,
+    private val mcpVocabulary: McpVocabularyService,
     private val diagnostics: VocabularyDiagnosticsService,
     @param:Value("\${playsay.user-data.service-token:}") private val serviceToken: String,
 ) {
+    @PostMapping("/internal/vocabulary/mcp/difficult")
+    fun difficultWords(
+        @RequestHeader("X-PlaySay-Service-Token", required = false) presentedToken: String?,
+        @Valid @RequestBody request: McpVocabularyRequest,
+    ): List<String> {
+        requireServiceToken(presentedToken)
+        return mcpVocabulary.difficult(request.subject)
+    }
+
     @PostMapping("/internal/vocabulary/assignments")
     fun prepareAssignment(
         @RequestHeader("X-PlaySay-Service-Token", required = false) presentedToken: String?,

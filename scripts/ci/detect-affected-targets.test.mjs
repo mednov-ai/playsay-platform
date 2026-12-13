@@ -394,3 +394,11 @@ test("historical coarse cases now produce granular work", () => {
     assert.deepEqual(result.validationSuites, ["ci-contracts"]);
   }
 });
+
+test("registration internal contract rebuilds both the owner and the gateway consumer", () => {
+  assertDetection(
+    ["backend/contracts/registration-internal-contract/src/main/openapi/openapi.yaml"],
+    ["api-gateway", "registration-service"],
+    ["playsay-api-gateway-develop", "playsay-registration-service-develop"],
+  );
+});

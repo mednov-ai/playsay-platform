@@ -23,7 +23,6 @@ import {
   decideCatalogTitle,
   fetchCatalog,
   sendCatalogSearchFeedback,
-  fetchCatalogThumbnail,
   setCatalogFavourite,
   type CatalogContext,
   type CatalogItem,
@@ -33,6 +32,9 @@ import {
 import type { LessonMaterial } from "../../../shared/api/types";
 import type { CatalogSelection } from "./CatalogPreview";
 import { CatalogBulkBar } from "./CatalogBulkBar";
+import { CatalogSortingDesk } from "./CatalogSortingDesk";
+import { CatalogDepartments, catalogPurposeOf, StorefrontCard } from "./CatalogStorefront";
+import { CatalogThumbnail } from "./CatalogThumbnail";
 import "./teacher-material-catalog.css";
 
 const CatalogPreview = lazy(() => import("./CatalogPreview").then((m) => ({ default: m.CatalogPreview })));
@@ -58,14 +60,17 @@ export type TeacherCatalogProps = CatalogContext & {
 const sectionsByEntry: Record<CatalogEntryPoint, SectionMode[]> = {
   LESSON: ["PLAN", "PREVIOUS", "RECENT", "RECOMMENDATIONS"],
   PREPARATION: ["PLAN", "RECOMMENDATIONS", "PREVIOUS", "RECENT"],
-  LIBRARY: ["RECENT", "FAVOURITES", "RECOMMENDATIONS", "REVIEW"],
+  LIBRARY: ["RECENT", "FAVOURITES", "REVIEW"],
 };
 const SECTION_SIZE = 5;
 const PAGE_SIZE = 12;
+const SHELF_SIZE = 24;
+/** One load of the sorting desk; decided materials leave it and the next ones move up. */
+const DESK_SIZE = 60;
 const IMAGE_PAGE_SIZE = 6;
-const defaultFilters = { category: "ALL", owner: "ALL", level: "", topic: "", skill: "", activity: "" };
+const defaultFilters = { category: "ALL", owner: "ALL", level: "", grammar: "", topic: "", skill: "", activity: "", purpose: "" };
 type Filters = typeof defaultFilters;
-const pedagogicalFilters = ["level", "topic", "skill", "activity"] as const;
+const pedagogicalFilters = ["level", "grammar", "topic", "skill", "activity"] as const;
 const levelOrder = ["PRE-A1", "A1", "A2", "B1", "B2", "C1", "C2", "UNSPECIFIED"];
 /** A query counts as abandoned only after it stayed unchanged this long with results shown. */
 const SEARCH_SETTLED_MS = 2_500;
@@ -236,6 +241,7 @@ export function TeacherMaterialCatalog({
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<Filters>(defaultFilters);
   const [section, setSection] = useState<SectionMode | null>(null);
+  const [desk, setDesk] = useState(false);
   const [offset, setOffset] = useState(0);
   const [imageOffset, setImageOffset] = useState(0);
   const [refresh, setRefresh] = useState(0);
@@ -253,7 +259,11 @@ export function TeacherMaterialCatalog({
 
   const trimmed = query.trim();
   const filtered = (Object.keys(defaultFilters) as Array<keyof Filters>).some((key) => filters[key] !== defaultFilters[key]);
-  const browsing = Boolean(trimmed) || filtered;
+  // The library opens as a storefront. A query, or looking for lesson materials, searches everything instead.
+  const library = entryPoint === "LIBRARY";
+  const shelved = library && !trimmed && filters.category !== "LESSON";
+  const browsing = !shelved && (Boolean(trimmed) || filtered);
+  const shelf = shelved && !section && !desk;
   const revision = `${refresh}:${refreshRevision}`;
   const base = { lessonId, participantSubject, ...filters, query: trimmed, entryPoint };
   const sections = sectionsByEntry[entryPoint];
@@ -274,14 +284,28 @@ export function TeacherMaterialCatalog({
   const general = useCatalogPage(
     catalogParameters({
       ...base,
-      mode: "SEARCH",
-      limit: browsing && !section ? PAGE_SIZE : 1,
-      offset: browsing && !section ? offset : 0,
+      mode: shelved ? "SHELF" : "SEARCH",
+      limit: shelf ? SHELF_SIZE : browsing && !section && !desk ? PAGE_SIZE : 1,
+      offset: (shelf || browsing) && !section && !desk ? offset : 0,
     }),
     revision,
   );
+  // The desk is independent of the query and filters, so its count always means everything left to sort.
+  const unsorted = useCatalogPage(
+    library ? catalogParameters({ mode: "UNSORTED", category: "ALL", entryPoint, limit: desk ? DESK_SIZE : 1 }) : null,
+    revision,
+  );
+  const unsortedTotal = unsorted.page?.total ?? 0;
+  // With nothing on the shelves yet, sorting is the first useful step. It opens by itself only once.
+  const deskOffered = useRef(false);
+  const shelfEmpty = shelf && !filtered && general.page?.total === 0;
+  useEffect(() => {
+    if (!shelfEmpty || unsortedTotal === 0 || deskOffered.current) return;
+    deskOffered.current = true;
+    setDesk(true);
+  }, [shelfEmpty, unsortedTotal]);
   const images = useCatalogPage(
-    browsing && !section
+    browsing && !section && !desk
       ? catalogParameters({
           ...base,
           level: "",
@@ -297,7 +321,7 @@ export function TeacherMaterialCatalog({
 
   // A settled query whose results were never opened is reported once, without any identity.
   const opened = useRef(false);
-  const generalTotal = browsing && !section ? (general.page?.total ?? 0) : 0;
+  const generalTotal = browsing && !section && !desk ? (general.page?.total ?? 0) : 0;
   useEffect(() => {
     if (!trimmed || generalTotal === 0) return;
     opened.current = false;
@@ -318,17 +342,37 @@ export function TeacherMaterialCatalog({
   }
   function filter<K extends keyof Filters>(name: K, value: Filters[K]) {
     setFilters((current) => ({ ...current, [name]: value }));
+    setDesk(false);
     resetPaging();
   }
   function openSection(next: SectionMode | null) {
     setSection(next);
+    setDesk(false);
+    // Recent and favourite lists are not split into departments.
+    if (library && next) setFilters((current) => ({ ...current, purpose: "" }));
     resetPaging();
     setActionError(false);
+  }
+  function openDepartment(purpose: string) {
+    setSection(null);
+    filter("purpose", purpose);
+  }
+  function openDesk() {
+    setSection(null);
+    setDesk(true);
+    resetPaging();
+  }
+  function toggleFavourite(item: CatalogItem) {
+    void run(async () => {
+      await setCatalogFavourite(item.id, !item.favourite);
+      setRefresh((value) => value + 1);
+    });
   }
   function clearAll() {
     setQuery("");
     setFilters(defaultFilters);
     setSection(null);
+    setDesk(false);
     resetPaging();
   }
   async function run(action: () => Promise<boolean | void>) {
@@ -424,13 +468,19 @@ export function TeacherMaterialCatalog({
     const aiDerived = values.some((v) => v.source === "AI") || item.occurrences.some((o) => o.values.some((v) => v.source === "AI"));
     const action = values.find((v) => v.field === "ACTION");
     const chips = values.filter((v) => ["TOPIC", "SKILL", "ACTIVITY", "GRAMMAR", "LEVEL"].includes(v.field));
-    const selectionFor = (target: { id: string; title: string; owned: boolean; pageId?: string }) => ({
+    const selectionFor = (target: CatalogSelection) => ({
       ...target,
       readOnly: item.readOnly,
     });
     const preview = (element: HTMLElement) =>
       openPreview(
-        selectionFor({ id, title: first?.title ?? item.title, owned: first?.owned ?? item.owned, pageId: first?.pageId }),
+        selectionFor({
+          id,
+          title: first?.title ?? item.title,
+          owned: first?.owned ?? item.owned,
+          pageId: first?.pageId,
+          purpose: first ? undefined : catalogPurposeOf(item),
+        }),
         element,
       );
     const notes: string[] = [];
@@ -463,8 +513,9 @@ export function TeacherMaterialCatalog({
             assetId={first?.assetId ?? item.thumbnailAssetId}
             lessonId={lessonId}
             participantSubject={participantSubject}
-            Icon={Icon}
-          />
+          >
+            <Icon aria-hidden="true" size={24} />
+          </CatalogThumbnail>
           <div className="catalog-copy">
             <button className="catalog-title" type="button" onClick={(event) => preview(event.currentTarget)}>
               {group ? item.title : (first?.title ?? item.title)}
@@ -484,12 +535,7 @@ export function TeacherMaterialCatalog({
               disabled={busy || disabled}
               aria-pressed={item.favourite}
               aria-label={t("catalog.favourite", { title: item.title })}
-              onClick={() =>
-                void run(async () => {
-                  await setCatalogFavourite(item.id, !item.favourite);
-                  setRefresh((value) => value + 1);
-                })
-              }
+              onClick={() => toggleFavourite(item)}
             >
               <Heart aria-hidden="true" size={19} fill={item.favourite ? "currentColor" : "none"} />
             </button>
@@ -668,6 +714,29 @@ export function TeacherMaterialCatalog({
     );
   }
 
+  function openItem(item: CatalogItem, origin: HTMLElement) {
+    openPreview(
+      { id: item.id, title: item.title, owned: item.owned, readOnly: item.readOnly, purpose: catalogPurposeOf(item) },
+      origin,
+    );
+  }
+  function renderShelfCard(item: CatalogItem) {
+    const Icon = blockIcons[item.primaryBlockType ?? ""] ?? BookOpen;
+    return (
+      <StorefrontCard
+        key={item.id}
+        item={item}
+        icon={<Icon aria-hidden="true" size={40} />}
+        busy={busy || disabled}
+        picked={selecting && item.editable ? picked.has(item.id) : undefined}
+        valueLabel={valueLabel}
+        onOpen={(origin) => openItem(item, origin)}
+        onFavourite={() => toggleFavourite(item)}
+        onPick={() => togglePicked(item.id)}
+      />
+    );
+  }
+
   function pager(page: CatalogPage, current: number, size: number, move: (value: number) => void, label: string) {
     if (page.total <= size && current === 0) return null;
     return (
@@ -721,6 +790,7 @@ export function TeacherMaterialCatalog({
             maxLength={200}
             onChange={(e) => {
               setQuery(e.target.value);
+              setDesk(false);
               resetPaging();
             }}
           />
@@ -763,7 +833,7 @@ export function TeacherMaterialCatalog({
               </label>
             );
           })}
-          {entryPoint === "LIBRARY" && (
+          {library && !desk && (
             <button
               type="button"
               className="catalog-link"
@@ -776,13 +846,44 @@ export function TeacherMaterialCatalog({
               {t(selecting ? "catalog.bulk.stop" : "catalog.bulk.start")}
             </button>
           )}
-          {(browsing || section) && (
+          {(trimmed || filtered || section) && (
             <button type="button" className="catalog-link catalog-reset" onClick={clearAll}>
               {t("catalog.reset")}
             </button>
           )}
         </div>
-        {(browsing || section) && nonEmptySections.length > 0 && (
+        {library && (
+          <div className="catalog-store-nav">
+            <CatalogDepartments
+              departments={general.page?.departments ?? []}
+              selected={desk || section ? null : filters.purpose}
+              onSelect={openDepartment}
+            />
+            <nav className="catalog-store-links" aria-label={t("catalog.sections")}>
+              {(unsortedTotal > 0 || desk) && (
+                <button type="button" className="catalog-link" aria-pressed={desk} onClick={openDesk}>
+                  {t("catalog.desk.open", { count: unsortedTotal })}
+                </button>
+              )}
+              {sectionPages.map(
+                (s) =>
+                  s.mode &&
+                  ((s.page?.total ?? 0) > 0 || section === s.mode) && (
+                    <button
+                      type="button"
+                      className="catalog-link"
+                      key={s.mode}
+                      aria-pressed={section === s.mode}
+                      onClick={() => openSection(s.mode!)}
+                    >
+                      {t("catalog.sectionCount", { title: sectionTitle(s.mode), count: s.page?.total ?? 0 })}
+                    </button>
+                  ),
+              )}
+            </nav>
+          </div>
+        )}
+        {!library && (browsing || section) && nonEmptySections.length > 0 && (
           <nav className="catalog-sections" aria-label={t("catalog.sections")}>
             <button type="button" aria-pressed={section === null} onClick={() => openSection(null)}>
               {browsing ? t("catalog.allResults") : t("catalog.backToStart")}
@@ -805,12 +906,21 @@ export function TeacherMaterialCatalog({
           />
         )}
         <div ref={results} tabIndex={-1} className="catalog-body">
-          {section && openSectionPage ? (
+          {desk ? (
+            <CatalogSortingDesk
+              page={unsorted.page}
+              failed={unsorted.failed}
+              onRetry={unsorted.retry}
+              onBack={() => setDesk(false)}
+              onOpen={openItem}
+              onChange={() => setRefresh((value) => value + 1)}
+            />
+          ) : section && openSectionPage ? (
             <section aria-labelledby="catalog-open-section">
               <div className="catalog-section-head">
                 <button type="button" className="catalog-back" onClick={() => openSection(null)}>
                   <ArrowLeft aria-hidden="true" size={18} />
-                  {browsing ? t("catalog.allResults") : t("catalog.backToStart")}
+                  {browsing ? t("catalog.allResults") : t(library ? "catalog.storefront.back" : "catalog.backToStart")}
                 </button>
                 <h3 id="catalog-open-section">{sectionTitle(section)}</h3>
               </div>
@@ -821,6 +931,23 @@ export function TeacherMaterialCatalog({
                   <>
                     <div className="catalog-cards">{openSectionPage.page!.items.map((item) => renderCard(item, section))}</div>
                     {pager(openSectionPage.page!, offset, PAGE_SIZE, (value) => {
+                      setOffset(value);
+                      scrollToResults();
+                    }, t("catalog.pages"))}
+                  </>
+                ))}
+            </section>
+          ) : shelf ? (
+            <section aria-label={t("catalog.storefront.shelf")}>
+              {loadState(general) ??
+                (general.page!.total === 0 ? (
+                  <p className="catalog-status">
+                    {t(filtered ? "catalog.empty.SEARCH" : unsortedTotal > 0 ? "catalog.storefront.emptyUnsorted" : "catalog.storefront.empty")}
+                  </p>
+                ) : (
+                  <>
+                    <div className="storefront-grid">{general.page!.items.map(renderShelfCard)}</div>
+                    {pager(general.page!, offset, SHELF_SIZE, (value) => {
                       setOffset(value);
                       scrollToResults();
                     }, t("catalog.pages"))}
@@ -853,10 +980,11 @@ export function TeacherMaterialCatalog({
                   {pager(images.page, imageOffset, IMAGE_PAGE_SIZE, setImageOffset, t("catalog.imagePages"))}
                 </section>
               )}
-              {entryPoint === "LIBRARY" &&
+              {library &&
                 trimmed &&
                 filters.category !== "STUDY" &&
                 filters.owner === "ALL" &&
+                !filters.purpose &&
                 pedagogicalFilters.every((name) => !filters[name]) && (
                   <Suspense fallback={null}>
                     <CatalogBoards key={trimmed} query={trimmed} initiallyOpen />
@@ -914,60 +1042,6 @@ export function TeacherMaterialCatalog({
           />
         </Suspense>
       )}
-    </div>
-  );
-}
-
-function CatalogThumbnail({
-  materialId,
-  assetId,
-  lessonId,
-  participantSubject,
-  Icon,
-}: CatalogContext & { materialId: string; assetId?: string | null; Icon: LucideIcon }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const container = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    setUrl(null);
-    if (!assetId || !container.current) return;
-    const controller = new AbortController();
-    let current: string | undefined;
-    const load = () => {
-      void fetchCatalogThumbnail(materialId, assetId, { lessonId, participantSubject }, controller.signal)
-        .then((value) => {
-          if (controller.signal.aborted) URL.revokeObjectURL(value);
-          else {
-            current = value;
-            setUrl(value);
-          }
-        })
-        .catch(() => {
-          /* A card remains usable without its thumbnail. */
-        });
-    };
-    const observer =
-      typeof IntersectionObserver === "undefined"
-        ? null
-        : new IntersectionObserver(
-            (entries) => {
-              if (entries.some((entry) => entry.isIntersecting)) {
-                observer?.disconnect();
-                load();
-              }
-            },
-            { rootMargin: "100px" },
-          );
-    if (observer) observer.observe(container.current);
-    else load();
-    return () => {
-      observer?.disconnect();
-      controller.abort();
-      if (current) URL.revokeObjectURL(current);
-    };
-  }, [materialId, assetId, lessonId, participantSubject]);
-  return (
-    <div ref={container} className="catalog-thumbnail">
-      {url ? <img alt="" width={64} height={64} src={url} /> : <Icon aria-hidden="true" size={24} />}
     </div>
   );
 }

@@ -22,6 +22,9 @@ class TeacherMaterialCatalogRepo(private val jdbc: NamedParameterJdbcTemplate, p
         val order = when (query.mode) {
             "RECENT" -> listOf("recent_rank", "recent_at desc nulls last")
             "RECOMMENDATIONS" -> listOf("context_score desc", "use_count desc", "last_used desc nulls last")
+            "SHELF" -> listOf("use_count desc", "updated_at desc")
+            // Materials the classifier already knows come first: their confirmation has an immediate effect.
+            "UNSORTED" -> listOf("queued desc", "updated_at desc")
             "REVIEW" -> listOf("use_count desc", "last_used desc nulls last", "updated_at desc")
             // With equal relevance study materials come before lesson materials, and presented before never presented.
             else -> listOf("search_score desc", "is_lesson_material", "use_count>0 desc", "updated_at desc")
@@ -29,6 +32,7 @@ class TeacherMaterialCatalogRepo(private val jdbc: NamedParameterJdbcTemplate, p
         val params = scopeParams(actor, admin, now, query.lessonId, query.participantSubject) + mapOf(
             "allowScopedPlan" to (query.mode == "PLAN"),
             "query" to query.query.orEmpty().trim(), "level" to query.level, "topic" to query.topic, "skill" to query.skill,
+            "grammar" to query.grammar, "purpose" to query.purpose, "unsorted" to (query.mode == "UNSORTED"),
             "activity" to query.activity, "taskLevel" to query.taskLevel, "ageBand" to query.ageBand,
             "maxDurationMin" to query.maxDurationMin, "recommend" to (query.mode=="RECOMMENDATIONS"),
             "images" to query.images, "limit" to query.limit, "offset" to query.offset, "recentSection" to RECENT_SECTION,
@@ -46,15 +50,21 @@ class TeacherMaterialCatalogRepo(private val jdbc: NamedParameterJdbcTemplate, p
             .replace("/*MATCH_FIELD*/", if (query.query.isNullOrBlank()) "cast(null as text)" else matchField)
             .replace("/*FACET_FILTER*/", facetFilter(query))
             .replace("/*MODE_FILTER*/", modeFilter(query.mode))
+            .replace("/*PURPOSE_FILTER*/", if (query.purpose == null) "true" else "purpose=:purpose")
             .replace("/*GROUP_KEY*/", if (query.images)
                 "coalesce(c.digest,concat_ws('/',c.id,c.page_id,c.asset_id))" else "cast(coalesce(c.copy_root,c.id) as text)")
             .replace("/*ORDER_BY*/", order.joinToString(", "))
             .replace("/*PAGE_ORDER*/", order.joinToString(", ") { "p."+it })
         return jdbc.queryForObject(sql, params) { row, _ ->
             MaterialCatalogPage(mapper.readValue(row.getString("items")), row.getInt("total"), query.offset,
-                query.limit, mapper.readValue(row.getString("facets")))
+                query.limit, mapper.readValue(row.getString("facets")), mapper.readValue(row.getString("departments")))
         }
     }
+
+    fun documents(ids: List<UUID>): Map<UUID, String> =
+        jdbc.query("select id,document from lesson_material where id in (:ids)", mapOf("ids" to ids)) { row, _ ->
+            row.getObject(1, UUID::class.java) to row.getString(2).orEmpty()
+        }.toMap()
 
     fun visible(actor: UUID, admin: Boolean, now: Instant, materialId: UUID, lessonId: UUID?, participant: String?): Boolean =
         jdbc.queryForObject(scope+" select exists(select 1 from permitted where id=:id)",
@@ -87,6 +97,7 @@ class TeacherMaterialCatalogRepo(private val jdbc: NamedParameterJdbcTemplate, p
             "STUDY" -> add("not m.is_lesson_material")
             "LESSON" -> add("m.is_lesson_material")
         }
+        if (query.mode in setOf("SHELF", "UNSORTED")) add("not m.is_lesson_material")
         when (query.owner) {
             "OWNED" -> add("m.owned")
             "SHARED" -> add("m.shared")
@@ -103,6 +114,7 @@ class TeacherMaterialCatalogRepo(private val jdbc: NamedParameterJdbcTemplate, p
         if (q.topic != null) add(conceptTest("TOPIC", "topic"))
         if (q.skill != null) add(conceptTest("SKILL", "skill"))
         if (q.activity != null) add(conceptTest("ACTIVITY", "activity"))
+        if (q.grammar != null) add(conceptTest("GRAMMAR", "grammar"))
     }
 
     private fun facetFilter(q: MaterialCatalogQuery) = buildList {
@@ -128,6 +140,7 @@ class TeacherMaterialCatalogRepo(private val jdbc: NamedParameterJdbcTemplate, p
             if (q.topic != null) add("(v->>'field'='TOPIC' and v->>'concept'=:topic)")
             if (q.skill != null) add("(v->>'field'='SKILL' and v->>'concept'=:skill)")
             if (q.activity != null) add("(v->>'field'='ACTIVITY' and v->>'concept'=:activity)")
+            if (q.grammar != null) add("(v->>'field'='GRAMMAR' and v->>'concept'=:grammar)")
         }
         if (selected.isNotEmpty()) {
             return """case when ${selectedCategories(q).joinToString(" and ")} then (select v from jsonb_array_elements(c.vals || c.page_vals) v
@@ -152,6 +165,8 @@ class TeacherMaterialCatalogRepo(private val jdbc: NamedParameterJdbcTemplate, p
         "PLAN" -> "id=(select planned_id from context where work_mode<>'PARALLEL' or target_id is not null)"
         "PREVIOUS" -> "history_kind is not null"
         "REVIEW" -> "unconfirmed"
+        "SHELF" -> "purpose is not null"
+        "UNSORTED" -> "purpose is null and editable"
         else -> "true"
     }
 
@@ -172,7 +187,7 @@ class TeacherMaterialCatalogRepo(private val jdbc: NamedParameterJdbcTemplate, p
                 select v->>'field' from jsonb_array_elements(c.vals || c.page_vals) v
                 left join vocabulary d on d.field=v->>'field' and d.concept=v->>'concept'
                 where ${matches("concat_ws(' ',v->>'concept',v->>'labelEn',v->>'labelRu',d.synonyms)")}
-                order by array_position(array['TOPIC','GRAMMAR','ACTION','SKILL','ACTIVITY','SCENE','LEVEL'],v->>'field') nulls last
+                order by array_position(array['TOPIC','GRAMMAR','ACTION','SKILL','ACTIVITY','SCENE','LEVEL','PURPOSE'],v->>'field') nulls last
                 limit 1), case when ${matches("concat_ws(' ',c.description,c.body)")} then 'TEXT' else 'TAG' end)
             when ${matches("concat_ws(' ',c.description,c.body)")} then 'TEXT'
             else 'TAG' end"""

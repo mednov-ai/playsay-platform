@@ -9,6 +9,7 @@ import com.playsay.gateway.repo.game.HtmlGameRepository
 import com.playsay.gateway.service.MaterialAssetUploadService
 import com.playsay.gateway.service.MaterialHtmlGameMetadataService
 import com.playsay.gateway.service.MaterialHtmlGameOptimizationService
+import com.playsay.gateway.service.OptimizedHtmlGameUpload
 import com.playsay.gateway.service.UserProfileStore
 import com.playsay.gateway.service.classifyHtmlGameCompatibility
 import com.playsay.gateway.utils.MetaData
@@ -74,11 +75,20 @@ class HtmlGameLibraryService(
         val now = Instant.now()
         val id = gameId ?: UUID.randomUUID()
         if (gameId == null) repository.createGame(id, creatorId, title, Timestamp.from(now))
-        val revision = addRevision(id, optimized.upload.bytes, classifyHtmlGameCompatibility(requireNotNull(optimized.upload.text)), mapper.writeValueAsString(mapOf("optimization" to optimized.metadata)))
+        val revision = addRevision(
+            id, optimized.upload.bytes, classifyHtmlGameCompatibility(requireNotNull(optimized.upload.text)),
+            uploadMetadata(gameId, optimized),
+        )
         repository.advanceRevision(revision, Timestamp.from(now), id)
         repository.recordCommand(key, payloadHash, id, revision)
         return requireGame(id, revision).copy(canEdit = true)
     }
+
+    private fun uploadMetadata(gameId: UUID?, upload: OptimizedHtmlGameUpload): String =
+        mapper.writeValueAsString(buildMap<String, Any> {
+            put("optimization", upload.metadata)
+            if (gameId != null && repository.blocksModels(gameId)) put("policy", "NO_MODEL_CALLS")
+        })
 
     @Transactional
     fun edit(auth: JwtAuthenticationToken, id: UUID, request: HtmlGameEditRequest): HtmlGameResponse {

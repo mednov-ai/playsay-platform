@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- Files an editor keeps away from external analysis, and activity types derived from exercise structure. -->
+    <changeSet id="2026-12-10-001-catalog-excluded-asset" author="honey-school">
+        <sql>
+            CREATE TABLE catalog_enrichment_excluded_asset (
+                asset_id UUID PRIMARY KEY REFERENCES material_asset(id) ON DELETE CASCADE,
+                content_sha256 VARCHAR(64) NOT NULL,
+                excluded_by UUID NOT NULL,
+                excluded_at TIMESTAMP WITH TIME ZONE NOT NULL
+            );
+            CREATE INDEX ix_catalog_excluded_content ON catalog_enrichment_excluded_asset (content_sha256);
+        </sql>
+        <modifyDataType tableName="catalog_enrichment_value" columnName="source" newDataType="VARCHAR(16)"/>
+    </changeSet>
+    <changeSet id="2026-12-10-001-catalog-structure-activity" author="honey-school" dbms="postgresql">
+        <comment>Runs with every document write, so it needs neither the classifier worker nor its budget.</comment>
+        <sql splitStatements="false"><![CDATA[
+            CREATE FUNCTION catalog_index_structure(m lesson_material) RETURNS void LANGUAGE sql AS $$
+                DELETE FROM catalog_enrichment_value WHERE material_id=m.id AND source='STRUCTURE';
+                -- Teacher values and rejections stay; an automatic guess for the same activity is replaced.
+                INSERT INTO catalog_enrichment_value AS old
+                    (material_id,page_id,field,concept,label_en,label_ru,evidence,evidence_page_id,source)
+                SELECT DISTINCT m.id,'','ACTIVITY',v.concept,v.label_en,v.label_ru,'','','STRUCTURE'
+                FROM jsonb_path_query(CASE WHEN m.document IS JSON OBJECT THEN m.document::jsonb ELSE '{}'::jsonb END,
+                        '$.pages[*].blocks[*].type') t(type)
+                JOIN (VALUES ('fillGaps','gap-fill'),('matchingPairs','matching'),('multipleChoice','quiz'),('flashcards','flashcards'))
+                    a(block,concept) ON a.block = t.type #>> '{}'
+                JOIN catalog_vocabulary v ON v.field='ACTIVITY' AND v.concept=a.concept
+                ON CONFLICT (material_id,page_id,field,concept) DO UPDATE
+                    SET source='STRUCTURE',label_en=excluded.label_en,label_ru=excluded.label_ru,evidence='',evidence_page_id=''
+                    WHERE old.source='AI'
+            $$;
+            CREATE OR REPLACE FUNCTION catalog_index_material_trigger() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                PERFORM catalog_index_material(NEW);
+                PERFORM catalog_index_structure(NEW);
+                RETURN NEW;
+            END $$;
+            SELECT catalog_index_structure(m) FROM lesson_material m;
+        ]]></sql>
+    </changeSet>
+</databaseChangeLog>

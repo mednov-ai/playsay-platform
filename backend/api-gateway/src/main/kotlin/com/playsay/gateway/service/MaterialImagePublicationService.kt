@@ -46,6 +46,7 @@ class MaterialImagePublicationService(
         val blockId = validator.optionalClean(request.blockId, "blockId", 80)
         val (material, initial) = requireNotNull(tx.execute {
             val row = editable(actor, materialId)
+            requireModelAllowed(row.sourceMeta)
             val selections = selections(row, mapper.readTree(row.document) as ObjectNode, blockId, request.regenerate == true)
             val initial = selections.take(limit)
             val identities = selections.groupingBy { it.identity }.eachCount()

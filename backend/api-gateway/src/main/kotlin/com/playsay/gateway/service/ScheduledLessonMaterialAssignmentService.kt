@@ -75,6 +75,38 @@ class ScheduledLessonMaterialAssignmentService(
         return publishUpdated(lessonId)
     }
 
+    internal enum class ConflictReason { LESSON_NOT_SCHEDULED, AMBIGUOUS_TARGET, ASSIGNMENT_CONFLICT }
+    internal class AssignmentConflict(val reason: ConflictReason) : RuntimeException(reason.name)
+
+    @Transactional
+    internal fun assignForTeacher(owner: UUID, lessonId: UUID, studentId: UUID?, expected: String, materialId: UUID) {
+        val lesson = lessonRepo.lockById(lessonId) ?: throw notFound()
+        if (lesson.teacherUserId != owner) throw notFound()
+        if (lesson.status != "SCHEDULED") throw AssignmentConflict(ConflictReason.LESSON_NOT_SCHEDULED)
+        if (lessonMaterialRepo.countVisibleActiveForUser(materialId, owner, "ARCHIVED", "PUBLIC", "PUBLISHED") == 0L) throw notFound()
+        if ((lesson.workMode == MetaData.LessonWorkModes.PARALLEL) != (studentId != null))
+            throw AssignmentConflict(ConflictReason.AMBIGUOUS_TARGET)
+        val participant = studentId?.let { id ->
+            lessonParticipantRepo.findByLessonId(lessonId).singleOrNull { it.studentUserId == id } ?: throw notFound()
+        }
+        val previous = when {
+            participant != null -> participant.materialId
+            lesson.inheritTemplateMaterial -> lesson.lessonTemplate?.materialId
+            else -> lesson.materialId
+        }
+        if ((previous?.toString() ?: "NONE") != expected) throw AssignmentConflict(ConflictReason.ASSIGNMENT_CONFLICT)
+        if (participant == null) {
+            lesson.materialId = materialId
+            lesson.inheritTemplateMaterial = false
+        } else {
+            participant.materialId = materialId
+            lessonParticipantRepo.saveAndFlush(participant)
+        }
+        lesson.updatedAt = Instant.now()
+        lessonRepo.saveAndFlush(lesson)
+        publishUpdated(lessonId)
+    }
+
     private fun publishUpdated(lessonId: UUID): ScheduledLessonResponse {
         val lesson = lessonRepo.findScheduleRowById(lessonId) ?: throw notFound()
         val participants = lessonParticipantRepo.findParticipantRowsByLessonIds(listOf(lessonId))

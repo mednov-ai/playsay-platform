@@ -12,6 +12,7 @@ import com.playsay.gateway.repo.LessonMaterialRepo
 import com.playsay.gateway.repo.TeacherMaterialCatalogRepo
 import com.playsay.gateway.service.LessonMaterialCatalogService
 import com.playsay.gateway.service.MaterialAssetService
+import com.playsay.gateway.service.NO_MODEL_CALLS
 import com.playsay.gateway.utils.MetaData
 import org.springframework.http.HttpStatus
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
@@ -57,7 +58,11 @@ class CatalogStudyCopyService(
             language = source.language, cefrLevel = source.cefrLevel, visibility = MetaData.MaterialVisibility.PRIVATE,
             status = source.status, document = json.writeValueAsString(document),
             // Provenance only: no lesson identifier, so the copy is an independent study material.
-            sourceMeta = json.writeValueAsString(json.createObjectNode().put("kind", "STUDY_COPY").put("copiedFromMaterialId", source.id.toString())),
+            sourceMeta = json.writeValueAsString(json.createObjectNode().apply {
+                put("kind", "STUDY_COPY")
+                put("copiedFromMaterialId", source.id.toString())
+                if (source.sourceMeta.contains(NO_MODEL_CALLS)) put("policy", NO_MODEL_CALLS)
+            }),
             isLessonMaterial = false, lessonMaterialCategorySet = true, scoringRubric = source.scoringRubric,
             topicTags = source.topicTags, skillTags = source.skillTags, ageBand = source.ageBand,
             estimatedDurationMin = source.estimatedDurationMin, createdAt = now, updatedAt = now,

@@ -50,4 +50,6 @@
     <include file="2026-12-09-001-catalog-start-screen.xml" relativeToChangelogFile="true"/>
     <include file="2026-12-09-002-catalog-collection-order.xml" relativeToChangelogFile="true"/>
     <include file="2026-12-09-003-catalog-enrichment-budget.xml" relativeToChangelogFile="true"/>
+    <include file="2026-12-10-001-material-storefront.xml" relativeToChangelogFile="true"/>
+    <include file="2026-12-13-001-mcp.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

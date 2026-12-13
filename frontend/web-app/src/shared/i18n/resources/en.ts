@@ -5,6 +5,59 @@ export const enChatPushNotification = {
 
 export const en = {
   catalog: {
+    purpose: {
+      grammar: "Grammar",
+      vocabulary: "Vocabulary",
+      reading: "Reading",
+      listening: "Listening",
+      speaking: "Speaking",
+      writing: "Writing"
+    },
+    storefront: {
+      departments: "Departments",
+      all: "All",
+      shelf: "Study materials",
+      back: "Back to the shelves",
+      placeLabel: "Department for “{{title}}”",
+      empty: "No study materials yet. Create the first one or upload a file.",
+      emptyUnsorted: "The shelves are empty. Sort your materials and they will appear here."
+    },
+    desk: {
+      open: "Sort ({{count}})",
+      title: "Sorting desk",
+      intro: "These materials have no department. Let AI look at the pictures and it will suggest one, or choose it yourself.",
+      empty: "Everything is sorted.",
+      pictures: "Pictures to check: {{count}}",
+      picturesHint: "Look at each one. Mark those with names, answers or student markings: AI will not receive them.",
+      keepOut: "Keep from AI",
+      keepOutLabel: "Keep “{{title}}” from AI",
+      enlarge: "Enlarge “{{title}}”",
+      broken: "This picture did not open. It will be skipped.",
+      statement: "The other pictures contain only teaching material: no personal data, answers or student markings. They will be sent to OpenAI for analysis.",
+      allExcluded: "No picture will be analysed. You can choose their department below.",
+      confirm: "Allow analysis ({{count}})",
+      exclude: "Exclude from analysis ({{count}})",
+      progress: "Viewed {{seen}} of {{count}}",
+      manual: "Without a department: {{count}}",
+      more: "Show more",
+      restore: "Return to review",
+      restored: "“{{title}}”: the pictures are waiting for review again.",
+      placed: "“{{title}}” is now in {{department}}.",
+      outcome: {
+        CONFIRMED: "Allowed for analysis: {{count}}",
+        EXCLUDED: "Excluded: {{count}}",
+        CHANGED: "Changed after you saw them, check again: {{count}}",
+        BLOCKED: "The same picture is already excluded: {{count}}",
+        UNAVAILABLE: "Could not be processed: {{count}}. You can choose a department by hand."
+      },
+      reason: {
+        AWAITING_CONFIRMATION: "A picture is waiting for review",
+        AWAITING_DOCUMENT: "A file is waiting for review: open the material and its teaching labels",
+        PENDING_ANALYSIS: "Waiting for AI analysis",
+        EXCLUDED: "A picture is excluded from analysis",
+        UNDETERMINED: "AI could not determine the department"
+      }
+    },
     stale: "The lesson changed. Check the material and target again.",
     concept: "Category",
     cleanSource: "Review a file for AI analysis",
@@ -33,7 +86,8 @@ export const en = {
       GRAMMAR: "Grammar",
       SCENE: "Scene",
       ACTION: "Learner action",
-      LEVEL: "CEFR level"
+      LEVEL: "CEFR level",
+      PURPOSE: "Department"
     },
     results: "Matching materials",
     pages: "Catalog pages",
@@ -50,7 +104,9 @@ export const en = {
     source: {
       AI: "AI",
       TEACHER: "Teacher edit",
-      REJECTED: "Rejected"
+      REJECTED: "Rejected",
+      MCP: "MCP",
+      STRUCTURE: "From the task"
     },
     uses: "Lessons presented: {{count}}",
     history: {
@@ -109,7 +165,8 @@ export const en = {
       SCENE: "picture scene",
       LEVEL: "level",
       TAG: "tag",
-      TEXT: "task text"
+      TEXT: "task text",
+      PURPOSE: "department"
     },
     reasonValue: {
       TOPIC: "Topic: {{value}}",
@@ -250,6 +307,48 @@ export const en = {
       accept: "Add to vocabulary",
       reject: "Reject"
     }
+  },
+  mcp: {
+    "auto": "Publish games automatically via MCP",
+    "audience": "Allow this connection to publish verified games for all school teachers and administrators?",
+    "preview": "Private preview",
+    "unavailable": "Version changed or unavailable",
+    "min": "min",
+    "snapshot": "A snapshot will be available after the sync test passes.",
+    "title": "MCP tokens",
+    "name": "Connection name",
+    "rights": "Permissions",
+    "issue": "Issue for one year",
+    "rotate": "Rotate",
+    "revoke": "Revoke",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "close": "Close",
+    "warning": "This secret is shown once. Share it securely with the teacher. Keep it out of chats.",
+    "copy": "Copy token",
+    "copied": "Copied",
+    "expires": "Expires",
+    "used": "Last used",
+    "never": "Never used",
+    "failed": "Unable to confirm the result. Check the connection list.",
+    "recent": "Sign in again as an administrator to issue a token.",
+    "busy": "Working…",
+    "disabled": "MCP is turned off in this environment. Token issuance is unavailable.",
+    "scopeOrganize": "Organize and label my materials",
+    "worksheetFailed": "Could not open the worksheet. Check your access to this material.",
+    "scopeImages": "Share approved material pictures with the client",
+    "scopeCatalog": "Read catalog",
+    "scopeContext": "Read learning summaries",
+    "scopeDrafts": "Create drafts",
+    "scopePublish": "Publish games for all teachers and administrators",
+    "scopeAssign": "Assign lesson materials",
+    "active": "Active",
+    "expired": "Expired",
+    "revoked": "Revoked",
+    "issued": "Issued",
+    "repeat": "The secret was already issued. Rotate the token if you lost it.",
+    "endpoint": "MCP address",
+    "teacher": "Teacher"
   },
   whiteboard: {"historyLoadFailed": "Could not load saved whiteboards.", "historyPages": "Whiteboard history pages", "historyPrevious": "Previous", "historyNext": "Next", "historyPage": "Page {{current}} of {{total}}", "historyTitle": "Saved whiteboards", "historyDescription": "Open a saved lesson board to view it.", "historyEmpty": "No saved whiteboards yet.", "title": "Whiteboard", "surfaces": "Lesson workspace", "material": "Material", "group": "Shared lesson board", "background": "Background", "white": "White", "cream": "Cream", "green": "Green", "dark": "Dark", "custom": "Custom color", "learnerInk": "Learners can draw", "clear": "Clear board", "back": "Back to material", "hand": "Pan board", "readOnly": "Saved board · view only", "watching": "You are viewing the board", "ink": "Ink color", "width": "Line width", "fontSize": "Text size", "zoomOut": "Zoom out", "zoomIn": "Zoom in", "zoom": "Zoom", "fit": "Fit all", "follow": "Return to teacher", "expand": "Expand workspace", "retry": "Retry", "contrast": "This ink color has low contrast on the background.", "limit": "The board boundary or content limit has been reached.", "clearTitle": "Clear board", "clearMessage": "Remove all drawings from “{{target}}”? This cannot be undone.", "cancel": "Cancel", "failed": "Could not update the board. Try again.", "close": "Close board", "open": "Open board", "unsupported": "Reload the page to use the whiteboard.", "status": {"connecting": "Connecting board…", "connected": "Saving…", "unsaved": "Changes are not saved yet", "saved": "Saved", "error": "Could not confirm saving"}},
   lessonMaterials: {"search": "Search materials", "include": "Include lesson materials", "study": "Study materials", "lesson": "Lesson materials", "all": "All", "category": "Material category", "mark": "Lesson material", "hint": "Created or saved during a lesson. This keeps lesson results separate from your study library.", "board": "Whiteboard", "empty": "No materials in this category yet."},

@@ -294,10 +294,10 @@ class TeacherMaterialCatalogPostgresTest : MaterialControllerTestFixture() {
                     assertTrue(bytes.contentEquals(body))
                 } else {
                     assertEquals("image/jpeg", response.headers.contentType.toString())
-                    assertTrue(body.size <= 48 * 1024 && body.size < bytes.size)
+                    assertTrue(body.size <= 120 * 1024 && body.size < bytes.size)
                     assertFalse(body.toString(Charsets.ISO_8859_1).contains("private-test-note"))
                     val image = javax.imageio.ImageIO.read(body.inputStream())
-                    assertTrue(image.width in 1..224 && image.height in 1..224)
+                    assertTrue(image.width in 225..480 && image.height in 225..480)
                 }
             }
             assertEquals(1, reads.get(), "Second authorized thumbnail must reuse the verified digest")

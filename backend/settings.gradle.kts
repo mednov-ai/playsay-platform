@@ -15,6 +15,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "playsay-backend"
 include("api-gateway")
+include("api-gateway:mcp-server")
 include("keyboard-service")
 include("media-service")
 include("payment-service")

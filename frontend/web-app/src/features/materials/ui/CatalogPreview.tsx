@@ -14,6 +14,7 @@ import { MobileLessonBarHostsContext } from "../../classroom/model/mobileLessonB
 import { LessonMaterialDocumentView } from "./LessonMaterialDocumentView";
 import { CatalogSourceReview } from "./CatalogSourceReview";
 import { CatalogMetadataEditor } from "./CatalogMetadataEditor";
+import { CatalogPurposePicker } from "./CatalogStorefront";
 import { Button } from "../../../components/ui/button";
 
 export type CatalogSelection = {
@@ -22,6 +23,8 @@ export type CatalogSelection = {
   owned: boolean;
   readOnly?: boolean;
   pageId?: string;
+  /** Current storefront department, when known. */
+  purpose?: string;
 };
 
 export function CatalogPreview({
@@ -57,6 +60,7 @@ export function CatalogPreview({
   const [retry, setRetry] = useState(0);
   const [page, setPage] = useState(selection.pageId ?? null);
   const [metadata, setMetadata] = useState(false);
+  const [purpose, setPurpose] = useState(selection.purpose);
   const [studyCopy, setStudyCopy] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -154,6 +158,20 @@ export function CatalogPreview({
             )}
           </div>
           {authorError && <p role="alert">{t("catalog.error")}</p>}
+          {!lessonMaterial && onAuthor && (selection.owned || admin) && (
+            <div className="catalog-preview-purpose">
+              <span>{t("catalog.field.PURPOSE")}</span>
+              <CatalogPurposePicker
+                materialId={selection.id}
+                title={selection.title}
+                current={purpose}
+                onSaved={(value) => {
+                  setPurpose(value);
+                  onChange();
+                }}
+              />
+            </div>
+          )}
           {lessonMaterial && onAuthor && (
             <div className="catalog-study-copy">
               <p>{t("catalog.studyCopyHint")}</p>

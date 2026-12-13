@@ -4,14 +4,23 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.playsay.gateway.dto.CatalogEnrichmentValue
 import com.playsay.gateway.service.material.OpenAiResponsesTransport
+import java.time.Duration
+import java.util.Properties
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
-import java.time.Duration
 
 internal object CatalogConcepts {
-    val fields = setOf("TOPIC", "SKILL", "GRAMMAR", "ACTIVITY", "ACTION", "SCENE", "LEVEL")
+    val fields = setOf("TOPIC", "SKILL", "GRAMMAR", "ACTIVITY", "ACTION", "SCENE", "LEVEL", "PURPOSE")
     /** Fields whose values come only from the governed vocabulary. */
     val controlled = setOf("TOPIC", "SKILL", "ACTIVITY", "GRAMMAR")
+    /** Storefront departments with their English and Russian names: a closed list that never takes vocabulary candidates. */
+    val purposes: Map<String, Pair<String, String>> = Properties().apply {
+        CatalogConcepts::class.java.getResourceAsStream("/material-catalog/purposes.properties")!!
+            .reader(Charsets.UTF_8).use(::load)
+    }.let { names ->
+        listOf("grammar", "vocabulary", "reading", "listening", "speaking", "writing")
+            .associateWith { names.getProperty("$it.en") to names.getProperty("$it.ru") }
+    }
     val levels = listOf("A1", "A2", "B1", "B2", "C1", "C2")
     /** Initial vocabulary, seeded into catalog_vocabulary; used only when no vocabulary service is available. */
     val allowed = mapOf(
@@ -31,6 +40,7 @@ internal object CatalogConcepts {
     fun validKey(field: String, concept: String, vocabulary: Map<String, Collection<String>> = allowed): Boolean =
         field in fields && concept.length <= 120 && when (field) {
             "LEVEL" -> concept == "cefr"
+            "PURPOSE" -> concept in purposes
             in controlled -> concept in vocabulary[field].orEmpty()
             else -> slug.matches(concept)
         }
@@ -79,6 +89,11 @@ class CatalogPageClassifier(
             and a short English name in en; it is kept only as a suggestion for the dictionary.
             For ACTION and SCENE use short stable English slugs and natural bilingual descriptions. For visible scenes
             identify concrete objects, relations and actions, including an image with no writing. Omit unsupported values.
+            Return at most one PURPOSE: the single main thing the exercise trains, with concept one of
+            ${CatalogConcepts.purposes.keys} and a short reason in evidence. Judge what the learner must get right, not the format:
+            choosing pronouns or verb forms in sentences is grammar, not reading; naming or matching words is vocabulary; reading is
+            for understanding a text, listening needs audio, speaking needs talking, writing needs composing own text.
+            Omit PURPOSE when the content does not show it.
             Always try to assess CEFR based on legible exercise instructions, vocabulary, grammar, input complexity and
             the learner response required. LEVEL concept is cefr, en and ru are both A1/A2/B1/B2/C1/C2 or an ordered
             hyphenated range. Include a specific short justification in evidence, and a verbatim excerpt (taskQuote)
@@ -115,9 +130,17 @@ class CatalogPageClassifier(
             .firstOrNull { it.path("type").asText() == "output_text" }?.path("text")?.asText() ?: error("INVALID_OUTPUT")
         val result = json.readTree(output)
         val withheld = withheldReason(result)
-        val values = if (withheld != null) emptyList() else validate(result, page.id, page.text, image != null, unmapped)
-        if (values.isEmpty()) usage?.emptyReason = withheld ?: droppedReason(result)
+        val proposed = if (withheld != null) emptyList() else validate(result, page.id, page.text, image != null, unmapped)
+        val values = proposed.filterNot { contradictsStructure(page, it) }
+        if (values.isEmpty()) usage?.emptyReason = withheld ?: if (proposed.isEmpty()) droppedReason(result) else "ONLY_STRUCTURE"
         return values
+    }
+
+    /** Built-in exercises already state their activity, and choosing an answer is not practice in writing. */
+    private fun contradictsStructure(page: TeachingPage, value: CatalogEnrichmentValue) = when (value.field) {
+        "ACTIVITY" -> page.structured
+        "SKILL", "PURPOSE" -> page.choiceOnly && value.concept == "writing"
+        else -> false
     }
 
     /** Provider text is reduced to a fixed code so that diagnostics can never carry page content. */
@@ -143,8 +166,10 @@ class CatalogPageClassifier(
         val values = result.path("values")
         require(values.isArray && values.size() <= 20) { "INVALID_OUTPUT" }
         val ocr = if (withImage) result.path("ocrTask").textValue().orEmpty().take(500) else ""
-        return values.mapNotNull { node -> value(node, pageId, known, text, ocr, unmapped) }
+        val valid = values.mapNotNull { node -> value(node, pageId, known, text, ocr, unmapped) }
             .distinctBy { it.field to it.concept }
+        // Several main purposes mean that none of them is evidenced.
+        return if (valid.count { it.field == "PURPOSE" } > 1) valid.filter { it.field != "PURPOSE" } else valid
     }
 
     private fun value(
@@ -156,6 +181,10 @@ class CatalogPageClassifier(
         val en = node.path("en").textValue().orEmpty().trim()
         val ru = node.path("ru").textValue().orEmpty().trim()
         val evidence = node.path("evidence").textValue().orEmpty().trim()
+        if (field == "PURPOSE") {
+            val (labelEn, labelRu) = CatalogConcepts.purposes[concept]?.takeIf { evidence.isNotEmpty() } ?: return null
+            return CatalogEnrichmentValue(pageId, field, concept, labelEn, labelRu, evidence.take(480), pageId, "AI")
+        }
         if (field in CatalogConcepts.controlled && concept !in known[field].orEmpty()) {
             // The classifier never creates vocabulary: an unknown concept becomes a candidate for an editor.
             require(en.length in 1..240) { "INVALID_OUTPUT" }

@@ -7,6 +7,7 @@ import com.playsay.gateway.entity.LessonMaterialEntity
 import com.playsay.gateway.entity.MaterialAssetEntity
 import com.playsay.gateway.repo.MaterialAssetRepo
 import com.playsay.gateway.service.MaterialObjectStorage
+import com.playsay.gateway.service.NO_MODEL_CALLS
 import org.springframework.core.io.ClassPathResource
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
@@ -16,9 +17,28 @@ import java.util.UUID
 internal fun catalogDigest(bytes: ByteArray): String = java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
 
 internal data class TeachingImage(val key: String, val mime: String, val approvedHash: String?, val sheet: Int = -1)
-internal data class TeachingPage(val id: String, val text: String, val images: List<TeachingImage>)
+internal data class TeachingPage(
+    val id: String, val text: String, val images: List<TeachingImage>,
+    /** The page has a built-in exercise whose block type already names the activity. */
+    val structured: Boolean = false,
+    /** Learners only choose or match answers on this page and never write their own. */
+    val choiceOnly: Boolean = false,
+)
 internal data class TeachingSource(val pages: List<TeachingPage>, val reason: String? = null) {
     fun signature(): String = catalogDigest(jacksonObjectMapper().writeValueAsBytes(pages))
+}
+
+private val structuredBlocks = setOf("fillGaps", "matchingPairs", "multipleChoice", "flashcards")
+
+private fun typedAnswer(block: JsonNode): Boolean = when (block.path("type").asText()) {
+    "freeWriting" -> true
+    "fillGaps" -> block.path("items").any { item ->
+        // The same default as scoring: without an explicit mode, options mean a choice and their absence means typing.
+        val mode = item.path("gapMode").asText("").ifBlank { if (item.path("options").isEmpty) "typed" else "singleChoice" }
+        mode !in setOf("singleChoice", "wordBank")
+    }
+    "interactiveWorksheet" -> block.path("groups").any { it.path("gapMode").asText() in setOf("TYPED", "FORM_TRANSFORM") }
+    else -> false
 }
 
 // Only student-facing authored prompts enter the classifier. Never traverse arbitrary JSON descendants.
@@ -35,6 +55,18 @@ internal fun teachingText(block: JsonNode): List<String> {
         .filter { it.isNotEmpty() && !protectedTeachingText.containsMatchIn(it) }.map { it.take(1024) }
 }
 
+private val markup = Regex("<[^>]+>")
+private val gap = Regex("␣|_{2,}|…|\\.{3}")
+
+/** Up to two lines that let a teacher recognise a text exercise: its first permitted line and the first one with a gap. */
+internal fun catalogTaskExcerpt(document: String): String? {
+    val pages = runCatching { jacksonObjectMapper().readTree(document) }.getOrNull()?.path("pages") ?: return null
+    val lines = pages.asSequence().flatMap { it.path("blocks").asSequence() }.flatMap { teachingText(it).asSequence() }
+        .map { it.replace(markup, " ").replace(Regex("\\s+"), " ").trim() }.filter { it.isNotEmpty() }.take(60).toList()
+    return listOfNotNull(lines.firstOrNull(), lines.firstOrNull(gap::containsMatchIn)).distinct()
+        .joinToString("\n") { it.take(120) }.ifEmpty { null }
+}
+
 private val protectedTeachingText = ClassPathResource("material-catalog/protected-teaching-text.regex")
     .inputStream.bufferedReader().use { Regex(it.readText().trim()) }
 
@@ -47,9 +79,18 @@ class CatalogTeachingSource(
     private val json = jacksonObjectMapper()
 
     internal fun extract(material: LessonMaterialEntity): TeachingSource {
+        // Also checked on a leased task immediately before classification and at completion.
+        if (material.sourceMeta.contains(NO_MODEL_CALLS)) return TeachingSource(emptyList(), NO_MODEL_CALLS)
         return try { read(material) } catch (_: JsonProcessingException) {
             TeachingSource(emptyList(),"INVALID_SOURCE")
         }
+    }
+
+    // A teacher can explicitly share a reviewed picture with their MCP client. Never submit it to a worker.
+    internal fun approvedPicturesForReview(material: LessonMaterialEntity): List<TeachingImage> = try {
+        read(material).pages.flatMap { it.images }.filter { it.approvedHash != null && it.sheet < 0 }
+    } catch (_: JsonProcessingException) {
+        emptyList()
     }
 
     private fun read(material: LessonMaterialEntity): TeachingSource {
@@ -59,7 +100,8 @@ class CatalogTeachingSource(
         if (excluded != null) return TeachingSource(emptyList(), excluded)
         val allowed = assets.findByMaterialId(material.id).filter { it.kind in allowedKinds }
         val approvals = approvals(material, allowed)
-        val eligible = allowed.associate { it.id to confirmedInputs(it, approvals) }
+        val withheld = excludedAssets(material.id)
+        val eligible = allowed.filter { it.id !in withheld }.associate { it.id to confirmedInputs(it, approvals) }
         val pages = json.readTree(material.document).path("pages").mapNotNull { page ->
             readPage(page, lessonSource, eligible)
         }
@@ -94,6 +136,16 @@ class CatalogTeachingSource(
         }.toMap()
     }
 
+    /** An editor's exclusion outranks every confirmation, including one given to a copy with the same content. */
+    private fun excludedAssets(materialId: UUID): Set<UUID> = jdbc.query(
+        """select a.id from material_asset a where a.material_id=? and exists (select 1 from catalog_enrichment_excluded_asset e
+           where e.asset_id=a.id or e.content_sha256=a.catalog_sha256)""",
+        { r, _ -> r.getObject(1, UUID::class.java) }, materialId,
+    ).toSet()
+
+    internal fun excludedContent(sha256: String): Boolean = jdbc.queryForObject(
+        "select count(*) from catalog_enrichment_excluded_asset where content_sha256=?", Int::class.java, sha256) != 0
+
     private fun confirmedInputs(asset: MaterialAssetEntity, approvals: Map<UUID, String>): List<TeachingImage> {
         val key = asset.storageKey ?: return emptyList()
         val metadata = json.readTree(asset.metadata)
@@ -117,7 +169,11 @@ class CatalogTeachingSource(
                 assets[uuid(ref.removePrefix("material-asset:"))].orEmpty().filter { (it.sheet >= 0) == document }
             }
         }.distinct()
-        return if (text.isBlank() && images.isEmpty()) null else TeachingPage(id, text, images)
+        if (text.isBlank() && images.isEmpty()) return null
+        val types = blocks.map { it.path("type").asText() }
+        val structured = types.any { it in structuredBlocks }
+        val exercise = structured || "interactiveWorksheet" in types
+        return TeachingPage(id, text, images, structured, exercise && blocks.none(::typedAnswer))
     }
 
     private fun references(block: JsonNode): List<String> = when (block.path("type").asText()) {
@@ -131,7 +187,8 @@ class CatalogTeachingSource(
         val obj = storage.getObject(image.key)
         val limit = if (image.sheet >= 0) maxBytes("DOCUMENT_DISPLAY") else MAX_INPUT_BYTES
         if (obj.bytes.size !in 1..limit || obj.contentType.substringBefore(';') != image.mime) return TeachingContent()
-        if (image.approvedHash != null && catalogDigest(obj.bytes) != image.approvedHash) return TeachingContent()
+        val digest = catalogDigest(obj.bytes)
+        if ((image.approvedHash != null && digest != image.approvedHash) || excludedContent(digest)) return TeachingContent()
         val content = CatalogDisplayContent.read(obj.bytes,image.mime,image.sheet)
         return if (protectedTeachingText.containsMatchIn(content.text)) TeachingContent() else content
     }

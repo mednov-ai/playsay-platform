@@ -12,6 +12,8 @@ import type {
   CatalogVocabularyEntry,
   CatalogEnrichmentEdit,
   CatalogEnrichmentValue,
+  CatalogFileDecision,
+  CatalogFileOutcome,
   CatalogPresentationRequest,
   CatalogPresentationRestoreRequest,
   MaterialCatalogPage,
@@ -21,7 +23,11 @@ import { apiErrorFromResponse, apiFetch } from "./errors";
 import { apiJson, assertAuthorizedResponse, authorizedOptions } from "./http";
 import type { LessonMaterial, LessonMaterialAsset, ScheduledLesson } from "./types";
 
-export type CatalogMode = "SEARCH" | "RECENT" | "RECOMMENDATIONS" | "FAVOURITES" | "PLAN" | "PREVIOUS" | "REVIEW";
+export type CatalogMode = "SEARCH" | "RECENT" | "RECOMMENDATIONS" | "FAVOURITES" | "PLAN" | "PREVIOUS" | "REVIEW" | "SHELF" | "UNSORTED";
+
+/** Storefront departments in shelf order. */
+export const catalogPurposes = ["grammar", "vocabulary", "reading", "listening", "speaking", "writing"] as const;
+export type CatalogPurpose = (typeof catalogPurposes)[number];
 export type {
   MaterialCatalogItem as CatalogItem,
   MaterialCatalogCopy as CatalogCopy,
@@ -142,6 +148,33 @@ export function confirmCatalogTeachingAsset(materialId: string, assetId: string,
   return apiJson<void>(
     `${enrichmentUrl(materialId)}/clean-image/${encodeURIComponent(assetId)}`,
     { method: "PUT", body: JSON.stringify({ expectedSha256 }) },
+    authConfig,
+    204,
+  );
+}
+
+/** Decides up to 12 displayed pictures; every file gets its own outcome. */
+export function decideCatalogFiles(files: CatalogFileDecision[]) {
+  return apiJson<CatalogFileOutcome[]>(
+    "/api/library/catalog-enrichment/files",
+    { method: "POST", body: JSON.stringify({ files }) },
+    authConfig,
+  );
+}
+
+export function restoreExcludedCatalogImage(materialId: string, assetId: string) {
+  return apiJson<void>(
+    `${enrichmentUrl(materialId)}/excluded-image/${encodeURIComponent(assetId)}`,
+    { method: "DELETE" },
+    authConfig,
+    204,
+  );
+}
+
+export function setCatalogPurpose(materialId: string, purpose: CatalogPurpose) {
+  return apiJson<void>(
+    `${enrichmentUrl(materialId)}/purpose`,
+    { method: "PUT", body: JSON.stringify({ purpose }) },
     authConfig,
     204,
   );

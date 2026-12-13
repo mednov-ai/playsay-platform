@@ -37,12 +37,13 @@ class CatalogCollectionInsights(
             jdbc.queryForObject(
                 """select count(*) filter (where s.teacher), count(*) filter (where not s.teacher and s.automatic),
                    count(*) filter (where not s.teacher and not s.automatic) from (
-                     select exists(select 1 from catalog_enrichment_value v where v.material_id=m.id and v.field=? and v.source='TEACHER') as teacher,
+                     select exists(select 1 from catalog_enrichment_value v where v.material_id=m.id and v.field=? and v.source in ('TEACHER','MCP')) as teacher,
                             exists(select 1 from catalog_enrichment_value v join catalog_enrichment_job j on j.material_id=v.material_id
                                    and j.state='DONE' and j.observed_at=m.updated_at
-                                   where v.material_id=m.id and v.field=? and v.source='AI') as automatic
+                                   where v.material_id=m.id and v.field=? and v.source='AI')
+                              or exists(select 1 from catalog_enrichment_value v where v.material_id=m.id and v.field=? and v.source='STRUCTURE') as automatic
                      $active) s""",
-                { r, _ -> CatalogFieldCoverage(field, r.getInt(1), r.getInt(2), r.getInt(3)) }, field, field,
+                { r, _ -> CatalogFieldCoverage(field, r.getInt(1), r.getInt(2), r.getInt(3)) }, field, field, field,
             )!!
         }
         val titles = jdbc.query("select m.id,m.title $active") { r, _ -> r.getObject(1, UUID::class.java) to r.getString(2) }

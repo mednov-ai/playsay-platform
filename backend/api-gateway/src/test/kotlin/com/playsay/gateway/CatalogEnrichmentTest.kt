@@ -207,6 +207,66 @@ class CatalogEnrichmentTest : MaterialControllerTestFixture() {
         assertFalse(system.contains("If such content is detected, return no values"))
     }
 
+    @Test
+    fun `structure decides the activity and purpose needs one evidenced answer`() {
+        fun page(blocks: String): TeachingPage {
+            val teacher = authentication(subject="owner",role="ROLE_TEACHER")
+            val id = materialCrudController.create(teacher, LessonMaterialRequest(title="Exercise")).body!!.id
+            val row = lessonMaterialRepo.findById(id).orElseThrow()
+            row.document = """{"pages":[{"id":"p","blocks":[$blocks]}]}"""
+            return source.extract(row).pages.single()
+        }
+        val choice = page("""{"type":"matchingPairs","prompt":"Match"},{"type":"fillGaps","items":[{"prompt":"I ___ swim","gapMode":"singleChoice","options":["can","can't"],"answer":"SECRET"}]}""")
+        assertTrue(choice.structured && choice.choiceOnly)
+        val bank = page("""{"type":"fillGaps","items":[{"prompt":"I ___ swim","gapMode":"wordBank"}]}""")
+        assertTrue(bank.choiceOnly)
+        for (typed in listOf("""{"prompt":"I ___ swim"}""", """{"prompt":"I ___ swim","gapMode":"formTransform"}""")) {
+            assertFalse(page("""{"type":"fillGaps","items":[$typed]}""").choiceOnly)
+        }
+        assertFalse(page("""{"type":"multipleChoice","prompt":"Choose"},{"type":"freeWriting","prompt":"Write"}""").choiceOnly)
+        val plain = page("""{"type":"text","body":"Talk about pets"}""")
+        assertFalse(plain.structured || plain.choiceOnly)
+
+        val skill = """{"field":"SKILL","concept":"writing","en":"Writing","ru":"Письмо","evidence":""}"""
+        val activity = """{"field":"ACTIVITY","concept":"role-play","en":"Role play","ru":"Ролевая игра","evidence":""}"""
+        fun purpose(concept: String, evidence: String = "Chooses modal verbs") =
+            """{"field":"PURPOSE","concept":"$concept","en":"x","ru":"x","evidence":"$evidence"}"""
+        fun classify(page: TeachingPage, vararg values: String) =
+            classifier("""{"values":[${values.joinToString(",")}]}""").classify(page, null).map { it.field to it.concept }
+        assertEquals(listOf("PURPOSE" to "grammar"), classify(choice, skill, activity, purpose("grammar")))
+        assertEquals(3, classify(plain, skill, activity, purpose("speaking")).size)
+        assertEquals(emptyList(), classify(plain, purpose("grammar"), purpose("reading")))
+        assertEquals(emptyList(), classify(plain, purpose("games")))
+        assertEquals(emptyList(), classify(plain, purpose("grammar", "")))
+        assertEquals("Грамматика", classifier("""{"values":[${purpose("grammar")}]}""").classify(plain, null).single().labelRu)
+    }
+
+    @Test
+    fun `material purpose follows most pages then the first page and never overrides the teacher`() {
+        val teacher = authentication(subject="owner",role="ROLE_TEACHER")
+        val id = materialCrudController.create(teacher, LessonMaterialRequest(title="Pages")).body!!.id
+        fun page(page: String, concept: String) =
+            valueRepo.saveOccurrence(id, com.playsay.gateway.dto.CatalogEnrichmentValue(page,"PURPOSE",concept,concept,concept,"why",page,"AI"))
+        fun stored() = JdbcTemplate(dataSource).queryForList(
+            "select concept from catalog_enrichment_value where material_id=? and page_id='' and field='PURPOSE'", String::class.java, id)
+        val pages = linkedSetOf("z", "a", "m")
+        page("z", "reading"); page("a", "grammar")
+        page("z", "speaking") // a second picture on the same page does not add another purpose
+        valueRepo.refreshMaterialSummary(id, pages)
+        assertEquals(listOf("reading"), stored())
+        page("m", "grammar")
+        valueRepo.refreshMaterialSummary(id, pages)
+        assertEquals(listOf("grammar"), stored())
+        editor.purpose(teacher, id, com.playsay.gateway.dto.CatalogPurposeRequest("vocabulary"))
+        valueRepo.clearAutomatic(id)
+        page("z", "reading")
+        valueRepo.refreshMaterialSummary(id, pages)
+        assertEquals(listOf("vocabulary"), stored())
+        assertFails { editor.purpose(teacher, id, com.playsay.gateway.dto.CatalogPurposeRequest("games")) }
+        assertFails { editor.purpose(authentication(subject="reader",role="ROLE_TEACHER"), id, com.playsay.gateway.dto.CatalogPurposeRequest("reading")) }
+        assertEquals(listOf("vocabulary"), stored())
+    }
+
     private fun classifier(
         raw: String,
         enabled: Boolean = true,

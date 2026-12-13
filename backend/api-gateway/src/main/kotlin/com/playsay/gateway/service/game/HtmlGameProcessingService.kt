@@ -45,6 +45,7 @@ class HtmlGameProcessingService(
     @Transactional
     fun request(auth: JwtAuthenticationToken, gameId: UUID, request: HtmlGameProcessingRequest): HtmlGameProcessingResponse {
         games.requireEditable(auth, gameId)
+        requireModelProcessingAllowed(gameId)
         games.requireActive(gameId, request.revisionId)
         if (request.kind !in setOf("ADAPT", "ENRICH")) gameError(HttpStatus.BAD_REQUEST, "GAME_QUERY_INVALID")
         val key = gameHash("$gameId:${request.commandId}".toByteArray())
@@ -118,11 +119,16 @@ class HtmlGameProcessingService(
         try { executor.execute { try { process(claim.first, claim.second) } finally { busy.set(false) } } } catch (_: Exception) { busy.set(false) }
     }
 
+    private fun requireModelProcessingAllowed(gameId: UUID) {
+        if (repository.blocksModels(gameId)) gameError(HttpStatus.CONFLICT, "MCP_MODEL_DISABLED")
+    }
+
     private fun process(row: Map<String, Any?>, generation: Int) {
         val id = row["id"] as UUID
         val gameId = row["game_id"] as UUID
         val revision = row["source_revision_id"] as UUID
         try {
+            requireModelProcessingAllowed(gameId)
             val blob = repository.blob(revision) ?: gameError(HttpStatus.NOT_FOUND, "GAME_CONTENT_NOT_FOUND")
             val bytes = objects.getObject(blob.storageKey).bytes
             if (gameHash(bytes) != blob.sha256) gameError(HttpStatus.BAD_GATEWAY, "GAME_CONTENT_INVALID")

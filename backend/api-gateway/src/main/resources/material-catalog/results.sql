@@ -65,6 +65,9 @@
         coalesce(ug.last_used, uv.last_used, ar.assigned_at) as recent_at,
         case when m.read_only then null when coalesce(ug.use_count,uv.use_count,0)>0 then 'PRESENTED'
              when ar.assigned_at is not null and (select n from presented_total) < :recentSection then 'ASSIGNED' end as recent_kind, img.asset_id,img.page_position,img.page_id,img.digest,
+        (select p->>'concept' from jsonb_array_elements(v.vals) p where p->>'field'='PURPOSE' limit 1) as purpose,
+        (not m.read_only and (:admin or coalesce(m.owned,false))) as editable,
+        exists(select 1 from catalog_enrichment_job qj where qj.material_id=m.id) as queued,
         coalesce(v.vals,'[]'::jsonb) as vals, v.cefr, coalesce(pg.vals,'[]'::jsonb) as page_vals,pg.cefr as task_cefr,
         concat_ws(' ',v.terms,pg.terms,tags.terms) as terms
     from permitted m left join usage_summary uv on uv.material_id=m.id and not m.read_only
@@ -87,10 +90,15 @@
         /*MATCH_FIELD*/ as match_field,
         /*GROUP_KEY*/ as group_key
     from cards c where /*FACET_FILTER*/
-), qualifying as (
+), in_mode as (
     select matched.*, cast(level_match as integer) + cast(category_value is not null as integer) as context_score,
         category_value is not null as category_match, case when level_match then /*LEVEL_REASON*/ end as reason_level
     from matched where search_score>0 and (/*MODE_FILTER*/)
+), qualifying as (
+    select * from in_mode where /*PURPOSE_FILTER*/
+), departments as (
+    -- Counted before the department filter, so that choosing one keeps the others visible.
+    select purpose,count(distinct group_key) as count from in_mode where purpose is not null group by purpose
 ), numbered as (
     select q.*,row_number() over(partition by group_key order by (cast(id as text)=group_key) desc,/*ORDER_BY*/,id,page_position,asset_id) as occurrence_no
     from qualifying q
@@ -102,7 +110,7 @@
     select distinct q.group_key,v->>'field' as field,v->>'concept' as concept,
         v->>'labelEn' as label_en,v->>'labelRu' as label_ru from qualifying q
     cross join lateral jsonb_array_elements(q.vals || q.page_vals) v
-    where v->>'field' in ('TOPIC','SKILL','ACTIVITY')
+    where v->>'field' in ('TOPIC','SKILL','ACTIVITY','GRAMMAR')
     union all
     select distinct q.group_key,'LEVEL',l.level,l.level,l.level from qualifying q
     cross join lateral unnest(array['UNSPECIFIED','PRE-A1','A1','A2','B1','B2','C1','C2']) l(level)
@@ -114,6 +122,7 @@
 select (select count(*) from representatives) as total,
     coalesce((select jsonb_agg(jsonb_build_object('field',field,'concept',concept,'labelEn',label_en,'labelRu',label_ru,
         'count',count) order by field,concept) from facets), '[]'::jsonb) as facets,
+    coalesce((select jsonb_agg(jsonb_build_object('purpose',purpose,'count',count) order by purpose) from departments), '[]'::jsonb) as departments,
     coalesce((select jsonb_agg(jsonb_build_object(
         'id',p.id,'title',p.title,'isLessonMaterial',p.is_lesson_material,'owned',coalesce(p.owned,false),
         'favourite',p.favourite,'readOnly',p.read_only,'description',p.description,'thumbnailAssetId',p.asset_id,'lessonId',p.lesson_id,
@@ -126,7 +135,8 @@ select (select count(*) from representatives) as total,
         'lessonCount',case when :images then groups.lesson_count else coalesce(copies.lesson_count,0) end,
         'suggestedTitle',case when p.suggested_en is not null then jsonb_build_object('labelEn',p.suggested_en,'labelRu',p.suggested_ru) end,
         'unconfirmed',p.unconfirmed,'copies',coalesce(copies.items,'[]'::jsonb),
-        'occurrences',coalesce(groups.occurrences,'[]'::jsonb),'updatedAt',p.updated_at
+        'occurrences',coalesce(groups.occurrences,'[]'::jsonb),'updatedAt',p.updated_at,
+        'editable',p.editable,'unsortedReason',desk.reason,'pictures',coalesce(desk.pictures,'[]'::jsonb)
     ) order by /*PAGE_ORDER*/,p.id,p.page_position,p.asset_id) from result_page p
     left join lateral (
         select count(distinct g.lesson_id) as lesson_count,jsonb_agg(jsonb_build_object(
@@ -140,4 +150,34 @@ select (select count(*) from representatives) as total,
             'addedPages',greatest(g.page_count-coalesce((select r.page_count from permitted r where r.id=g.copy_root),g.page_count),0)
         ) order by g.lesson_start desc nulls last,g.id) as items
         from qualifying g where not :images and g.copy_root is not null and g.group_key=p.group_key and g.id<>p.id
-    ) copies on true), '[]'::jsonb) as items
+    ) copies on true
+    left join lateral (
+        select pics.items as pictures, case
+            when pics.awaiting or exists (
+                select 1 from material_asset d join lesson_material dm on dm.id=d.material_id
+                where d.material_id=p.id and d.kind='DOCUMENT_DISPLAY' and position(cast(d.id as text) in dm.document)>0
+                  and not exists (select 1 from catalog_enrichment_clean_asset c where c.asset_id=d.id)) then 'AWAITING_CONFIRMATION'
+            when pics.excluded then 'EXCLUDED'
+            when not exists (select 1 from catalog_enrichment_job j where j.material_id=p.id and j.observed_at=p.updated_at
+                and j.state in ('DONE','SKIPPED')) then 'PENDING_ANALYSIS'
+            else 'UNDETERMINED' end as reason
+        from (
+            select jsonb_agg(jsonb_build_object('assetId',s.id,'state',s.state) order by s.position,s.id) as items,
+                coalesce(bool_or(s.state='AWAITING'),false) as awaiting, coalesce(bool_or(s.state='EXCLUDED'),false) as excluded
+            from (
+                select a.id, r.position, case
+                    when exists (select 1 from catalog_enrichment_excluded_asset e
+                        where e.asset_id=a.id or e.content_sha256=a.catalog_sha256) then 'EXCLUDED'
+                    when (a.kind='GENERATED_IMAGE' and a.provider='AI') or exists (
+                        select 1 from catalog_enrichment_clean_asset c join material_asset ca on ca.id=c.asset_id
+                        join lesson_material cm on cm.id=ca.material_id join lesson_material own on own.id=p.id
+                        where c.asset_id=a.id or (cast(c.asset_id as text)=md.j->>'copiedFromAssetId'
+                            and cm.owner_teacher_user_id=own.owner_teacher_user_id and cm.status<>'ARCHIVED')) then 'CONFIRMED'
+                    when coalesce(md.j->>'mimeType','') not in ('image/jpeg','image/png','image/webp') then 'UNSUPPORTED'
+                    else 'AWAITING' end as state
+                from (select asset_id,min(page_position) as position from image_refs i where i.material_id=p.id group by asset_id) r
+                join material_asset a on a.id=r.asset_id
+                cross join lateral (select case when a.metadata is json object then cast(a.metadata as jsonb) else '{}'::jsonb end as j) md
+            ) s
+        ) pics
+    ) desk on :unsorted), '[]'::jsonb) as items

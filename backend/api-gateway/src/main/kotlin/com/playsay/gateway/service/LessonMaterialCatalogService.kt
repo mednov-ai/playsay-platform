@@ -67,7 +67,11 @@ class LessonMaterialCatalogService(
     @Transactional
     fun create(authentication: JwtAuthenticationToken, request: LessonMaterialRequest): LessonMaterialResponse {
         requireMaterialManager(authentication)
-        val ownerTeacherUserId = userProfileStore.currentUserId(authentication)
+        return createForOwner(userProfileStore.currentUserId(authentication), request)
+    }
+
+    @Transactional
+    internal fun createForOwner(ownerTeacherUserId: UUID, request: LessonMaterialRequest): LessonMaterialResponse {
         val values = materialRequestValidator.validate(request)
         gameReferences?.validate(values.document)
         val now = Instant.now()
@@ -128,6 +132,11 @@ class LessonMaterialCatalogService(
         val nextMeta = values.sourceMeta.deepCopy<com.fasterxml.jackson.databind.JsonNode>()
         if (previousMeta.path("kind").asText() in setOf("LIVE_LESSON_COPY", "LIVE_LESSON_CREATE") && nextMeta is com.fasterxml.jackson.databind.node.ObjectNode) {
             listOf("kind", "sourceLessonId", "sourceMaterialId", "sourceMeta").forEach { field -> previousMeta.get(field)?.let { nextMeta.set<com.fasterxml.jackson.databind.JsonNode>(field, it) } }
+        }
+        if (entity.sourceMeta.contains(NO_MODEL_CALLS)) {
+            if (nextMeta !is com.fasterxml.jackson.databind.node.ObjectNode) throw ProjectResponseException.localized(HttpStatus.BAD_REQUEST, MetaData.ErrorCodes.MATERIAL_DOCUMENT_INVALID)
+            nextMeta.put("policy", NO_MODEL_CALLS)
+            if (previousMeta.path("kind").asText() == "MCP") nextMeta.put("kind", "MCP")
         }
         entity.sourceMeta = objectMapper.writeValueAsString(nextMeta)
         entity.scoringRubric = objectMapper.writeValueAsString(values.scoringRubric)

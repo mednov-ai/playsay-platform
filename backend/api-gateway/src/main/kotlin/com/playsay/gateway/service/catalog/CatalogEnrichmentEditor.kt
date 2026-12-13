@@ -70,7 +70,17 @@ class CatalogEnrichmentEditor(
         return values.list(id, true).filter { it.pageId.isEmpty() || it.pageId in pages }
     }
 
+    /** Puts the whole material into one storefront department; later analysis does not move it. */
+    @Transactional
+    fun setPurpose(actor: JwtAuthenticationToken, id: UUID, purpose: String) {
+        val (labelEn, labelRu) = CatalogConcepts.purposes[purpose] ?: invalid()
+        lockEditable(actor, id)
+        values.setPurpose(id, CatalogEnrichmentValue("", "PURPOSE", purpose, labelEn, labelRu, "", "", "TEACHER"), catalog.currentUserId(actor))
+    }
+
     private fun validateEdit(request: CatalogEnrichmentEdit, pages: Set<String>) {
+        // The department has its own action, which keeps it single.
+        if (request.field == "PURPOSE") invalid()
         if (!CatalogConcepts.validKey(request.field, request.concept, vocabulary.allowed())) invalid()
         if (listOf(request.pageId, request.evidencePageId).any { it.length > 160 || (it.isNotEmpty() && it !in pages) }) invalid()
         if (listOf(request.labelEn,request.labelRu).any { it.length > 240 } || request.evidence.length > 480) invalid()
@@ -181,7 +191,7 @@ class CatalogEnrichmentEditor(
             state(concept).any { it.source != "REJECTED" } || legacyTag(material, field, concept)
 
         private fun addTeacherValue(target: com.playsay.gateway.dto.CatalogVocabularyEntry): Boolean {
-            if (state(target.concept).any { it.pageId.isEmpty() && it.source == "TEACHER" }) return false
+            if (state(target.concept).any { it.pageId.isEmpty() && it.source in setOf("TEACHER", "MCP") }) return false
             values.save(id, CatalogEnrichmentValue("", target.field, target.concept, target.labelEn, target.labelRu, "", "", "TEACHER"), editor)
             return true
         }
@@ -201,7 +211,23 @@ class CatalogEnrichmentEditor(
         return runCatching { json.readTree(tags) }.getOrNull()?.any { it.asText().trim().lowercase() in names } == true
     }
 
+    fun requireEditor(actor: JwtAuthenticationToken) = catalog.requireMaterialManager(actor)
+
     fun confirmClean(actor: JwtAuthenticationToken, id: UUID, assetId: UUID, expectedSha256: String) {
+        if (!decideFile(actor, id, assetId, expectedSha256, exclude = false)) conflict()
+    }
+
+    /** Multi-page documents need their own full review, so a screenful of pictures never includes them. */
+    fun decidePicture(actor: JwtAuthenticationToken, file: com.playsay.gateway.dto.CatalogFileDecision): String {
+        val kind = assets.findById(file.assetId).orElse(null)?.kind
+        if (kind == null || kind == "DOCUMENT_DISPLAY") invalid()
+        val exclude = file.decision == "EXCLUDE"
+        val stored = decideFile(actor, file.materialId, file.assetId, file.expectedSha256, exclude)
+        return if (!stored) "BLOCKED" else if (exclude) "EXCLUDED" else "CONFIRMED"
+    }
+
+    /** Returns false when a confirmation meets an exclusion of the same content; the exclusion stays. */
+    private fun decideFile(actor: JwtAuthenticationToken, id: UUID, assetId: UUID, expectedSha256: String, exclude: Boolean): Boolean {
         val original = requireNotNull(transaction.execute {
             lockEditable(actor, id)
             displayAsset(id, assetId)
@@ -210,13 +236,43 @@ class CatalogEnrichmentEditor(
         if (bytes.size !in 1..original.second) invalid()
         val hash = catalogDigest(bytes)
         if (hash != expectedSha256) conflict()
-        transaction.executeWithoutResult {
+        return requireNotNull(transaction.execute {
             lockEditable(actor, id)
             if (displayAsset(id, assetId) != original) conflict()
+            if (!exclude && excludedContent(hash)) return@execute false
+            // Either decision replaces the earlier one for this file, including one about its previous content.
             jdbc.update("delete from catalog_enrichment_clean_asset where asset_id=?", assetId)
-            jdbc.update("insert into catalog_enrichment_clean_asset (asset_id,content_sha256) values (?,?)", assetId, hash)
-            jdbc.update("update catalog_enrichment_job set state='READY',next_at=CURRENT_TIMESTAMP,lease_token=null where material_id=?", id)
-        }
+            jdbc.update("delete from catalog_enrichment_excluded_asset where asset_id=?", assetId)
+            if (exclude) {
+                jdbc.update("insert into catalog_enrichment_excluded_asset (asset_id,content_sha256,excluded_by,excluded_at) values (?,?,?,?)",
+                    assetId, hash, catalog.currentUserId(actor), java.sql.Timestamp.from(clock.instant()))
+            } else {
+                jdbc.update("insert into catalog_enrichment_clean_asset (asset_id,content_sha256) values (?,?)", assetId, hash)
+            }
+            requeue(id)
+            true
+        })
+    }
+
+    private fun excludedContent(hash: String) = jdbc.queryForObject(
+        "select count(*) from catalog_enrichment_excluded_asset where content_sha256=?", Int::class.java, hash) != 0
+
+    private fun requeue(id: UUID) =
+        jdbc.update("update catalog_enrichment_job set state='READY',next_at=CURRENT_TIMESTAMP,lease_token=null where material_id=?", id)
+
+    /** Returns the file to review. Exclusions of the same content are lifted only on materials this editor may change. */
+    @Transactional
+    fun restoreFile(actor: JwtAuthenticationToken, id: UUID, assetId: UUID) {
+        lockEditable(actor, id)
+        if (assets.findById(assetId).orElse(null)?.materialId != id) invalid()
+        val admin = actor.authorities.any { it.authority == MetaData.Authorities.ADMIN }
+        jdbc.update(
+            """delete from catalog_enrichment_excluded_asset where asset_id=? or (
+                 content_sha256=(select a.catalog_sha256 from material_asset a where a.id=?) and asset_id in (
+                   select a.id from material_asset a join lesson_material m on m.id=a.material_id where ? or m.owner_teacher_user_id=?))""",
+            assetId, assetId, admin, catalog.currentUserId(actor),
+        )
+        requeue(id)
     }
 
     private fun displayAsset(materialId: UUID, assetId: UUID): Pair<String, Int> {

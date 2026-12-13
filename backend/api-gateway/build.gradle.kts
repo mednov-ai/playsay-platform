@@ -3,6 +3,7 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":api-gateway:mcp-server"))
     implementation(project(":integration-support"))
     implementation(project(":openai-support"))
     implementation(project(":contracts:email-internal-contract"))
@@ -76,6 +77,15 @@ val verifyWorksheetImportGeneratedClient = tasks.register<Exec>("verifyWorksheet
     description = "Verifies the checked-in worksheet-import gateway client matches the internal OpenAPI contract."
     workingDir(rootProject.layout.projectDirectory.dir(".."))
     commandLine("node", "scripts/contracts/generate-worksheet-import-client.mjs", "--check")
+}
+
+// Keep the gateway CI quality gates on the sources moved into the embedded server.
+tasks.named<SourceTask>("detektMain") {
+    source("mcp-server/src/main/kotlin")
+}
+
+tasks.named("test") {
+    dependsOn(":api-gateway:mcp-server:test")
 }
 
 tasks.named("check") {

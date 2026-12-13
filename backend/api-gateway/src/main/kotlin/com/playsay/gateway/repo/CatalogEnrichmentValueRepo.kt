@@ -12,7 +12,7 @@ class CatalogEnrichmentValueRepo(private val jdbc: JdbcTemplate) {
             """select v.*,m.updated_at as material_revision from catalog_enrichment_value v join lesson_material m on m.id=v.material_id
                left join catalog_enrichment_job j on j.material_id=m.id where m.id=? and m.status <> 'ARCHIVED'
                and ((v.source='AI' and j.observed_at=m.updated_at and j.state='DONE') or
-                    v.source='TEACHER' or (v.source='REJECTED' and ?))
+                    v.source in ('TEACHER','STRUCTURE','MCP') or (v.source='REJECTED' and ?))
                order by v.page_id,v.field,v.concept""",
             { row, _ ->
                 CatalogEnrichmentValue(
@@ -25,6 +25,10 @@ class CatalogEnrichmentValueRepo(private val jdbc: JdbcTemplate) {
                 }
             }, materialId, editor,
         )
+
+    fun managedByMcp(id: UUID): Boolean = jdbc.queryForObject(
+        "select count(*) from catalog_enrichment_value where material_id=? and source='MCP'", Int::class.java, id,
+    ) != 0
 
     // All editors and classifier completions serialise on the owning material row.
     fun save(id: UUID, value: CatalogEnrichmentValue, editor: UUID? = null) {
@@ -47,6 +51,8 @@ class CatalogEnrichmentValueRepo(private val jdbc: JdbcTemplate) {
     }
 
     fun saveOccurrence(id: UUID, value: CatalogEnrichmentValue) {
+        // Several pictures can share one page; the first evidenced purpose stays the page's only one.
+        if (value.field == "PURPOSE" && hasPurpose(id, value.pageId)) return
         if (value.field != "LEVEL") {
             save(id, value)
             return
@@ -59,6 +65,16 @@ class CatalogEnrichmentValueRepo(private val jdbc: JdbcTemplate) {
             { row, _ -> value.copy(labelEn = row.getString(1), evidence = row.getString(2)) }, id, value.pageId,
         ).singleOrNull()
         save(id, if (prior == null) value else combinedLevel(listOf(prior, value)))
+    }
+
+    private fun hasPurpose(id: UUID, pageId: String): Boolean = jdbc.queryForObject(
+        "select count(*) from catalog_enrichment_value where material_id=? and page_id=? and field='PURPOSE' and source<>'REJECTED'",
+        Int::class.java, id, pageId) != 0
+
+    /** A teacher's department covers the whole material and replaces whatever was there. */
+    fun setPurpose(id: UUID, value: CatalogEnrichmentValue, editor: UUID) {
+        jdbc.update("delete from catalog_enrichment_value where material_id=? and page_id='' and field='PURPOSE'", id)
+        save(id, value, editor)
     }
 
     /** Turns current automatic values into teacher decisions attributed to [editor]; they then outrank reanalysis. */
@@ -82,10 +98,18 @@ class CatalogEnrichmentValueRepo(private val jdbc: JdbcTemplate) {
             { r, _ -> CatalogEnrichmentValue("", r.getString(2), r.getString(3), r.getString(4),r.getString(5),r.getString(6),r.getString(1),"AI") }, id,
         )
         val current = values.filter { it.evidencePageId in pages }
-        current.filter { it.field != "LEVEL" && it.field != "SCENE" }.distinctBy { it.field to it.concept }.forEach { save(id, it) }
+        current.filter { it.field !in setOf("LEVEL", "SCENE", "PURPOSE") }.distinctBy { it.field to it.concept }.forEach { save(id, it) }
+        mainPurpose(current, pages)?.takeUnless { hasPurpose(id, "") }?.let { save(id, it) }
         val levels = current.filter { it.field == "LEVEL" }
         if (levels.isEmpty()) return
         save(id, combinedLevel(levels))
+    }
+
+    /** The purpose of most pages; with equal counts, the one that comes first in the document. */
+    private fun mainPurpose(values: List<CatalogEnrichmentValue>, pages: Set<String>): CatalogEnrichmentValue? {
+        val order = pages.withIndex().associate { it.value to it.index }
+        return values.filter { it.field == "PURPOSE" }.sortedBy { order[it.evidencePageId] }
+            .groupBy { it.concept }.values.maxByOrNull { it.size }?.first()
     }
 
     private fun combinedLevel(levels: List<CatalogEnrichmentValue>): CatalogEnrichmentValue {

@@ -16,7 +16,7 @@
 ), effective as (
     select v.material_id, v.page_id, v.field,v.concept,v.label_en,v.label_ru,v.source,v.evidence,v.evidence_page_id
     from catalog_enrichment_value v join permitted m on m.id=v.material_id
-    where not m.read_only and (v.source='TEACHER' or (v.source='AI' and exists (
+    where not m.read_only and (v.source in ('TEACHER','STRUCTURE','MCP') or (v.source='AI' and exists (
         select 1 from catalog_enrichment_job j where j.material_id=m.id and j.state='DONE' and j.observed_at=m.updated_at
     )))
     and not (v.page_id='' and v.source='AI' and exists (
@@ -25,7 +25,7 @@
     union all
     select t.id,'',t.field,t.concept,t.label_en,t.label_ru,'TEACHER',null,null from legacy t where t.controlled and not exists (
         select 1 from catalog_enrichment_value v where v.material_id=t.id and v.page_id=''
-          and v.field=t.field and v.concept=t.concept and v.source in ('TEACHER','REJECTED')
+          and v.field=t.field and v.concept=t.concept and v.source in ('TEACHER','REJECTED','MCP')
     )
 ), scope_values as (
     select v.material_id, v.page_id,

@@ -30,6 +30,7 @@ data class CreateKeycloakManagedIdentityCommand(
 class KeycloakUserManagementService(
     private val keycloak: KeycloakRegistrationClient,
     private val inviteRepo: ManagedStudentInviteRepo,
+    private val mcpTokens: McpTokenManager? = null,
 ) {
     fun findExact(identifier: String): KeycloakManagedIdentity? {
         val normalized = identifier.trim()
@@ -78,6 +79,7 @@ class KeycloakUserManagementService(
         validateRoles(roles)
         val existing = keycloak.findUserBySubject(subject)
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "User identity was not found.")
+        if (teacherRole !in roles && teacherRole in existing.roles) mcpTokens?.purge(subject)
         keycloak.setRealmRoles(subject, roles)
         return existing.copy(roles = roles).toManagedIdentity()
     }
@@ -85,12 +87,14 @@ class KeycloakUserManagementService(
     @Transactional
     fun delete(subject: String) {
         inviteRepo.deleteByKeycloakSubject(subject)
+        mcpTokens?.purge(subject)
         keycloak.deleteUser(subject)
     }
 
     fun suspend(subject: String) {
         keycloak.disableUser(subject)
         keycloak.revokeAllSessions(subject)
+        mcpTokens?.purge(subject)
     }
 
     private fun validateRoles(roles: Set<String>) {

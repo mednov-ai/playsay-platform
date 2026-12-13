@@ -92,6 +92,7 @@ class LessonMaterialAuthoringService(
         material: LessonMaterialRow,
         request: MaterialAnswerSuggestionsRequest,
     ): MaterialAnswerSuggestionsResponse {
+        requireModelAllowed(material.sourceMeta)
         val blockId = materialRequestValidator.requiredClean(request.blockId, "blockId", 80)
         val requestedItemIds = request.itemIds
             .mapNotNull { itemId -> materialRequestValidator.optionalClean(itemId, "itemIds", 120) }

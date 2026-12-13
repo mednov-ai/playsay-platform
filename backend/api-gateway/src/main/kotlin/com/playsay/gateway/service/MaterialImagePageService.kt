@@ -370,6 +370,7 @@ class MaterialImagePageService(
             put("sourceLessonId", lessonId.toString())
             if (source != null) {
                 put("sourceMaterialId", source.id.toString())
+                if (source.sourceMeta.contains(NO_MODEL_CALLS)) put("policy", NO_MODEL_CALLS)
                 set<JsonNode>(
                     "sourceMeta",
                     runCatching { objectMapper.readTree(source.sourceMeta) }.getOrElse { objectMapper.createObjectNode() },

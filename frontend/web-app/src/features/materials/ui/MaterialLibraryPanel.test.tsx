@@ -39,9 +39,29 @@ vi.mock("../../../shared/api/playsay", async (importOriginal) => ({
 describe("MaterialLibraryPanel focused editor", () => {
   afterEach(() => {
     cleanup();
+    window.history.replaceState(null, "", "/");
     vi.restoreAllMocks();
   });
   beforeAll(async () => i18n.changeLanguage("ru"));
+
+  it("opens an MCP worksheet directly when the legacy material list is empty", async () => {
+    const id = "40e08dd6-4677-447f-80f3-56a124da4961";
+    window.history.replaceState(null, "", `/?keep=1&mcpWorksheet=${id}`);
+    const material = { ...savedMaterial({ title: "MCP shopping" } as LessonMaterialInput), id };
+    vi.spyOn(playsayApi, "fetchMaterial").mockResolvedValue(material);
+    renderPanel();
+    expect(await screen.findByDisplayValue("MCP shopping")).toBeVisible();
+    expect(playsayApi.fetchMaterial).toHaveBeenCalledWith(id);
+    expect(window.location.search).toBe("?keep=1");
+  });
+
+  it("does not fetch an invalid worksheet path", async () => {
+    window.history.replaceState(null, "", "/?mcpWorksheet=../profile");
+    const fetch = vi.spyOn(playsayApi, "fetchMaterial");
+    renderPanel();
+    expect(await screen.findByText(i18n.t("mcp.worksheetFailed"))).toBeVisible();
+    expect(fetch).not.toHaveBeenCalled();
+  });
 
   it("opens a blank focused editor and saves only after the first block is added", async () => {
     const onSave = vi.fn(async (input: LessonMaterialInput) => savedMaterial(input));

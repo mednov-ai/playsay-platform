@@ -3,6 +3,7 @@ package com.playsay.gateway.service.catalog
 import com.playsay.gateway.dto.CatalogEnrichmentValue
 import com.playsay.gateway.repo.CatalogEnrichmentValueRepo
 import com.playsay.gateway.repo.LessonMaterialRepo
+import com.playsay.gateway.service.NO_MODEL_CALLS
 import com.playsay.gateway.config.CatalogEnrichmentLimits
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Service
@@ -60,16 +61,22 @@ class CatalogEnrichmentQueue(
         val hourUsed = if (hour == budget.hour) budget.hourlyCalls else 0
         val busy = jdbc.queryForObject("select count(*) from catalog_enrichment_job where state='WORKING' and next_at>?", Int::class.java, Timestamp.from(now))
         if (busy != 0) return null
-        val limit = spending?.effective()
-        val admit = providerAvailable && used < (limit?.callsPerDay ?: limits.maxCallsPerDay) &&
-            hourUsed < (limit?.callsPerHour ?: limits.maxCallsPerHour) && (spending?.dollarsAllow(now, limit!!) ?: true)
+        val admit = providerAvailable && withinBudget(now, used, hourUsed)
         val id = candidate(ids, admit, now, budget.sequence) ?: return null
         val material = materials.lockById(id)?.takeIf { it.status != "ARCHIVED" } ?: return null
+        if (values.managedByMcp(id) || material.sourceMeta.contains(NO_MODEL_CALLS)) return null
         val claim = prepare(material, admit, now) ?: return null
         jdbc.update("""update catalog_enrichment_budget set day_utc=?,reserved_calls=?,hour_utc=?,hour_calls=?,
             admission_sequence=admission_sequence+1 where singleton=1""", Date.valueOf(today), used+1, hour, hourUsed+1)
         val reservation = spending?.reserve(now) ?: return claim
         return claim.copy(usageHour = reservation.first, reservedUsd = reservation.second)
+    }
+
+    private fun withinBudget(now: Instant, used: Int, hourUsed: Int): Boolean {
+        val limit = spending?.effective()
+        return used < (limit?.callsPerDay ?: limits.maxCallsPerDay) &&
+            hourUsed < (limit?.callsPerHour ?: limits.maxCallsPerHour) &&
+            (limit == null || spending.dollarsAllow(now, limit))
     }
 
     private fun candidate(ids: List<UUID>, admit: Boolean, now: Instant, sequence: Long): UUID? {
@@ -83,7 +90,9 @@ class CatalogEnrichmentQueue(
         }
         return jdbc.query(
             """select m.id from lesson_material m left join catalog_enrichment_job j on j.material_id=m.id
-               where m.status<>'ARCHIVED' $scope and (j.material_id is null or j.observed_at<>m.updated_at or j.classifier_version<>?
+               where m.status<>'ARCHIVED' and m.source_meta not like '%$NO_MODEL_CALLS%'
+               and not exists (select 1 from catalog_enrichment_value v where v.material_id=m.id and v.source='MCP')
+               $scope and (j.material_id is null or j.observed_at<>m.updated_at or j.classifier_version<>?
                or (j.state='WAIT_PROVIDER' and ?) or (j.state in ('READY','WORKING','RETRY','WAITING') and j.next_at<=?))
                order by $order,m.id limit 1""",
             { row, _ -> row.getObject(1, UUID::class.java) }, *ids.toTypedArray(), version, admit, Timestamp.from(now),
@@ -127,7 +136,7 @@ class CatalogEnrichmentQueue(
     @Transactional(readOnly = true)
     internal fun stillEligible(claim: CatalogClaim): Boolean {
         val material = materials.findById(claim.material).orElse(null) ?: return false
-        if (material.status == "ARCHIVED" || sources.extract(material).signature() != claim.signature) return false
+        if (values.managedByMcp(material.id) || material.status == "ARCHIVED" || sources.extract(material).signature() != claim.signature) return false
         return jdbc.queryForObject("select count(*) from catalog_enrichment_job where material_id=? and lease_token=? and next_at>?",
             Int::class.java, claim.material, claim.token, Timestamp.from(clock.instant())) == 1
     }
@@ -141,7 +150,7 @@ class CatalogEnrichmentQueue(
             Int::class.java, claim.material, claim.token)
         if (current != 1) return
         val currentSource = sources.extract(material)
-        if (material.status == "ARCHIVED" || currentSource.signature() != claim.signature) {
+        if (values.managedByMcp(material.id) || material.status == "ARCHIVED" || currentSource.signature() != claim.signature) {
             release(claim, "READY", "REVISION_CHANGED", Duration.ZERO)
             return
         }

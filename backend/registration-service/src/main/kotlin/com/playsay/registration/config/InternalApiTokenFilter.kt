@@ -13,19 +13,22 @@ import org.springframework.web.filter.OncePerRequestFilter
 @Component
 class InternalApiTokenFilter(
     @param:Value("\${playsay.registration.internal-service-token:}") private val expectedToken: String,
+    @param:Value("\${HS_MCP_MANAGEMENT_KEY:}") private val mcpToken: String,
 ) : OncePerRequestFilter() {
     override fun shouldNotFilter(request: HttpServletRequest): Boolean =
         !request.requestURI.startsWith(internalPrefix)
 
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, filterChain: FilterChain) {
         val presented = request.getHeader(serviceTokenHeader).orEmpty()
-        val valid = expectedToken.isNotBlank() && MessageDigest.isEqual(
-            expectedToken.toByteArray(StandardCharsets.UTF_8),
+        val mcp = request.servletPath.ifEmpty { request.requestURI }.startsWith("/api/internal/mcp-tokens/")
+        val required = if (mcp) mcpToken.takeIf { it.length >= 24 }.orEmpty() else expectedToken
+        val valid = required.isNotBlank() && MessageDigest.isEqual(
+            required.toByteArray(StandardCharsets.UTF_8),
             presented.toByteArray(StandardCharsets.UTF_8),
         )
         if (!valid) {
             response.sendError(
-                if (expectedToken.isBlank()) HttpStatus.SERVICE_UNAVAILABLE.value() else HttpStatus.UNAUTHORIZED.value(),
+                if (required.isBlank()) HttpStatus.SERVICE_UNAVAILABLE.value() else HttpStatus.UNAUTHORIZED.value(),
             )
             return
         }

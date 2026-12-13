@@ -12,6 +12,9 @@ data class MaterialCatalogQuery(
     val topic: String? = null,
     val skill: String? = null,
     val activity: String? = null,
+    val grammar: String? = null,
+    /** Storefront department: grammar, vocabulary, reading, listening, speaking or writing. */
+    val purpose: String? = null,
     val taskLevel: String? = null,
     val ageBand: String? = null,
     val maxDurationMin: Int? = null,
@@ -24,7 +27,15 @@ data class MaterialCatalogQuery(
     val limit: Int = 30,
 )
 
-data class MaterialCatalogPage(val items: List<MaterialCatalogItem>, val total: Int, val offset: Int, val limit: Int, val facets: List<MaterialCatalogFacet>)
+data class MaterialCatalogPage(val items: List<MaterialCatalogItem>, val total: Int, val offset: Int, val limit: Int, val facets: List<MaterialCatalogFacet>,
+    /** Materials per department for the same query and filters, whichever department is selected. */
+    val departments: List<MaterialCatalogDepartment> = emptyList(),
+)
+
+data class MaterialCatalogDepartment(val purpose: String, val count: Int)
+
+/** A current page picture of an unsorted material: AWAITING, CONFIRMED, EXCLUDED or UNSUPPORTED. */
+data class MaterialCatalogPicture(val assetId: UUID, val state: String)
 
 data class MaterialCatalogFacet(val field: String, val concept: String, val labelEn: String, val labelRu: String, val count: Int)
 
@@ -57,4 +68,12 @@ data class MaterialCatalogItem(
     val unconfirmed: Boolean = false,
     /** Accessible lesson copies grouped under this source material. */
     val copies: List<MaterialCatalogCopy> = emptyList(),
+    /** Whether the viewer may change the material and its labels. */
+    val editable: Boolean = false,
+    /** Student-facing task lines for a card without a picture; never answers. */
+    val excerpt: String? = null,
+    /** AWAITING_CONFIRMATION, EXCLUDED, PENDING_ANALYSIS or UNDETERMINED; only in UNSORTED mode. */
+    val unsortedReason: String? = null,
+    /** Only in UNSORTED mode. */
+    val pictures: List<MaterialCatalogPicture> = emptyList(),
 )

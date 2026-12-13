@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+    <changeSet id="2026-12-13-001-mcp" author="honeyschool">
+        <sql>
+            CREATE TABLE mcp_private (
+              id UUID PRIMARY KEY, owner_id UUID NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+              created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL, work_state VARCHAR(12) DEFAULT 'PENDING' NOT NULL, kind VARCHAR(32) NOT NULL, payload TEXT NOT NULL, version BIGINT NOT NULL DEFAULT 1,
+              updated_at TIMESTAMP WITH TIME ZONE NOT NULL, policy VARCHAR(24) NOT NULL DEFAULT 'NO_MODEL_CALLS',
+              CHECK(policy='NO_MODEL_CALLS')
+            );
+            CREATE INDEX mcp_by_owner ON mcp_private(owner_id,kind,updated_at);
+            CREATE INDEX mcp_verification_queue ON mcp_private(kind,work_state,updated_at);
+            CREATE TABLE mcp_command (
+              owner_id UUID NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+              operation VARCHAR(64) NOT NULL, command_id UUID NOT NULL, digest VARCHAR(64) NOT NULL,
+              result TEXT NOT NULL, connection_id UUID NOT NULL, created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+              PRIMARY KEY(owner_id,operation,command_id)
+            );
+            CREATE TABLE mcp_consent (
+              connection_id UUID PRIMARY KEY, owner_id UUID NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+              auto_publish BOOLEAN NOT NULL DEFAULT FALSE
+            );
+        </sql>
+    </changeSet>
+</databaseChangeLog>

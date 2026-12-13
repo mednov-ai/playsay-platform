@@ -48,10 +48,13 @@ const item: CatalogItem = {
   occurrences: [],
   unconfirmed: false,
   copies: [],
+  editable: true,
+  pictures: [],
 };
 const page = (items: CatalogItem[], extra: Partial<CatalogPage> = {}): CatalogPage => ({
   items,
   facets: [],
+  departments: [],
   total: items.length,
   offset: 0,
   limit: 12,
@@ -218,6 +221,7 @@ describe("Teacher material catalog", () => {
     const scanned = { ...item, id: "scan", title: "page_04", suggestedTitle: { labelEn: "Animals: asks questions", labelRu: "Животные: задаёт вопросы" } };
     respond((p) => (p.mode === "RECENT" ? page([scanned, { ...scanned, id: "shared", title: "IMG_1", readOnly: true, owned: false }]) : empty));
     render(<TeacherMaterialCatalog />);
+    fireEvent.click(await screen.findByRole("button", { name: "Recent (2)" }));
     await screen.findByRole("button", { name: "page_04" });
     expect(screen.getAllByText("Suggested title:")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Accept" }));
@@ -258,8 +262,9 @@ describe("Teacher material catalog", () => {
         : empty,
     );
     render(<TeacherMaterialCatalog />);
+    fireEvent.click(await screen.findByRole("button", { name: "Review labels (2)" }));
     await screen.findByRole("heading", { name: "Review labels" });
-    expect(screen.getByText("AI labels not reviewed yet")).toBeInTheDocument();
+    expect(await screen.findByText("AI labels not reviewed yet")).toBeInTheDocument();
     expect(calls().every((c) => c.entryPoint === "LIBRARY")).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Select several" }));
     expect(screen.queryByRole("checkbox", { name: "Select “Shared”" })).toBeNull();

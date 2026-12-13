@@ -1,3 +1,4 @@
+import { verifyMcpGame, sdkSource, validatorVersion } from "./mcp-validator.js";
 import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { pathToFileURL } from "node:url";
@@ -29,11 +30,24 @@ export function createGameAdapterServer(
         return json(response, 200, { status: "UP" });
       }
       const isAdaptation = request.method === "POST" && request.url === "/internal/game-adaptations";
-      if (!isAdaptation && !isOptimization) {
+      const isMcp = request.method === "POST" && request.url === "/internal/mcp-sync";
+      if (!isAdaptation && !isOptimization && !isMcp) {
         return json(response, 404, { code: "NOT_FOUND" });
       }
       if (!authorized(request)) {
         return json(response, 401, { code: "UNAUTHORIZED", retryable: false });
+      }
+      if (isMcp) {
+        try {
+          const input = JSON.parse(await readBody(request, 4_100_000));
+          if (input.operation === "sdk") return json(response, 200, { sdk: await sdkSource(), validatorVersion });
+          if (input.operation !== "verify") return json(response, 400, { code: "MCP_OPERATION" });
+          return json(response, 200, await verifyMcpGame(input.html, input.probes));
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : "";
+          const code = /^MCP_[A-Z_]+$/.test(reason) ? reason : "MCP_SYNC_FAILED";
+          return json(response, code === "MCP_BUSY" ? 503 : 422, { code });
+        }
       }
       const body = JSON.parse(await readBody(
         request,

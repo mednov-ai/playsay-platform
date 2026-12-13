@@ -5,6 +5,59 @@ export const frChatPushNotification = {
 
 export const fr = {
   catalog: {
+    purpose: {
+      grammar: "Grammaire",
+      vocabulary: "Vocabulaire",
+      reading: "Lecture",
+      listening: "Écoute",
+      speaking: "Expression orale",
+      writing: "Écriture"
+    },
+    storefront: {
+      departments: "Rayons",
+      all: "Tous",
+      shelf: "Supports pédagogiques",
+      back: "Retour aux rayons",
+      placeLabel: "Rayon pour « {{title}} »",
+      empty: "Aucun support pédagogique. Créez le premier ou importez un fichier.",
+      emptyUnsorted: "Les rayons sont vides. Triez vos supports pour les voir apparaître ici."
+    },
+    desk: {
+      open: "Trier ({{count}})",
+      title: "Table de tri",
+      intro: "Ces supports n’ont pas de rayon. Laissez l’IA regarder les images pour qu’elle en propose un, ou choisissez-le vous-même.",
+      empty: "Tout est trié.",
+      pictures: "Images à vérifier : {{count}}",
+      picturesHint: "Regardez chaque image. Cochez celles qui contiennent des noms, des réponses ou des annotations d’élèves : l’IA ne les recevra pas.",
+      keepOut: "Ne pas envoyer à l’IA",
+      keepOutLabel: "Ne pas envoyer « {{title}} » à l’IA",
+      enlarge: "Agrandir « {{title}} »",
+      broken: "L’image ne s’est pas ouverte. Elle sera ignorée.",
+      statement: "Les autres images contiennent uniquement du contenu pédagogique, sans données personnelles, réponses ni annotations d’élèves. Elles seront envoyées à OpenAI pour analyse.",
+      allExcluded: "Aucune image ne sera analysée. Vous pouvez choisir leur rayon ci-dessous.",
+      confirm: "Autoriser l’analyse ({{count}})",
+      exclude: "Exclure de l’analyse ({{count}})",
+      progress: "{{seen}} sur {{count}} vues",
+      manual: "Sans rayon : {{count}}",
+      more: "Afficher plus",
+      restore: "Remettre à vérifier",
+      restored: "« {{title}} » : les images attendent de nouveau une vérification.",
+      placed: "« {{title}} » est maintenant dans « {{department}} ».",
+      outcome: {
+        CONFIRMED: "Autorisées pour l’analyse : {{count}}",
+        EXCLUDED: "Exclues : {{count}}",
+        CHANGED: "Modifiées après affichage, à revérifier : {{count}}",
+        BLOCKED: "La même image est déjà exclue : {{count}}",
+        UNAVAILABLE: "Non traitées : {{count}}. Vous pouvez choisir un rayon à la main."
+      },
+      reason: {
+        AWAITING_CONFIRMATION: "Une image attend une vérification",
+        AWAITING_DOCUMENT: "Un fichier attend une vérification : ouvrez le support et ses critères",
+        PENDING_ANALYSIS: "En attente d’analyse par l’IA",
+        EXCLUDED: "Une image est exclue de l’analyse",
+        UNDETERMINED: "L’IA n’a pas pu déterminer le rayon"
+      }
+    },
     stale: "Le cours a changé. Vérifiez de nouveau le support et le destinataire.",
     concept: "Catégorie",
     cleanSource: "Vérifier un fichier pour l’analyse IA",
@@ -33,7 +86,8 @@ export const fr = {
       GRAMMAR: "Grammaire",
       SCENE: "Scène",
       ACTION: "Action de l’élève",
-      LEVEL: "Niveau CECRL"
+      LEVEL: "Niveau CECRL",
+      PURPOSE: "Rayon"
     },
     results: "Supports trouvés",
     pages: "Pages du catalogue",
@@ -50,7 +104,9 @@ export const fr = {
     source: {
       AI: "IA",
       TEACHER: "Correction de l’enseignant",
-      REJECTED: "Rejeté"
+      REJECTED: "Rejeté",
+      MCP: "MCP",
+      STRUCTURE: "D’après l’exercice"
     },
     uses: "Cours avec présentation : {{count}}",
     history: {
@@ -109,7 +165,8 @@ export const fr = {
       SCENE: "scène de l’image",
       LEVEL: "niveau",
       TAG: "étiquette",
-      TEXT: "texte de la tâche"
+      TEXT: "texte de la tâche",
+      PURPOSE: "rayon"
     },
     reasonValue: {
       TOPIC: "Thème : {{value}}",
@@ -250,6 +307,48 @@ export const fr = {
       accept: "Ajouter au vocabulaire",
       reject: "Refuser"
     }
+  },
+  mcp: {
+    "auto": "Publication automatique des jeux via MCP",
+    "audience": "Autoriser cette connexion à publier les jeux vérifiés pour tous les enseignants et administrateurs de l’école ?",
+    "preview": "Aperçu privé",
+    "unavailable": "Version modifiée ou indisponible",
+    "min": "min",
+    "snapshot": "Une capture sera disponible après la réussite du test de synchronisation.",
+    "title": "Jetons MCP",
+    "name": "Nom de la connexion",
+    "rights": "Autorisations",
+    "issue": "Créer pour un an",
+    "rotate": "Renouveler",
+    "revoke": "Révoquer",
+    "confirm": "Confirmer",
+    "cancel": "Annuler",
+    "close": "Fermer",
+    "warning": "Ce secret ne s’affiche qu’une fois. Transmettez-le à l’enseignant par un canal sécurisé. Ne le collez pas dans le chat.",
+    "copy": "Copier le jeton",
+    "copied": "Copié",
+    "expires": "Expire le",
+    "used": "Dernière utilisation",
+    "never": "Jamais utilisé",
+    "failed": "Résultat incertain. Vérifiez la liste des connexions.",
+    "recent": "Reconnectez-vous en tant qu’administrateur pour créer un jeton.",
+    "busy": "En cours…",
+    "disabled": "MCP est désactivé dans cet environnement. La création de jetons est indisponible.",
+    "scopeOrganize": "Classer et annoter mes supports",
+    "worksheetFailed": "Impossible d’ouvrir la fiche. Vérifiez votre accès à ce support.",
+    "scopeImages": "Transmettre les images approuvées au client",
+    "scopeCatalog": "Consulter le catalogue",
+    "scopeContext": "Consulter les bilans",
+    "scopeDrafts": "Créer des brouillons",
+    "scopePublish": "Publier des jeux pour tous les enseignants et administrateurs",
+    "scopeAssign": "Attribuer des supports de cours",
+    "active": "Actif",
+    "expired": "Expiré",
+    "revoked": "Révoqué",
+    "issued": "Émis le",
+    "repeat": "Le secret a déjà été émis. Renouvelez le jeton en cas de perte.",
+    "endpoint": "Adresse MCP",
+    "teacher": "Enseignant"
   },
   whiteboard: {"historyLoadFailed": "Impossible de charger les tableaux enregistrés.", "historyPages": "Pages des tableaux enregistrés", "historyPrevious": "Précédent", "historyNext": "Suivant", "historyPage": "Page {{current}} sur {{total}}", "historyTitle": "Tableaux enregistrés", "historyDescription": "Ouvrez un tableau enregistré pour le consulter.", "historyEmpty": "Aucun tableau enregistré pour le moment.", "title": "Tableau", "surfaces": "Espace du cours", "material": "Support", "group": "Tableau partagé du cours", "background": "Fond", "white": "Blanc", "cream": "Crème", "green": "Vert", "dark": "Sombre", "custom": "Couleur libre", "learnerInk": "Les élèves peuvent dessiner", "clear": "Effacer le tableau", "back": "Retour au support", "hand": "Déplacer le tableau", "readOnly": "Tableau enregistré · lecture seule", "watching": "Vous regardez le tableau", "ink": "Couleur du trait", "width": "Épaisseur du trait", "fontSize": "Taille du texte", "zoomOut": "Dézoomer", "zoomIn": "Zoomer", "zoom": "Zoom", "fit": "Tout afficher", "follow": "Rejoindre le professeur", "expand": "Agrandir l’espace", "retry": "Réessayer", "contrast": "Cette couleur de trait contraste peu avec le fond.", "limit": "La limite du tableau ou du contenu est atteinte.", "clearTitle": "Effacer le tableau", "clearMessage": "Supprimer tous les dessins de « {{target}} » ? Cette action est irréversible.", "cancel": "Annuler", "failed": "Impossible de mettre à jour le tableau. Réessayez.", "close": "Fermer le tableau", "open": "Ouvrir le tableau", "unsupported": "Rechargez la page pour utiliser le tableau.", "status": {"connecting": "Connexion au tableau…", "connected": "Enregistrement…", "unsaved": "Modifications pas encore enregistrées", "saved": "Enregistré", "error": "Enregistrement non confirmé"}},
   lessonMaterials: {"search": "Rechercher des supports", "include": "Inclure les supports de séance", "study": "Supports pédagogiques", "lesson": "Supports de cours", "all": "Tous", "category": "Catégorie de supports", "mark": "Support de cours", "hint": "Créé ou enregistré pendant un cours. Sépare les résultats des cours de votre bibliothèque pédagogique.", "board": "Tableau", "empty": "Aucun support dans cette catégorie pour le moment."},

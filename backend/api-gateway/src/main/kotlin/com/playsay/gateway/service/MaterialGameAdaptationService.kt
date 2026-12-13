@@ -68,6 +68,7 @@ class MaterialGameAdaptationService(
         }
         val material = lessonMaterialRepo.lockById(materialId)
             ?: throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.MATERIAL_NOT_FOUND)
+        requireModelAllowed(material.sourceMeta)
         requireBlock(material.document, blockId, sourceAssetId)
         val html = materialAssetService.storedAssetBytes(materialId, sourceAssetId).toString(Charsets.UTF_8)
         val compatibility = classifyHtmlGameCompatibility(html)
@@ -102,6 +103,7 @@ class MaterialGameAdaptationService(
     fun process(jobId: UUID) {
         val job = repo.findById(jobId).orElse(null) ?: return
         try {
+            requireModelAllowed(lessonMaterialRepo.findById(job.materialId).orElseThrow().sourceMeta)
             updateStage(jobId, MaterialGameAdaptationStatuses.PATCHING)
             val source = materialAssetService.storedAssetBytes(job.materialId, job.sourceAssetId).toString(Charsets.UTF_8)
             val adapted = adapterClient.adapt(source)

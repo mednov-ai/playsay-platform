@@ -4,7 +4,9 @@ Honey School uses OWASP Dependency-Check 13.0.0 to check resolved JVM dependenci
 
 ## Teacher MCP DEV candidate
 
-The Keycloak server and its Gradle inventory pin the Microsoft JDBC driver at 13.6.3.jre11 after CVE-2026-70003 blocked 13.4.0.jre11. The server build checks that exactly one matching driver ships. The Keycloak 26.8.2-4 base includes sqlite-libs 3.34.1-12.el9_9. A pinned UBI builder updates the three glibc packages to 2.34-290.el9_9.2 (RHSA-2026:110819) using the base RPM database. Both Quarkus augmentation and the final image use the patched runtime. The full image scan remains mandatory.
+The Keycloak server and its Gradle inventory pin the Microsoft JDBC driver at 13.6.3.jre11 after CVE-2026-70003 blocked 13.4.0.jre11. The server build checks that exactly one matching driver ships.
+
+The application distribution comes from Keycloak 26.8.2-4. Quarkus augmentation and runtime use the same UBI 9 Micro base with Temurin 21.0.13.1+2 and its updated trust store. The build verifies the JRE release and the three glibc packages at 2.34-290.el9_9.2 (RHSA-2026:110819). The runtime is built from a minimal package set with no SQLite or Red Hat OpenJDK RPM. The previous Keycloak exceptions do not apply. Both the JVM check and full image scan remain mandatory.
 
 ## Coverage and gate
 

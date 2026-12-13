@@ -27,24 +27,31 @@ RUN /opt/apache-maven-3.9.16/bin/mvn -B -ntp -s settings.xml package \
     && java VerifyVertx.java target/lib/lib/main > target/vertx-security-inventory.tsv \
     && java VerifyRuntime.java target/lib build-only-risk-sha256.txt /tmp/keycloak-provider.jar > target/server-runtime-sha256.txt
 
-# Keycloak 26.8.2-4 contains the SQLite fixes. Apply RHSA-2026:110819
-# to the same RPM inventory without adding a package manager to the server.
+# Use the upstream Keycloak distribution and UBI 9 layout with the fixed
+# Temurin 21 trust store. Keep the package manager out of the final image.
 FROM quay.io/keycloak/keycloak@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43 AS keycloak-base
-FROM registry.access.redhat.com/ubi9/ubi@sha256:b53a088876cc7b894a4facb45f9e9833bd13f33c017208932ad24d263314c7b9 AS os-fix
-COPY --from=keycloak-base /usr/ /mnt/rootfs/usr/
-COPY --from=keycloak-base /var/lib/rpm/ /mnt/rootfs/var/lib/rpm/
-RUN cd /mnt/rootfs && ln -s usr/bin bin && ln -s usr/lib lib && ln -s usr/lib64 lib64 && ln -s usr/sbin sbin \
- && mkdir -p etc/pki/rpm-gpg && cp /etc/pki/rpm-gpg/RPM-GPG-KEY-redhat-release etc/pki/rpm-gpg/ \
- && dnf --installroot /mnt/rootfs --releasever 9 --setopt=install_weak_deps=False --setopt=tsflags=nodocs -y upgrade glibc-2.34-290.el9_9.2 glibc-common-2.34-290.el9_9.2 glibc-langpack-en-2.34-290.el9_9.2 \
- && rpm --root /mnt/rootfs -q glibc-2.34-290.el9_9.2 glibc-common-2.34-290.el9_9.2 glibc-langpack-en-2.34-290.el9_9.2 \
- && rpm --root /mnt/rootfs -q sqlite-libs-3.34.1-12.el9_9
+FROM eclipse-temurin:21.0.13.1_2-jre-ubi9-minimal@sha256:8ab387409bc527261162095ad1693b463c69380684645da5119d39ee32a36e94 AS temurin
+FROM registry.access.redhat.com/ubi9/ubi@sha256:b53a088876cc7b894a4facb45f9e9833bd13f33c017208932ad24d263314c7b9 AS os-build
+RUN dnf --installroot /mnt/rootfs --releasever 9 --setopt=install_weak_deps=False --nodocs -y install \
+        bash coreutils-single glibc-langpack-en findutils ca-certificates tzdata libstdc++ zlib \
+    && rpm --root /mnt/rootfs -q glibc-2.34-290.el9_9.2 glibc-common-2.34-290.el9_9.2 glibc-langpack-en-2.34-290.el9_9.2 \
+    && dnf --installroot /mnt/rootfs --releasever 9 clean all
 
-FROM keycloak-base AS keycloak-patched
-COPY --from=os-fix /mnt/rootfs/usr/ /usr/
-COPY --from=os-fix /mnt/rootfs/var/lib/rpm/ /var/lib/rpm/
+FROM registry.access.redhat.com/ubi9/ubi-micro@sha256:9a20f9b755ac6d976f5259bc482b244d61afc340fd3b435f4465d5b4c7ba6d50 AS keycloak-patched
+ENV LANG=en_US.UTF-8 KC_RUN_IN_CONTAINER=true JAVA_HOME=/opt/java/openjdk
+ENV PATH="/opt/java/openjdk/bin:${PATH}"
+COPY --from=os-build /mnt/rootfs/ /
+COPY --from=temurin /opt/java/openjdk/ /opt/java/openjdk/
+RUN echo "keycloak:x:0:root" >> /etc/group \
+    && echo "keycloak:x:1000:0:keycloak user:/opt/keycloak:/sbin/nologin" >> /etc/passwd \
+    && grep -Fx 'IMPLEMENTOR_VERSION="Temurin-21.0.13.1+2"' /opt/java/openjdk/release \
+    && java -version
+USER 1000
+EXPOSE 8080 8443 9000
 
 # Rebuild the complete mutable-jar dependency model with the patched runtime.
 FROM keycloak-patched AS keycloak-build
+COPY --from=keycloak-base --chown=1000:0 /opt/keycloak/ /opt/keycloak/
 RUN rm -rf /opt/keycloak/lib
 COPY --chown=1000:0 --from=server-runtime-build /workspace/server-runtime/target/lib/ /opt/keycloak/lib/
 COPY --chown=1000:0 --from=server-runtime-build /workspace/server-runtime/target/netty-security-inventory.tsv /opt/keycloak/netty-security-inventory.tsv
@@ -58,7 +65,6 @@ RUN touch -m --date=@1743465600 /opt/keycloak/providers/keycloak-lesson-authenti
     && cd /opt/keycloak && sha256sum -c server-runtime-sha256.txt
 
 FROM keycloak-patched
-RUN rm -rf /opt/keycloak/lib
 COPY --chown=1000:0 --from=keycloak-build /opt/keycloak/ /opt/keycloak/
 COPY --chown=1000:0 server-runtime/entrypoint.sh /opt/keycloak/bin/playsay-entrypoint.sh
 RUN chmod 755 /opt/keycloak/bin/playsay-entrypoint.sh \

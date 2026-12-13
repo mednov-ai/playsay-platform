@@ -803,6 +803,7 @@
       "kind": "build-only-kotlin",
       "build": "playsay-backend",
       "projects": [
+        ":api-gateway:mcp-server",
         ":architecture-testkit",
         ":contracts:email-internal-contract",
         ":contracts:media-internal-contract",
@@ -831,6 +832,7 @@
       "projects": [
         ":ai-tutor-service",
         ":api-gateway",
+        ":api-gateway:mcp-server",
         ":architecture-testkit",
         ":contracts:email-internal-contract",
         ":contracts:media-internal-contract",
@@ -866,6 +868,7 @@
       "projects": [
         ":ai-tutor-service",
         ":api-gateway",
+        ":api-gateway:mcp-server",
         ":architecture-testkit",
         ":contracts:email-internal-contract",
         ":contracts:media-internal-contract",
@@ -899,6 +902,7 @@
       "kind": "build-only-kotlin",
       "build": "playsay-backend",
       "projects": [
+        ":api-gateway:mcp-server",
         ":architecture-testkit",
         ":contracts:email-internal-contract",
         ":contracts:media-internal-contract",
@@ -927,6 +931,7 @@
       "projects": [
         ":ai-tutor-service",
         ":api-gateway",
+        ":api-gateway:mcp-server",
         ":architecture-testkit",
         ":contracts:email-internal-contract",
         ":contracts:media-internal-contract",
@@ -960,6 +965,7 @@
       "kind": "build-only-kotlin",
       "build": "playsay-backend",
       "projects": [
+        ":api-gateway:mcp-server",
         ":architecture-testkit",
         ":contracts:email-internal-contract",
         ":contracts:media-internal-contract",
@@ -986,6 +992,7 @@
       "kind": "build-only-kotlin",
       "build": "playsay-backend",
       "projects": [
+        ":api-gateway:mcp-server",
         ":architecture-testkit",
         ":contracts:email-internal-contract",
         ":contracts:media-internal-contract",
@@ -1012,6 +1019,7 @@
       "kind": "build-only-kotlin",
       "build": "playsay-backend",
       "projects": [
+        ":api-gateway:mcp-server",
         ":architecture-testkit",
         ":contracts:email-internal-contract",
         ":contracts:media-internal-contract",
@@ -1041,6 +1049,7 @@
       "kind": "build-only-kotlin",
       "build": "playsay-backend",
       "projects": [
+        ":api-gateway:mcp-server",
         ":architecture-testkit",
         ":contracts:email-internal-contract",
         ":contracts:media-internal-contract",
@@ -1067,6 +1076,7 @@
       "kind": "build-only-kotlin",
       "build": "playsay-backend",
       "projects": [
+        ":api-gateway:mcp-server",
         ":architecture-testkit",
         ":contracts:email-internal-contract",
         ":contracts:media-internal-contract",

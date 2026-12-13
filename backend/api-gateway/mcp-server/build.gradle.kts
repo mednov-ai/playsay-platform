@@ -7,6 +7,7 @@ plugins {
 
 dependencies {
     implementation(platform(SpringBootPlugin.BOM_COORDINATES))
+    implementation(kotlin("reflect"))
     implementation(project(":integration-support"))
     implementation(project(":contracts:registration-internal-contract"))
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin")

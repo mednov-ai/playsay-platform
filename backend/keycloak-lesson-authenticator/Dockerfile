@@ -35,12 +35,17 @@ FROM registry.access.redhat.com/ubi9/ubi@sha256:b53a088876cc7b894a4facb45f9e9833
 RUN dnf --installroot /mnt/rootfs --releasever 9 --setopt=install_weak_deps=False --nodocs -y install \
         bash coreutils-single glibc-langpack-en findutils ca-certificates tzdata libstdc++ zlib \
     && rpm --root /mnt/rootfs -q glibc-2.34-290.el9_9.2 glibc-common-2.34-290.el9_9.2 glibc-langpack-en-2.34-290.el9_9.2 \
-    && dnf --installroot /mnt/rootfs --releasever 9 clean all
+    && dnf --installroot /mnt/rootfs --releasever 9 clean all \
+    && cd /mnt/rootfs/etc \
+    && for file in hosts hostname resolv.conf; do if [ -e "$file" ]; then mv "$file" /mnt/; fi; done
 
 FROM registry.access.redhat.com/ubi9/ubi-micro@sha256:9a20f9b755ac6d976f5259bc482b244d61afc340fd3b435f4465d5b4c7ba6d50 AS keycloak-patched
 ENV LANG=en_US.UTF-8 KC_RUN_IN_CONTAINER=true JAVA_HOME=/opt/java/openjdk
 ENV PATH="/opt/java/openjdk/bin:${PATH}"
-COPY --from=os-build /mnt/rootfs/ /
+# Do not copy virtual filesystems or container-managed mounts into Kaniko.
+COPY --from=os-build /mnt/rootfs/usr/ /usr/
+COPY --from=os-build /mnt/rootfs/etc/ /etc/
+COPY --from=os-build /mnt/rootfs/var/lib/ /var/lib/
 COPY --from=temurin /opt/java/openjdk/ /opt/java/openjdk/
 RUN echo "keycloak:x:0:root" >> /etc/group \
     && echo "keycloak:x:1000:0:keycloak user:/opt/keycloak:/sbin/nologin" >> /etc/passwd \

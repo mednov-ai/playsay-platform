@@ -14,7 +14,7 @@ import com.playsay.gateway.repo.schedule.LessonEmailReminderRepo
 import com.playsay.gateway.service.ScheduledLessonStore
 import java.time.Instant
 import java.util.UUID
-import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executors
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.TimeUnit
 import kotlin.test.*
@@ -122,9 +122,15 @@ class McpScheduleTest : MaterialControllerTestFixture() {
     @Test fun calendarAndMcpCannotBothWin() {
         val cmd = confirm(create)
         val startTogether = CyclicBarrier(2)
-        val attempts = listOf<() -> Any>({ book(start) }, { call("schedule_lessons", cmd) }).map { attempt ->
-            CompletableFuture.supplyAsync { startTogether.await(5, TimeUnit.SECONDS); runCatching(attempt) }
-        }.map { it.get(15, TimeUnit.SECONDS) }
+        // The common pool may have only one worker on CI. Both callers must reach the barrier.
+        val attempts = Executors.newFixedThreadPool(2).use { workers ->
+            listOf<() -> Any>({ book(start) }, { call("schedule_lessons", cmd) }).map { attempt ->
+                workers.submit<Result<Any>> {
+                    startTogether.await(5, TimeUnit.SECONDS)
+                    runCatching(attempt)
+                }
+            }.map { it.get(15, TimeUnit.SECONDS) }
+        }
         assertEquals(1, attempts.count { it.isSuccess })
         val failure = attempts.single { it.isFailure }.exceptionOrNull()
         assertTrue(failure is ProjectResponseException && failure.statusCode.value() == 409 ||

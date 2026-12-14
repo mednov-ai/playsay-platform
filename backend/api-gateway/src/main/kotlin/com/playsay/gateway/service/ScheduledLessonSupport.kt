@@ -2,6 +2,7 @@ package com.playsay.gateway.service
 
 import com.playsay.gateway.dto.ScheduledLessonParticipantResponse
 import com.playsay.gateway.dto.ScheduledLessonResponse
+import com.playsay.gateway.entity.LessonEntity
 import com.playsay.gateway.error.ProjectResponseException
 import com.playsay.gateway.repo.LessonParticipantRow
 import com.playsay.gateway.repo.ScheduledLessonRow
@@ -123,4 +124,43 @@ internal fun participantMaterialAssignments(
     }
 
     return assigned
+}
+
+internal fun ValidatedScheduledLessonRequest.newLesson(
+    id: UUID,
+    teacherUserId: UUID,
+    occurrence: ScheduledLessonOccurrence,
+    recurrenceSeriesId: UUID?,
+    index: Int,
+    recurrenceTotal: Int?,
+    now: Instant,
+) = LessonEntity(
+    id = id,
+    lessonTemplateId = lessonTemplateId,
+    materialId = sharedMaterialId(),
+    inheritTemplateMaterial = inheritTemplateMaterial,
+    teacherUserId = teacherUserId,
+    scheduledStart = occurrence.scheduledStart,
+    scheduledEnd = occurrence.scheduledEnd,
+    status = status,
+    type = type,
+    workMode = workMode,
+    recurrenceSeriesId = recurrenceSeriesId,
+    recurrenceIndex = recurrenceSeriesId?.let { index + 1 },
+    recurrenceTotal = recurrenceTotal,
+    livekitRoomName = "lesson-$id",
+    createdAt = now,
+    updatedAt = now,
+)
+
+internal fun ValidatedScheduledLessonRequest.applyTo(lesson: LessonEntity) {
+    lesson.lessonTemplateId = lessonTemplateId
+    lesson.materialId = sharedMaterialId()
+    lesson.inheritTemplateMaterial = inheritTemplateMaterial
+    advanceAccessPolicy(lesson, this)
+    lesson.scheduledStart = scheduledStart
+    lesson.scheduledEnd = scheduledEnd
+    lesson.status = status
+    lesson.type = type
+    lesson.workMode = workMode
 }

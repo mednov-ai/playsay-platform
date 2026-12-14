@@ -9,11 +9,8 @@ import com.playsay.gateway.error.ProjectResponseException
 import com.playsay.gateway.mcp.error.ToolProblem
 import com.playsay.gateway.mcp.error.problem
 import com.playsay.gateway.mcp.port.McpSchedule
-import com.playsay.gateway.repo.AppUserRepo
 import com.playsay.gateway.repo.schedule.LessonRepo
 import com.playsay.gateway.service.*
-import com.playsay.gateway.utils.MetaData
-import com.playsay.gateway.utils.hasApplicationRole
 import java.time.Clock
 import java.time.DateTimeException
 import java.time.Duration
@@ -23,9 +20,7 @@ import org.springframework.stereotype.Service
 @Service
 internal class GatewayMcpSchedule(
     private val availability: ScheduleAvailability,
-    private val profiles: UserProfileStore,
-    private val policy: StudentAccessPolicy,
-    private val users: AppUserRepo,
+    private val learners: McpScheduleLearners,
     private val lessons: LessonRepo,
     private val store: ScheduledLessonStore,
     private val moves: ScheduledLessonRescheduleService,
@@ -44,35 +39,10 @@ internal class GatewayMcpSchedule(
         }
     }
 
-    private fun authorized(owner: UUID, ids: Collection<UUID>) = users.findByIdIn(ids).also { rows ->
-        if (rows.size != ids.size || rows.any {
-                it.accountKind != "USER" || !it.roles.hasApplicationRole(MetaData.Roles.STUDENT) ||
-                    users.hasDeletionIntent(it.keycloakSubject)
-            } || !policy.canAccessEveryStudent(owner, ids)) problem("NOT_FOUND")
-    }
-
-    // Names are lookup hints only. Never persist one in a preview or select the first match.
-    private fun selectStudents(owner: UUID, input: ScheduleInput): List<UUID> {
-        val hint = input.args.path("participants").firstOrNull { it.has("name") } ?: return input.students()
-        hint.only("name")
-        val name = hint.path("name").textValue()?.trim()?.takeIf { it.length in 1..100 }
-            ?: problem("INVALID_FIELD", "name")
-        val visible = profiles.appUserIdsVisibleToTeacher(owner)
-        val choices = users.findByIdIn(visible).filter {
-            val label = it.displayName?.trim().orEmpty()
-            (label.equals(name, true) || label.substringBefore(' ').equals(name, true)) &&
-                it.accountKind == "USER" && it.roles.hasApplicationRole(MetaData.Roles.STUDENT) &&
-                !users.hasDeletionIntent(it.keycloakSubject) && policy.canAccessEveryStudent(owner, listOf(it.id))
-        }.sortedBy { it.id }.mapIndexed { index, user ->
-            mapOf("alias" to "L${index + 1}", "studentId" to user.id)
-        }
-        throw ToolProblem("CLARIFY_SELECTION", "participants", mapOf("choices" to choices))
-    }
-
     override fun find(owner: UUID, request: JsonNode): Any {
         val input = ScheduleInput(request, clock)
-        val students = selectStudents(owner, input)
-        authorized(owner, students)
+        val students = learners.selectStudents(owner, input)
+        learners.authorized(owner, students)
         val range = input.range ?: problem("INVALID_FIELD", "from")
         val busy = availability.busy(students.toSet() + owner, range)
         val options = availability.openings(range, input.duration(request), busy)
@@ -82,7 +52,7 @@ internal class GatewayMcpSchedule(
     override fun lockAndAuthorize(owner: UUID, snapshot: JsonNode) {
         val roster = snapshot.flatMap { it.path("participants").map { p -> p.scheduleId("studentId") } }.toSet()
         availability.lock(roster + owner)
-        authorized(owner, roster)
+        learners.authorized(owner, roster)
         snapshot.filter { it.has("lessonId") }.sortedBy { it.path("lessonId").asText() }.forEach { row ->
             val id = row.scheduleId("lessonId")
             val lesson = lessons.lockById(id) ?: problem("NOT_FOUND")
@@ -95,8 +65,8 @@ internal class GatewayMcpSchedule(
 
     private fun creation(owner: UUID, input: ScheduleInput): ScheduledLessonRequest {
         if (input.args.has("lessons")) problem("UNKNOWN_FIELD", "lessons")
-        val students = selectStudents(owner, input)
-        val subjects = authorized(owner, students).associate { it.id to it.keycloakSubject }
+        val students = learners.selectStudents(owner, input)
+        val subjects = learners.authorized(owner, students).associate { it.id to it.keycloakSubject }
         val slot = input.slot(input.args)
         return ScheduledLessonRequest(
             type = if (students.size == 1) "INDIVIDUAL" else "GROUP",
@@ -108,7 +78,7 @@ internal class GatewayMcpSchedule(
     private fun plan(owner: UUID, input: ScheduleInput): List<Change> {
         if (input.action == "create") {
             val request = creation(owner, input)
-            val students = selectStudents(owner, input)
+            val students = learners.selectStudents(owner, input)
             return try {
                 request.validated().occurrences(strictZone = true).map {
                     Change(null, students, ScheduleSlot(requireNotNull(it.scheduledStart), requireNotNull(it.scheduledEnd)))
@@ -128,7 +98,7 @@ internal class GatewayMcpSchedule(
             val id = row.scheduleId("lessonId")
             val lesson = lessons.findById(id).orElse(null)?.takeIf { it.teacherUserId == owner } ?: problem("NOT_FOUND")
             val students = availability.roster(id).sorted()
-            authorized(owner, students)
+            learners.authorized(owner, students)
             if (lesson.status != "SCHEDULED" || lesson.scheduledStart == null || lesson.scheduledEnd == null) problem("PREVIEW_STALE")
             val target = if (input.action == "reschedule") {
                 row.only("lessonId", "start", "minutes")

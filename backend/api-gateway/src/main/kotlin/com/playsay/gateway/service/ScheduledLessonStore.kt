@@ -106,24 +106,8 @@ class ScheduledLessonStore(
         occurrences.forEachIndexed { index, occurrence ->
             val id = lessonIds[index]
             lessonRepo.saveAndFlush(
-                LessonEntity(
-                    id = id,
-                    lessonTemplateId = values.lessonTemplateId,
-                    materialId = values.sharedMaterialId(),
-                    inheritTemplateMaterial = values.inheritTemplateMaterial,
-                    teacherUserId = teacherUserId,
-                    scheduledStart = occurrence.scheduledStart,
-                    scheduledEnd = occurrence.scheduledEnd,
-                    status = values.status,
-                    type = values.type,
-                    workMode = values.workMode,
-                    recurrenceSeriesId = recurrenceSeriesId,
-                    recurrenceIndex = recurrenceSeriesId?.let { index + 1 },
-                    recurrenceTotal = recurrenceTotal,
-                    livekitRoomName = "lesson-$id",
-                    createdAt = now,
-                    updatedAt = now,
-                ).also { lesson -> LessonGuestSettingsPolicy.apply(lesson, guestSettings) },
+                values.newLesson(id, teacherUserId, occurrence, recurrenceSeriesId, index, recurrenceTotal, now)
+                    .also { lesson -> LessonGuestSettingsPolicy.apply(lesson, guestSettings) },
             )
             replaceParticipants(id, participants, materialAssignments)
             lessonReminderService.rebuildPendingReminders(
@@ -186,15 +170,7 @@ class ScheduledLessonStore(
             )
         }
 
-        lesson.lessonTemplateId = values.lessonTemplateId
-        lesson.materialId = values.sharedMaterialId()
-        lesson.inheritTemplateMaterial = values.inheritTemplateMaterial
-        advanceAccessPolicy(lesson, values)
-        lesson.scheduledStart = values.scheduledStart
-        lesson.scheduledEnd = values.scheduledEnd
-        lesson.status = values.status
-        lesson.type = values.type
-        lesson.workMode = values.workMode
+        values.applyTo(lesson)
         LessonGuestSettingsPolicy.update(lesson, request.guestAccess, participants.size)
         lesson.updatedAt = Instant.now()
         lessonRepo.saveAndFlush(lesson)

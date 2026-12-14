@@ -68,12 +68,16 @@ internal class ScheduleInput(val args: JsonNode, clock: Clock) {
         val days = weekdays.map { it.asText() }
         val mode = value.path("mode").asText()
         if (days.distinct().size != days.size || days.any { it !in DayOfWeek.entries.map { day -> day.name } } ||
-            (mode == "WEEKLY_BY_WEEK" && (!times.isObject || times.fieldNames().asSequence().toSet() != days.toSet() ||
-                !times.all { it.asText().matches(Regex("[0-9]{2}:[0-9]{2}")) })) ||
-            (mode != "WEEKLY_BY_WEEK" && (!times.isMissingNode || mode != "WEEKLY_COUNT"))
-        ) problem("INVALID_FIELD", "recurrence")
+            !validTimes(mode, days, times)) problem("INVALID_FIELD", "recurrence")
         return ScheduledLessonRecurrenceRequest(mode, count.intValue(), days,
             times.properties().associate { it.key to it.value.asText() }, zone.id)
+    }
+
+    private fun validTimes(mode: String, days: List<String>, times: JsonNode): Boolean = when (mode) {
+        "WEEKLY_COUNT" -> times.isMissingNode
+        "WEEKLY_BY_WEEK" -> times.isObject && times.fieldNames().asSequence().toSet() == days.toSet() &&
+            times.all { it.asText().matches(Regex("[0-9]{2}:[0-9]{2}")) }
+        else -> false
     }
 
     fun display(slot: ScheduleSlot) = mapOf(

@@ -39,6 +39,10 @@ internal class McpRepository(private val jdbc:JdbcTemplate) {
             owner,operation,id,digest,result,connection,Timestamp.from(Instant.now()))
 
     fun removeUpload(owner:UUID,id:UUID)=jdbc.update("DELETE FROM mcp_private WHERE owner_id=? AND id=? AND kind='upload'",owner,id)
+    fun expireUnusedPreviews(before: Instant) = jdbc.update(
+        "DELETE FROM mcp_private WHERE kind='schedule' AND version=1 AND created_at<=?", Timestamp.from(before),
+    )
+
     fun expireUploads(before:Instant)=jdbc.update("DELETE FROM mcp_private WHERE kind='upload' AND created_at<=?",Timestamp.from(before))
     fun nextVerification()=jdbc.queryForList("""SELECT owner_id,id FROM mcp_private WHERE kind='verification'
         AND (work_state='PENDING' OR (work_state='RUNNING' AND updated_at<?))

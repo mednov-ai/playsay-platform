@@ -82,3 +82,45 @@ internal fun ScheduledLessonResponse.withAccessPermission(authentication: JwtAut
     copy(canExtend = status == MetaData.LessonStatuses.IN_PROGRESS && accessAllowed &&
         authentication.canManageSchedule() && authorizationService.canManageLesson(authentication, id))
 
+
+internal fun participantMaterialAssignments(
+    values: ValidatedScheduledLessonRequest,
+    participants: List<ScheduledParticipant>,
+): Map<String, UUID> {
+    if (values.workMode == MetaData.LessonWorkModes.SHARED) {
+        if (values.participantAssignments.isNotEmpty()) {
+            throw ProjectResponseException.localized(HttpStatus.BAD_REQUEST, MetaData.ErrorCodes.FIELD_REQUIRED, "workMode=PARALLEL")
+        }
+        return emptyMap()
+    }
+
+    val participantSubjects = participants.map { participant -> participant.subject }.toSet()
+    if (participantSubjects.size < 2) {
+        throw ProjectResponseException.localized(HttpStatus.BAD_REQUEST, MetaData.ErrorCodes.FIELD_REQUIRED, "participantSubjects")
+    }
+
+    if (values.participantAssignments.isEmpty()) {
+        val materialId = values.materialId
+            ?: throw ProjectResponseException.localized(HttpStatus.BAD_REQUEST, MetaData.ErrorCodes.FIELD_REQUIRED, "participantAssignments")
+        return participantSubjects.associateWith { materialId }
+    }
+
+    val assigned = linkedMapOf<String, UUID>()
+    values.participantAssignments.forEach { assignment ->
+        assignment.participantSubjects.forEach { subject ->
+            if (subject !in participantSubjects) {
+                throw ProjectResponseException.localized(HttpStatus.BAD_REQUEST, MetaData.ErrorCodes.UNKNOWN_PARTICIPANT_SUBJECT, subject)
+            }
+            if (assigned.putIfAbsent(subject, assignment.materialId) != null) {
+                throw ProjectResponseException.localized(HttpStatus.BAD_REQUEST, MetaData.ErrorCodes.FIELD_REQUIRED, "participantAssignments")
+            }
+        }
+    }
+
+    val missing = participantSubjects.firstOrNull { subject -> subject !in assigned }
+    if (missing != null) {
+        throw ProjectResponseException.localized(HttpStatus.BAD_REQUEST, MetaData.ErrorCodes.FIELD_REQUIRED, "participantAssignments:$missing")
+    }
+
+    return assigned
+}

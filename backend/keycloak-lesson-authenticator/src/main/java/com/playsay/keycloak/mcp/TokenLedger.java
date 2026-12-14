@@ -11,7 +11,8 @@ import javax.crypto.spec.SecretKeySpec;
 
 /** Lives exclusively in Keycloak. Callers must commit before releasing a secret. */
 public final class TokenLedger {
-    static final Set<String> RIGHTS = Set.of("catalog:read","catalog:organize","catalog:images","context:read","drafts:write","games:publish","lessons:assign");
+    static final Set<String> RIGHTS = Set.of("catalog:read","catalog:organize","catalog:images","context:read","drafts:write","games:publish","lessons:assign",
+        "schedule:read", "schedule:create", "schedule:reschedule", "schedule:cancel");
     private static final SecureRandom RANDOM = new SecureRandom();
     private final String binding;
     private final String current;

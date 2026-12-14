@@ -4,7 +4,6 @@ import com.playsay.gateway.entity.LessonEntity
 import com.playsay.gateway.dto.ScheduledLessonResponse
 import com.playsay.gateway.dto.ScheduledLessonScheduleUpdateRequest
 import com.playsay.gateway.error.ProjectResponseException
-import com.playsay.gateway.realtime.LessonChangedEvent
 import com.playsay.gateway.repo.schedule.LessonParticipantRepo
 import com.playsay.gateway.repo.schedule.LessonRepo
 import com.playsay.gateway.utils.MetaData
@@ -12,7 +11,6 @@ import java.time.Duration
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.http.HttpStatus
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 import org.springframework.stereotype.Service
@@ -21,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional
 @Service
 @Suppress("LongParameterList")
 class ScheduledLessonRescheduleService(
+    private val availability: ScheduleAvailability,
     private val lessonRepo: LessonRepo,
     private val lessonParticipantRepo: LessonParticipantRepo,
     private val scheduledLessonStore: ScheduledLessonStore,
@@ -28,7 +27,6 @@ class ScheduledLessonRescheduleService(
     private val userProfileStore: UserProfileStore,
     private val studentAccessService: ScheduledLessonStudentAccessService,
     private val lessonReminderService: LessonReminderService,
-    private val eventPublisher: ApplicationEventPublisher,
     private val clock: Clock = Clock.systemUTC(),
 ) {
     @Transactional
@@ -38,9 +36,9 @@ class ScheduledLessonRescheduleService(
         request: ScheduledLessonScheduleUpdateRequest,
     ): ScheduledLessonResponse {
         authentication.requireScheduleManager()
-        val lesson = lessonRepo.lockById(lessonId)
-            ?: notFound()
-        if (!authorizationService.canManageLesson(authentication, lessonId)) {
+        val actorUserId = userProfileStore.currentUserId(authentication)
+        val lesson = availability.lockLesson(lessonId)
+        if (!authentication.isScheduleAdmin() && !authorizationService.canManageAs(actorUserId, lessonId)) {
             notFound()
         }
         if (lesson.status in closedRescheduleStatuses) {
@@ -48,7 +46,16 @@ class ScheduledLessonRescheduleService(
         }
         validateInterval(request.scheduledStart, request.scheduledEnd)
 
-        val actorUserId = userProfileStore.currentUserId(authentication)
+        availability.check(availability.roster(lessonId) + requireNotNull(lesson.teacherUserId),
+            listOf(ScheduledLessonOccurrence(request.scheduledStart, request.scheduledEnd)), setOf(lessonId))
+        return applyChecked(lesson, request, actorUserId, authentication.isScheduleAdmin())
+    }
+
+    // Batch callers have already validated the complete replacement calendar under lock.
+    internal fun applyChecked(
+        lesson: LessonEntity, request: ScheduledLessonScheduleUpdateRequest, actorUserId: UUID, admin: Boolean,
+    ): ScheduledLessonResponse {
+        val lessonId = lesson.id
         val sourceId = lesson.recurrenceSeriesId ?: lesson.id
         val previousStart = lesson.scheduledStart
         val previousEnd = lesson.scheduledEnd
@@ -84,13 +91,12 @@ class ScheduledLessonRescheduleService(
             sourceId = sourceId,
             lessonTeacherUserId = requireNotNull(lesson.teacherUserId),
             actorUserId = actorUserId,
-            allowNewScheduleDelegations = authentication.isScheduleAdmin(),
+            allowNewScheduleDelegations = admin,
             auditAction = SCHEDULE_UPDATE_AUDIT,
         )
 
-        return scheduledLessonStore.get(authentication, lessonId).also { updated ->
-            eventPublisher.publishEvent(LessonChangedEvent(updated))
-        }
+        val result = scheduledLessonStore.publishChange(lessonId)
+        return result.copy(canExtend = result.status == MetaData.LessonStatuses.IN_PROGRESS && result.accessAllowed)
     }
 
     private fun com.playsay.gateway.entity.LessonEntity.isInsideAccessWindow(now: Instant): Boolean =

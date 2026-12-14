@@ -1,3 +1,5 @@
+import { ApiError } from "../../../shared/api/errors";
+import { McpSetup } from "./McpSetup";
 import { useEffect, useState } from "react";
 import type { McpConnection } from "../../../generated/playsay-api";
 import { useAppTranslation } from "../../../shared/i18n";
@@ -8,13 +10,19 @@ import { Button } from "../../../components/ui/button";
 const connections = "/api/mcp-workspace/connections";
 export function McpConnections() {
   const { t } = useAppTranslation();
+  const [enabled, setEnabled] = useState(false);
   const [rows, setRows] = useState<McpConnection[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   useEffect(() => {
     const signal = new AbortController();
     void apiJson<McpConnection[]>(connections, { method: "GET", signal: signal.signal, cache: "no-store" }, authConfig)
-      .then(setRows).catch(() => { if (!signal.signal.aborted) setError(true); });
+      .then(data => { setRows(data); setEnabled(true); })
+      .catch(reason => {
+        if (signal.signal.aborted || (reason instanceof ApiError && reason.status === 404)) return;
+        setEnabled(true);
+        setError(true);
+      });
     return () => signal.abort();
   }, []);
   async function toggle(row: McpConnection) {
@@ -27,8 +35,9 @@ export function McpConnections() {
       setRows(current => current.map(item => item.id === row.id ? updated : item));
     } catch { setError(true); } finally { setBusy(false); }
   }
-  if (!rows.length && !error) return null;
-  return <section className="my-4 grid gap-3 rounded-xl border bg-white p-5">
+  if (!enabled) return null;
+  if (!rows.length) return <><McpSetup />{error && <p role="alert">{t("mcp.failed")}</p>}</>;
+  return <><McpSetup /><section className="my-4 grid gap-3 rounded-xl border bg-white p-5">
     <h2 className="text-lg font-bold">{t("mcp.auto")}</h2>
     <p>{t("mcp.audience")}</p>
     {rows.map(row => <label key={row.id} className="flex items-center gap-3 break-all">
@@ -36,7 +45,7 @@ export function McpConnections() {
       {row.label} · {row.id.slice(0, 8)}
     </label>)}
     {error && <p role="alert">{t("mcp.failed")}</p>}
-  </section>;
+  </section></>;
 }
 
 type Plan = { title: string; minutes: number; total: number; difference: number; steps: { label?: string; minutes: number; unavailable?: boolean }[] };

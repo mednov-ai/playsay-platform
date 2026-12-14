@@ -11,6 +11,19 @@ import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
 
 interface LessonRepo : JpaRepository<LessonEntity, UUID> {
+    @Query("select l.teacherUserId from LessonEntity l where l.id = :id")
+    fun scheduleTeacher(id: UUID): UUID?
+
+    @Query("""
+        select l from LessonEntity l
+         where l.status in ('SCHEDULED', 'IN_PROGRESS')
+           and l.scheduledStart < :until and l.scheduledEnd > :fromTime
+           and (l.teacherUserId in :users or exists (
+               select p.id from LessonParticipantEntity p where p.lessonId = l.id and p.studentUserId in :users))
+         order by l.scheduledStart
+    """)
+    fun scheduleOverlaps(users: Set<UUID>, fromTime: Instant, until: Instant): List<LessonEntity>
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
         select l from LessonEntity l where l.teacherUserId = :userId

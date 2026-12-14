@@ -156,7 +156,7 @@ private fun ScheduledLessonRecurrenceRequest.validated(
     )
 }
 
-internal fun ValidatedScheduledLessonRequest.occurrences(): List<ScheduledLessonOccurrence> {
+internal fun ValidatedScheduledLessonRequest.occurrences(strictZone: Boolean = false): List<ScheduledLessonOccurrence> {
     val recurrence = recurrence ?: return listOf(ScheduledLessonOccurrence(scheduledStart, scheduledEnd))
     val start = requireNotNull(scheduledStart)
     val end = requireNotNull(scheduledEnd)
@@ -173,7 +173,11 @@ internal fun ValidatedScheduledLessonRequest.occurrences(): List<ScheduledLesson
 
     while (occurrences.size < targetCount) {
         if (date.dayOfWeek in recurrence.weekdays) {
-            val candidateStart = date.atTime(recurrence.weekdayTimes[date.dayOfWeek] ?: localStartTime).atZone(recurrence.timeZone).toInstant()
+            val local = date.atTime(recurrence.weekdayTimes[date.dayOfWeek] ?: localStartTime)
+            if (strictZone && recurrence.timeZone.rules.getValidOffsets(local).size != 1) {
+                throw DateTimeException("Ambiguous or missing recurrence time")
+            }
+            val candidateStart = local.atZone(recurrence.timeZone).toInstant()
             if (!candidateStart.isBefore(start)) {
                 occurrences += ScheduledLessonOccurrence(
                     scheduledStart = candidateStart,

@@ -182,6 +182,32 @@ class ScheduledLessonLiveKitControllerTest : ScheduledLessonControllerTestFixtur
                 participantSubjects = listOf("student-1"),
             ),
         ).body!!
+        val tooLate = scheduleController.create(
+            teacher,
+            ScheduledLessonRequest(
+                scheduledStart = now.minusSeconds(56 * 60),
+                scheduledEnd = now.minusSeconds(11 * 60),
+                participantSubjects = listOf("student-1"),
+            ),
+        ).body!!
+
+        assertFailsWith<ResponseStatusException> { scheduleController.start(teacher, tooEarly.id) }
+            .also { error -> assertEquals(HttpStatus.CONFLICT, error.statusCode) }
+        assertFailsWith<ResponseStatusException> { scheduleController.start(teacher, tooLate.id) }
+            .also { error -> assertEquals(HttpStatus.CONFLICT, error.statusCode) }
+
+        assertFailsWith<ResponseStatusException> {
+            liveKitRoomController.createToken(teacher, tooEarly.id)
+        }.also { error -> assertEquals(HttpStatus.CONFLICT, error.statusCode) }
+        assertFailsWith<ResponseStatusException> {
+            liveKitRoomController.createToken(student, tooEarly.id)
+        }.also { error -> assertEquals(HttpStatus.NOT_FOUND, error.statusCode) }
+        assertFailsWith<ResponseStatusException> {
+            liveKitRoomController.createToken(student, tooLate.id)
+        }.also { error -> assertEquals(HttpStatus.NOT_FOUND, error.statusCode) }
+        scheduleController.delete(teacher, tooEarly.id)
+        scheduleController.delete(teacher, tooLate.id)
+
         val justOpen = scheduleController.create(
             teacher,
             ScheduledLessonRequest(
@@ -198,33 +224,10 @@ class ScheduledLessonLiveKitControllerTest : ScheduledLessonControllerTestFixtur
                 participantSubjects = listOf("student-1"),
             ),
         ).body!!
-        val tooLate = scheduleController.create(
-            teacher,
-            ScheduledLessonRequest(
-                scheduledStart = now.minusSeconds(56 * 60),
-                scheduledEnd = now.minusSeconds(11 * 60),
-                participantSubjects = listOf("student-1"),
-            ),
-        ).body!!
-
-        assertFailsWith<ResponseStatusException> { scheduleController.start(teacher, tooEarly.id) }
-            .also { error -> assertEquals(HttpStatus.CONFLICT, error.statusCode) }
         scheduleController.start(teacher, justOpen.id)
         scheduleController.start(teacher, stillOpenAfterEnd.id)
-        assertFailsWith<ResponseStatusException> { scheduleController.start(teacher, tooLate.id) }
-            .also { error -> assertEquals(HttpStatus.CONFLICT, error.statusCode) }
-
-        assertFailsWith<ResponseStatusException> {
-            liveKitRoomController.createToken(teacher, tooEarly.id)
-        }.also { error -> assertEquals(HttpStatus.CONFLICT, error.statusCode) }
-        assertFailsWith<ResponseStatusException> {
-            liveKitRoomController.createToken(student, tooEarly.id)
-        }.also { error -> assertEquals(HttpStatus.NOT_FOUND, error.statusCode) }
         assertEquals("lesson-${justOpen.id}", liveKitRoomController.createToken(student, justOpen.id).roomName)
         assertEquals("lesson-${stillOpenAfterEnd.id}", liveKitRoomController.createToken(student, stillOpenAfterEnd.id).roomName)
-        assertFailsWith<ResponseStatusException> {
-            liveKitRoomController.createToken(student, tooLate.id)
-        }.also { error -> assertEquals(HttpStatus.NOT_FOUND, error.statusCode) }
     }
 
     @Test

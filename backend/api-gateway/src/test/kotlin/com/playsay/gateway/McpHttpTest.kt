@@ -64,6 +64,15 @@ class McpHttpTest {
                 "search_games", "get_game_source", "list_game_templates"),
             tools.map { it.path("name").asText() }.toSet(),
         )
+        assertEquals(403, send("tools/call", """{"name":"schedule_lessons"}""").statusCode())
+        for ((scope, tool) in mapOf("read" to "find_available_slots", "create" to "schedule_lessons",
+            "reschedule" to "reschedule_lessons", "cancel" to "cancel_lessons")) {
+            Mockito.doReturn(claims.copy(scopes = setOf("schedule:$scope"))).`when`(client).verify(bearer)
+            val allowed = mapper.readTree(send("tools/list").body()).path("result").path("tools").map { it.path("name").asText() }
+            assertEquals(if (scope == "read") setOf(tool) else setOf(tool, "preview_schedule_change"), allowed.toSet())
+            if (scope != "create") assertEquals(403, send("tools/call",
+                """{"name":"preview_schedule_change","arguments":{"action":"create","zone":"UTC"}}""").statusCode())
+        }
         assertEquals(403,send("tools/call","""{"name":"publish_game"}""").statusCode())
         assertEquals(403, send("tools/call", """{"name":"classify_material"}""").statusCode())
         Mockito.doReturn(claims.copy(scopes = setOf(CATALOG, ORGANIZE))).`when`(client).verify(bearer)

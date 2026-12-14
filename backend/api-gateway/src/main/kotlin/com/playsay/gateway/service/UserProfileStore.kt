@@ -194,7 +194,7 @@ class UserProfileStore(
             profiles.map { profile -> profile.toResponse(studentsByUserId[profile.id]) }
         }
 
-    private fun appUserIdsVisibleToTeacher(teacherUserId: UUID): List<UUID> =
+    internal fun appUserIdsVisibleToTeacher(teacherUserId: UUID): List<UUID> =
         (
             userRepo.findByManagedByTeacherUserIdOrderByDisplayNameAscUsernameAsc(teacherUserId).map(AppUserEntity::id) +
                 delegationRepo.findActiveStudentIds(teacherUserId, Instant.now(clock))

@@ -14,7 +14,7 @@ class McpContractsTest {
     private val templates=McpTemplates(mapper)
 
     @Test fun toolContracts() {
-        assertEquals(36,McpTools.all.size)
+        assertEquals(41,McpTools.all.size)
         McpTools.all.values.forEach { tool ->
             val schema=mapper.valueToTree<JsonNode>(tool.descriptor()).path("inputSchema")
             assertFalse(schema.path("additionalProperties").asBoolean())

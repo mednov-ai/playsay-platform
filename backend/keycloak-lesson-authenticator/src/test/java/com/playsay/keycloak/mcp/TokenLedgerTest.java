@@ -39,6 +39,18 @@ class TokenLedgerTest {
             assertEquals(scopes, ledger().verify(result.secret()).scopes());
         }
     }
+    @Test void scheduleRightsAreIndependentAndNeverAddedOnRotation() throws Exception {
+        for (var scope : List.of("catalog:read", "schedule:read", "schedule:create", "schedule:reschedule", "schedule:cancel")) {
+            var cmd = new TokenLedger.Command("teacher", "admin", UUID.randomUUID(), null, 1, "School", Set.of(scope), null);
+            var result = (TokenLedger.Result) ledger().manage("issue", cmd);
+            db.commit();
+            assertEquals(Set.of(scope), ledger().verify(result.secret()).scopes());
+            var replacement = (TokenLedger.Result) ledger().manage("rotate", command(result.item().id()));
+            db.commit();
+            assertEquals(Set.of(scope), ledger().verify(replacement.secret()).scopes());
+        }
+    }
+
     @Test void issuerScopeAndYear() throws Exception {
         var cmd=command(null);
         var issued=(TokenLedger.Result)ledger().manage("issue",cmd);

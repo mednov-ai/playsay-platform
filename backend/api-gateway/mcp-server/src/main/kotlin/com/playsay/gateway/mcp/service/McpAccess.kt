@@ -32,7 +32,7 @@ class McpAccess(
     fun connections(auth: JwtAuthenticationToken): List<McpTokenInfo> {
         owner(auth)
         val subject=auth.token.subject ?: deny()
-        if (!client.enabled) return emptyList()
+        if (!client.enabled) deny(HttpStatus.NOT_FOUND)
         return client.list(InternalMcpCommand(subject=subject,actor=subject)).filter {
             it.status=="ACTIVE" && it.scopes.containsAll(setOf(PUBLISH,DRAFT))
         }

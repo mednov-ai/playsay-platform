@@ -19,7 +19,10 @@ class ScheduledLessonAuthorizationService(
     fun canManageLesson(authentication: JwtAuthenticationToken, lessonId: UUID): Boolean {
         if (authentication.authorities.any { it.authority == MetaData.Authorities.ADMIN }) return true
         if (authentication.authorities.none { it.authority == MetaData.Authorities.TEACHER }) return false
-        val actorId = userProfileStore.currentUserId(authentication)
+        return canManageAs(userProfileStore.currentUserId(authentication), lessonId)
+    }
+
+    internal fun canManageAs(actorId: UUID, lessonId: UUID): Boolean {
         val lesson = lessonRepo.findById(lessonId).orElse(null) ?: return false
         if (lesson.teacherUserId == actorId) return true
         val studentIds = lessonParticipantRepo.findByLessonId(lessonId).map { it.studentUserId }

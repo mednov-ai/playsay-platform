@@ -30,6 +30,7 @@ class NearTermSchedulingControllerTest : ScheduledLessonControllerTestFixture() 
             assertEquals("SCHEDULED", created.status)
             assertEquals(start, scheduleController.get(teacher, created.id).scheduledStart)
             assertTrue(scheduleController.list(student).any { it.id == created.id })
+            scheduleController.delete(teacher, created.id)
         }
         val later = scheduleController.create(teacher, ScheduledLessonRequest(
             scheduledStart = now.plusSeconds(3600), scheduledEnd = now.plusSeconds(6300),

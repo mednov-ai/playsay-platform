@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional
 @Component
 @Suppress("LongParameterList")
 class ScheduledLessonStore(
+    private val availability: ScheduleAvailability,
     private val lessonRepo: LessonRepo,
     private val lessonParticipantRepo: LessonParticipantRepo,
     private val lessonTemplateRepo: LessonTemplateRepo,
@@ -68,9 +69,19 @@ class ScheduledLessonStore(
         val values = request.validated()
         requireCreateStatus(values.status)
         validateLessonTemplate(values.lessonTemplateId)
-        validateMaterialId(authentication, values.materialId)
-        values.participantAssignments.forEach { assignment -> validateMaterialId(authentication, assignment.materialId) }
+        validateMaterialId(authentication, values.materialId, teacherUserId)
+        values.participantAssignments.forEach { assignment -> validateMaterialId(authentication, assignment.materialId, teacherUserId) }
+        return createForTeacher(teacherUserId, request, authentication.isScheduleAdmin()).first()
+    }
+
+    @Transactional
+    internal fun createForTeacher(
+        teacherUserId: UUID, request: ScheduledLessonRequest, admin: Boolean,
+    ): List<ScheduledLessonResponse> {
+        val values = request.validated()
         val participants = participants(values.participantSubjects)
+        val roster = participants.map { it.userId }.toSet() + teacherUserId
+        availability.lock(roster)
         val materialAssignments = participantMaterialAssignments(values, participants)
         val guestSettings = LessonGuestSettingsPolicy.validate(request.guestAccess ?: LessonGuestSettingsRequest(false), values.type, participants.size)
         val now = clock.instant()
@@ -80,8 +91,9 @@ class ScheduledLessonStore(
         val lessonIds = occurrences.map { UUID.randomUUID() }
         val sourceId = recurrenceSeriesId ?: lessonIds.first()
         if (values.status != MetaData.LessonStatuses.CANCELLED) {
+            availability.check(roster, occurrences)
             studentAccessService.prepare(
-                authentication = authentication,
+                allowDelegation = admin,
                 actorUserId = teacherUserId,
                 lessonTeacherUserId = teacherUserId,
                 studentUserIds = participants.map(ScheduledParticipant::userId),
@@ -127,13 +139,13 @@ class ScheduledLessonStore(
             sourceId = sourceId,
             lessonTeacherUserId = teacherUserId,
             actorUserId = teacherUserId,
-            allowNewScheduleDelegations = authentication.isScheduleAdmin(),
+            allowNewScheduleDelegations = admin,
             auditAction = SCHEDULE_CREATE_AUDIT,
         )
         val createdLessons = lessonIds.map { id -> requireNotNull(lessonRepo.findScheduleRowById(id)).withParticipants() }
 
         createdLessons.forEach { created -> eventPublisher.publishEvent(LessonChangedEvent(created)) }
-        return createdLessons.first()
+        return createdLessons
     }
 
     @Transactional
@@ -143,16 +155,19 @@ class ScheduledLessonStore(
         request: ScheduledLessonRequest,
     ): ScheduledLessonResponse {
         authentication.requireScheduleManager()
-        val lesson = lessonRepo.lockById(lessonId)
-            ?: throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.SCHEDULED_LESSON_NOT_FOUND)
-        requireLessonManagement(authentication, lessonId)
         val actorUserId = userProfileStore.currentUserId(authentication)
         val values = request.validated(allowRecurrence = false)
+        val participants = participants(values.participantSubjects)
+        val target = participants.map { it.userId }.toSet()
+        val lesson = availability.lockLesson(lessonId, target)
+        requireLessonManagement(authentication, lessonId, actorUserId)
         requireUpdateStatus(lesson.status, values.status)
         validateLessonTemplate(values.lessonTemplateId)
-        validateMaterialId(authentication, values.materialId)
-        values.participantAssignments.forEach { assignment -> validateMaterialId(authentication, assignment.materialId) }
-        val participants = participants(values.participantSubjects)
+        validateMaterialId(authentication, values.materialId, actorUserId)
+        values.participantAssignments.forEach { assignment -> validateMaterialId(authentication, assignment.materialId, actorUserId) }
+        if (values.status in setOf("SCHEDULED", "IN_PROGRESS")) {
+            availability.check(target + requireNotNull(lesson.teacherUserId), values.occurrences(), setOf(lessonId))
+        }
         val materialAssignments = participantMaterialAssignments(values, participants)
         val sourceId = lesson.recurrenceSeriesId ?: lesson.id
         if (values.status != MetaData.LessonStatuses.CANCELLED) {
@@ -161,7 +176,7 @@ class ScheduledLessonStore(
                 .mapNotNull { sourceLesson -> sourceLesson.scheduledEnd ?: sourceLesson.scheduledStart } +
                 listOfNotNull(values.scheduledEnd ?: values.scheduledStart)).maxOrNull()
             studentAccessService.prepare(
-                authentication = authentication,
+                allowDelegation = authentication.isScheduleAdmin(),
                 actorUserId = actorUserId,
                 lessonTeacherUserId = requireNotNull(lesson.teacherUserId),
                 studentUserIds = participants.map(ScheduledParticipant::userId),
@@ -221,10 +236,9 @@ class ScheduledLessonStore(
     @Transactional
     fun delete(authentication: JwtAuthenticationToken, lessonId: UUID) {
         authentication.requireScheduleManager()
-        requireLessonManagement(authentication, lessonId)
-        val lesson = lessonRepo.lockById(lessonId)
-            ?: throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.SCHEDULED_LESSON_NOT_FOUND)
         val actorUserId = userProfileStore.currentUserId(authentication)
+        val lesson = availability.lockLesson(lessonId)
+        requireLessonManagement(authentication, lessonId, actorUserId)
         val sourceId = lesson.recurrenceSeriesId ?: lesson.id
         val lessonTeacherUserId = requireNotNull(lesson.teacherUserId)
         lessonEmailReminderRepo.deleteByLessonId(lessonId)
@@ -244,9 +258,9 @@ class ScheduledLessonStore(
     @Transactional
     fun complete(authentication: JwtAuthenticationToken, lessonId: UUID): ScheduledLessonResponse {
         authentication.requireScheduleManager()
-        val lesson = lessonRepo.lockById(lessonId)
-            ?: throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.SCHEDULED_LESSON_NOT_FOUND)
-        requireLessonManagement(authentication, lessonId)
+        val actorUserId = userProfileStore.currentUserId(authentication)
+        val lesson = availability.lockLesson(lessonId)
+        requireLessonManagement(authentication, lessonId, actorUserId)
         val now = clock.instant()
         lesson.accessRevision = Math.incrementExact(lesson.accessRevision)
         lesson.status = MetaData.LessonStatuses.COMPLETED
@@ -297,6 +311,22 @@ class ScheduledLessonStore(
         return map { lesson -> lesson.toResponse(participantsByLesson[lesson.id].orEmpty(), now) }
     }
 
+    internal fun cancelChecked(lesson: LessonEntity, owner: UUID) {
+        requireUpdateStatus(lesson.status, MetaData.LessonStatuses.CANCELLED)
+        lesson.status = MetaData.LessonStatuses.CANCELLED
+        lesson.accessRevision = Math.incrementExact(lesson.accessRevision)
+        lesson.updatedAt = clock.instant()
+        lessonRepo.saveAndFlush(lesson)
+        lessonReminderService.cancelPendingReminders(lesson.id)
+        studentAccessService.synchronize(lesson.recurrenceSeriesId ?: lesson.id, owner, owner, false, SCHEDULE_UPDATE_AUDIT)
+        publishChange(lesson.id)
+    }
+
+    internal fun publishChange(id: UUID): ScheduledLessonResponse =
+        requireNotNull(lessonRepo.findScheduleRowById(id)).withParticipants().also {
+            eventPublisher.publishEvent(LessonChangedEvent(it))
+        }
+
     private fun ScheduledLessonRow.withParticipants(): ScheduledLessonResponse =
         toResponse(participantsFor(listOf(id)), clock.instant())
 
@@ -328,52 +358,12 @@ class ScheduledLessonStore(
         return cleanedSubjects.map { subject -> ScheduledParticipant(subject = subject, userId = requireNotNull(users[subject])) }
     }
 
-    private fun requireLessonManagement(authentication: JwtAuthenticationToken, lessonId: UUID) {
-        if (!authorizationService.canManageLesson(authentication, lessonId)) {
+    private fun requireLessonManagement(
+        authentication: JwtAuthenticationToken, lessonId: UUID, actor: UUID = userProfileStore.currentUserId(authentication),
+    ) {
+        if (!authentication.isScheduleAdmin() && !authorizationService.canManageAs(actor, lessonId)) {
             throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.SCHEDULED_LESSON_NOT_FOUND)
         }
-    }
-
-    private fun participantMaterialAssignments(
-        values: ValidatedScheduledLessonRequest,
-        participants: List<ScheduledParticipant>,
-    ): Map<String, UUID> {
-        if (values.workMode == MetaData.LessonWorkModes.SHARED) {
-            if (values.participantAssignments.isNotEmpty()) {
-                throw ProjectResponseException.localized(HttpStatus.BAD_REQUEST, MetaData.ErrorCodes.FIELD_REQUIRED, "workMode=PARALLEL")
-            }
-            return emptyMap()
-        }
-
-        val participantSubjects = participants.map { participant -> participant.subject }.toSet()
-        if (participantSubjects.size < 2) {
-            throw ProjectResponseException.localized(HttpStatus.BAD_REQUEST, MetaData.ErrorCodes.FIELD_REQUIRED, "participantSubjects")
-        }
-
-        if (values.participantAssignments.isEmpty()) {
-            val materialId = values.materialId
-                ?: throw ProjectResponseException.localized(HttpStatus.BAD_REQUEST, MetaData.ErrorCodes.FIELD_REQUIRED, "participantAssignments")
-            return participantSubjects.associateWith { materialId }
-        }
-
-        val assigned = linkedMapOf<String, UUID>()
-        values.participantAssignments.forEach { assignment ->
-            assignment.participantSubjects.forEach { subject ->
-                if (subject !in participantSubjects) {
-                    throw ProjectResponseException.localized(HttpStatus.BAD_REQUEST, MetaData.ErrorCodes.UNKNOWN_PARTICIPANT_SUBJECT, subject)
-                }
-                if (assigned.putIfAbsent(subject, assignment.materialId) != null) {
-                    throw ProjectResponseException.localized(HttpStatus.BAD_REQUEST, MetaData.ErrorCodes.FIELD_REQUIRED, "participantAssignments")
-                }
-            }
-        }
-
-        val missing = participantSubjects.firstOrNull { subject -> subject !in assigned }
-        if (missing != null) {
-            throw ProjectResponseException.localized(HttpStatus.BAD_REQUEST, MetaData.ErrorCodes.FIELD_REQUIRED, "participantAssignments:$missing")
-        }
-
-        return assigned
     }
 
     private fun replaceParticipants(
@@ -407,7 +397,7 @@ class ScheduledLessonStore(
         }
     }
 
-    private fun validateMaterialId(authentication: JwtAuthenticationToken, materialId: UUID?) {
+    private fun validateMaterialId(authentication: JwtAuthenticationToken, materialId: UUID?, actor: UUID) {
         if (materialId == null) {
             return
         }
@@ -416,7 +406,7 @@ class ScheduledLessonStore(
         } else {
             lessonMaterialRepo.countVisibleActiveForUser(
                 materialId = materialId,
-                currentUserId = userProfileStore.currentUserId(authentication),
+                currentUserId = actor,
                 archivedStatus = MetaData.MaterialStatuses.ARCHIVED,
                 publicVisibility = MetaData.MaterialVisibility.PUBLIC,
                 publishedStatus = MetaData.MaterialStatuses.PUBLISHED,

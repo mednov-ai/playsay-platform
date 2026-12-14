@@ -95,3 +95,69 @@ it("renders draft markup only as private text", async () => {
   expect(await screen.findByText("<img src=untrusted>")).toBeVisible();
   expect(screen.queryByRole("img")).toBeNull();
 });
+
+it.each(["ru", "en", "de", "fr"])("offers four independent scheduling rights in %s", async locale => {
+  await i18n.changeLanguage(locale);
+  api.mockResolvedValue([]);
+  render(<McpTokens name="Test" subject="teacher" />);
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("mcp.title") }));
+  const schedule = (await screen.findAllByRole("checkbox")).filter(el => (el as HTMLInputElement).value.startsWith("schedule:"));
+  expect(schedule).toHaveLength(4);
+  for (const checkbox of schedule) {
+    expect(checkbox).not.toBeChecked();
+    expect(checkbox).toBeEnabled();
+    fireEvent.click(checkbox);
+    expect(schedule.filter(el => (el as HTMLInputElement).checked)).toEqual([checkbox]);
+    fireEvent.click(checkbox);
+  }
+});
+
+it.each(["empty", "error", "disabled"])("teacher guide with %s connections", async state => {
+  await i18n.changeLanguage("ru");
+  if (state === "empty") api.mockResolvedValue([]);
+  else api.mockRejectedValue(new ApiError(state === "disabled" ? 404 : 503, "ERROR", ""));
+  render(<McpConnections />);
+  if (state === "disabled") {
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(i18n.t("mcp.setup"))).toBeNull();
+  } else {
+    expect(await screen.findByText(i18n.t("mcp.setup"))).toBeVisible();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  }
+});
+
+it("reports an interrupted issue and clears the old form before retry", async () => {
+  await i18n.changeLanguage("ru");
+  api.mockResolvedValueOnce([]).mockRejectedValueOnce(new ApiError(503, "ERROR", "")).mockResolvedValue([]);
+  render(<McpTokens name="Test" subject="teacher" />);
+  const button = (key: "title" | "issue" | "close") => screen.getByRole("button", { name: i18n.t(`mcp.${key}`) });
+  fireEvent.click(button("title"));
+  await waitFor(() => expect(button("issue")).toBeEnabled());
+  fireEvent.change(screen.getByLabelText(i18n.t("mcp.name")), { target: { value: "Terminal" } });
+  fireEvent.click(button("issue"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(i18n.t("mcp.failed"));
+  expect(button("issue")).toBeDisabled();
+  fireEvent.click(button("close"));
+  fireEvent.click(button("title"));
+  await waitFor(() => expect(button("issue")).toBeEnabled());
+  expect(screen.getByLabelText(i18n.t("mcp.name"))).toHaveValue("");
+  expect(api).toHaveBeenCalledTimes(3);
+});
+
+it("requires confirmation to rotate and never displays the replacement twice", async () => {
+  await i18n.changeLanguage("ru");
+  api.mockResolvedValueOnce([row]).mockResolvedValueOnce({ secret: "replacement-test-value" }).mockResolvedValue([row]);
+  render(<McpTokens name="Test" subject="teacher" />);
+  const button = (key: "title" | "rotate" | "confirm" | "close") => screen.getByRole("button", { name: i18n.t(`mcp.${key}`) });
+  fireEvent.click(button("title"));
+  await waitFor(() => expect(button("rotate")).toBeEnabled());
+  fireEvent.click(button("rotate"));
+  expect(api).toHaveBeenCalledTimes(1);
+  fireEvent.click(button("confirm"));
+  expect(await screen.findByText("replacement-test-value")).toBeVisible();
+  expect(api.mock.calls[1][0]).toContain("/rotate");
+  fireEvent.click(button("close"));
+  fireEvent.click(button("title"));
+  await waitFor(() => expect(button("rotate")).toBeEnabled());
+  expect(screen.queryByText("replacement-test-value")).toBeNull();
+});

@@ -84,7 +84,7 @@ internal class McpRpcService(
             "initialize" -> success(id, initialize(params))
             "ping" -> success(id, emptyMap<String, Any>())
             "tools/list" -> success(id, mapOf("tools" to McpTools.all.values
-                .filter { actor.identity.scopes.containsAll(it.permissions) }.map { it.descriptor() }))
+                .filter { it.allowed(actor.identity.scopes) }.map { it.descriptor() }))
             "tools/call" -> call(id, params, actor, raw)
             else -> error(id, -32601, "Method not found")
         }
@@ -98,7 +98,7 @@ internal class McpRpcService(
 
     private fun call(id: JsonNode, params: JsonNode, actor: McpTeacher, raw: String): ResponseEntity<Any> {
         val tool = McpTools.all[params.text("name")] ?: return error(id, -32602, "Unknown tool")
-        if (!actor.identity.scopes.containsAll(tool.permissions)) return respond(403)
+        if (!tool.allowed(actor.identity.scopes)) return respond(403)
         if (tool.name == "test_game_sync" && limited("tests:" + actor.owner, 5)) return respond(429)
         val args = params.get("arguments") ?: mapper.createObjectNode()
         val result = try {
@@ -107,7 +107,7 @@ internal class McpRpcService(
             else envelope(mapOf("data" to value, "untrusted" to true), false)
         } catch (e: ToolProblem) {
             metrics.counter("playsay.mcp.tool.errors", "reason", e.code).increment()
-            envelope(mapOf("code" to e.code, "field" to e.field), true)
+            envelope(mapOf("code" to e.code, "field" to e.field, "details" to e.details), true)
         } catch (e: ResponseStatusException) {
             return respond(e.statusCode.value())
         } catch (_: Exception) {

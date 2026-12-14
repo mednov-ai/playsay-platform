@@ -7,6 +7,9 @@ import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Query
 
 interface LessonParticipantRepo : JpaRepository<LessonParticipantEntity, UUID> {
+    @Query("select p.studentUserId from LessonParticipantEntity p where p.lessonId = :lessonId")
+    fun scheduleStudents(lessonId: UUID): List<UUID>
+
     fun deleteByLessonId(lessonId: UUID): Long
 
     fun findByLessonId(lessonId: UUID): List<LessonParticipantEntity>

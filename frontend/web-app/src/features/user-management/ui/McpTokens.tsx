@@ -5,10 +5,13 @@ import { Button } from "../../../components/ui/button";
 import { useAppTranslation } from "../../../shared/i18n";
 import { apiJson } from "../../../shared/api/http";
 import { authConfig } from "../../../shared/api/auth";
+import { setupFor } from "./McpSetup";
 import { ApiError } from "../../../shared/api/errors";
 
 const rights = {
   "catalog:read": "scopeCatalog", "catalog:organize": "scopeOrganize", "catalog:images": "scopeImages", "context:read": "scopeContext", "drafts:write": "scopeDrafts",
+  "schedule:read": "scopeWindows", "schedule:create": "scopeCreate",
+  "schedule:reschedule": "scopeMove", "schedule:cancel": "scopeCancel",
   "games:publish": "scopePublish", "lessons:assign": "scopeAssign",
 } as const;
 type Scope = keyof typeof rights;
@@ -40,6 +43,7 @@ function McpRights() {
 
 export function McpTokens({ subject, name }: { subject: string; name: string }) {
   const { t, i18n } = useAppTranslation();
+  const endpoint = typeof window === "undefined" ? null : setupFor(window.location.origin, "codex")?.url;
   const dialog = useRef<HTMLDialogElement>(null);
   const [formKey, setFormKey] = useState(0);
   const [list, setList] = useState<Info[]>([]);
@@ -87,7 +91,7 @@ export function McpTokens({ subject, name }: { subject: string; name: string }) 
       <div className="grid gap-4 break-words">
         <h2 className="text-xl font-extrabold">{t("mcp.title")}</h2>
         <p>{t("mcp.teacher")} · {name}</p>
-        <div className="break-all text-sm">{t("mcp.endpoint")} · {typeof window === "undefined" ? "" : window.location.origin}/api/mcp</div>
+        {endpoint && <div className="break-all text-sm">{t("mcp.endpoint")} · {endpoint}</div>}
         {notice && <p role="alert">{t(`mcp.${notice}`)}</p>}
         {busy && <p role="status">{t("mcp.busy")}</p>}
         {secret ? <div className="grid min-w-0 gap-3">

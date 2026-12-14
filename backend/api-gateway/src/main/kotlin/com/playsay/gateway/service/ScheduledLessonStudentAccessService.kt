@@ -18,7 +18,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
 import org.springframework.http.HttpStatus
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 import org.springframework.stereotype.Service
 
 @Service
@@ -33,7 +32,7 @@ class ScheduledLessonStudentAccessService(
     private val clock: Clock,
 ) {
     fun prepare(
-        authentication: JwtAuthenticationToken,
+        allowDelegation: Boolean,
         actorUserId: UUID,
         lessonTeacherUserId: UUID,
         studentUserIds: Collection<UUID>,
@@ -77,7 +76,7 @@ class ScheduledLessonStudentAccessService(
                 coveringAccess(primaryTeacherUserId, lessonTeacherUserId, student.id, now, accessEndsAt, null)
             }
             if (uncovered.isEmpty()) return@forEach
-            if (!authentication.isAdmin()) {
+            if (!allowDelegation) {
                 throw ProjectResponseException.localized(HttpStatus.FORBIDDEN, MetaData.ErrorCodes.STUDENT_ACCESS_DENIED)
             }
 
@@ -304,9 +303,6 @@ class ScheduledLessonStudentAccessService(
             ),
         )
     }
-
-    private fun JwtAuthenticationToken.isAdmin(): Boolean =
-        authorities.any { authority -> authority.authority == MetaData.Authorities.ADMIN }
 
     private fun String?.hasStoredRole(role: String): Boolean =
         this?.split(',')?.any { storedRole -> storedRole.trim() == role } == true

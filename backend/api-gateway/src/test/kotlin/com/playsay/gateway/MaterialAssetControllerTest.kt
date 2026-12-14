@@ -256,6 +256,7 @@ class MaterialAssetControllerTest : MaterialControllerTestFixture() {
         }
         assertEquals(HttpStatus.BAD_REQUEST, oversizedError.statusCode)
 
+        scheduleController.complete(teacher, sharedLesson.id)
         val parallelMaterial = materialCrudController.create(
             teacher,
             LessonMaterialRequest(title = "Parallel live material", status = "PUBLISHED"),
@@ -704,6 +705,7 @@ class MaterialAssetControllerTest : MaterialControllerTestFixture() {
         assertEquals(HttpStatus.PAYLOAD_TOO_LARGE, oversized.statusCode)
         assertEquals(HttpStatus.FORBIDDEN, studentError.statusCode)
 
+        scheduleController.complete(teacher, sharedLesson.id)
         val parallelMaterial = materialCrudController.create(
             teacher,
             LessonMaterialRequest(title = "Parallel game", status = "PUBLISHED"),

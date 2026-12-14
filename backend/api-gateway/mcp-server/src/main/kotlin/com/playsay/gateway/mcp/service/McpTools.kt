@@ -20,11 +20,14 @@ internal data class Tool(
     val write: Boolean, val extra: Set<String> = emptySet(),
 ) {
     val permissions = extra + scope
+    fun allowed(scopes: Set<String>) = if (name == "preview_schedule_change")
+        scheduleWrites.values.any { "schedule:$it" in scopes } else scopes.containsAll(permissions)
+
     val parameters = fields + if (write) mapOf("commandId" to "uuid") else emptyMap()
     fun descriptor() = mapOf(
         "name" to name, "description" to description,
         "annotations" to mapOf("readOnlyHint" to !write, "idempotentHint" to true,
-            "destructiveHint" to (scope==PUBLISH || scope==ASSIGN || (scope==ORGANIZE && write)), "openWorldHint" to false),
+            "destructiveHint" to (name in scheduleWrites || scope==PUBLISH || scope==ASSIGN || (scope==ORGANIZE && write)), "openWorldHint" to false),
         "outputSchema" to mapOf("type" to "object", "required" to listOf("data","untrusted"),"properties" to mapOf("data" to emptyMap<String,Any>(),"untrusted" to mapOf("type" to "boolean"))),
         "inputSchema" to mapOf("type" to "object", "additionalProperties" to false,
             "required" to parameters.filterValues { !it.endsWith("?") }.keys.toList(),
@@ -67,7 +70,19 @@ internal object McpTools {
     private val target=mapOf("lessonId" to "uuid","studentId" to "uuid?","expectedAssignment" to "36")
     private val tags = mapOf("topic" to "120?", "grammar" to "120?", "skill" to "120?")
     private val reviewed = mapOf("materialId" to "uuid", "revision" to "64", "confirmed" to "boolean")
+    private val period = mapOf("zone" to "64", "from" to "32?", "until" to "32?")
+    private val confirmation = mapOf("previewId" to "uuid", "confirmed" to "boolean")
     val all=listOf(
+        Tool("find_available_slots", SCHEDULE_READ,
+            "Common openings. Use participants [{studentId: UUID}], IANA zone, local ISO yyyy-MM-ddTHH:mm from/until and minutes (10-180). Use {name} as a lookup hint only. Ask which returned alias/ID to use before retrying.",
+            period + mapOf("participants" to "array", "from" to "32", "until" to "32", "minutes" to "integer"), false),
+        Tool("preview_schedule_change", "schedule:create",
+            "Use {name} only for lookup. Ask which returned alias/ID to use first. Use IANA zone and local ISO yyyy-MM-ddTHH:mm. create: participants [{studentId}], start, minutes, optional recurrence {mode: WEEKLY_COUNT or WEEKLY_BY_WEEK,count,weekdays:[MONDAY,...],weekdayTimes:{MONDAY: HH:mm}}. reschedule: lessons [{lessonId,start,minutes}]. cancel: lessons [{lessonId}]. Optional from/until bound alternatives. Show ALL participants and old/new times and ask for explicit teacher confirmation.",
+            period + mapOf("action" to "16", "participants" to "array?", "start" to "32?", "minutes" to "integer?",
+                "recurrence" to "object?", "lessons" to "array?"), false),
+        Tool("schedule_lessons", "schedule:create", "Create only the exact preview explicitly confirmed by the teacher.", confirmation, true),
+        Tool("reschedule_lessons", "schedule:reschedule", "Move only the exact preview explicitly confirmed by the teacher.", confirmation, true),
+        Tool("cancel_lessons", "schedule:cancel", "Cancel only the exact preview explicitly confirmed by the teacher.", confirmation, true),
         Tool("get_game_sdk",CATALOG,"Get the current inline SDK, contract and limits.",emptyMap(),false),
         Tool("get_game_examples",CATALOG,"Get a minimal two-player game with test probes.",emptyMap(),false),
         Tool("get_material_schema",CATALOG,"Get worksheet and lesson step formats.",emptyMap(),false),

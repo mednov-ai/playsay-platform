@@ -35,6 +35,7 @@ import {
   type ExternalActivityState,
 } from "../model/externalActivityProtocol";
 import { createExternalActivityDiagnostics } from "../model/externalActivityDiagnostics";
+import { playExternalActivityAudioLocally } from "../model/externalActivityLocalAudio";
 
 // Worksheets are text: keep resolution under pressure and give constrained receivers a low layer.
 // Chrome slows the capture itself, and so the teacher's own picture, to the fastest active layer.
@@ -117,6 +118,7 @@ export function useExternalActivitySession({
   const [diagnosticFailures, setDiagnosticFailures] = useState(diagnosticsRef.current.failures);
   const activeRef = useRef<ExternalActivityState | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
+  const stopLocalAudioRef = useRef<(() => void) | null>(null);
   const extensionNonceRef = useRef<string | null>(null);
   const sendFrameAspectRef = useRef(false);
   const extensionTimerRef = useRef<number | null>(null);
@@ -331,6 +333,8 @@ export function useExternalActivitySession({
   const unpublishLocalStream = useCallback(async () => {
     const stream = localStreamRef.current;
     localStreamRef.current = null;
+    stopLocalAudioRef.current?.();
+    stopLocalAudioRef.current = null;
     setMediaStream(null);
     if (!stream) return;
     for (const track of stream.getTracks()) {
@@ -700,7 +704,11 @@ export function useExternalActivitySession({
               await unpublishLocalStream();
               return;
             }
-            if (audio) await room.localParticipant.publishTrack(audio, { name: externalActivityTrackName(current.sessionId, "audio"), source: Track.Source.ScreenShareAudio });
+            if (audio) {
+              await room.localParticipant.publishTrack(audio, { name: externalActivityTrackName(current.sessionId, "audio"), source: Track.Source.ScreenShareAudio });
+              stopLocalAudioRef.current?.();
+              stopLocalAudioRef.current = playExternalActivityAudioLocally(audio);
+            }
             if (!isCurrentExternalActivityCapture(
               generation,
               current.sessionId,

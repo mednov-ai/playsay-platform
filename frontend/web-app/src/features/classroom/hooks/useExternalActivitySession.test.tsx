@@ -506,6 +506,45 @@ describe("useExternalActivitySession", () => {
     }));
   });
 
+  it("lets the teacher hear the captured tab and stops that playback on return", async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(async () => undefined);
+    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    const videoTrack = { stop: vi.fn() } as unknown as MediaStreamTrack;
+    const audioTrack = { kind: "audio", stop: vi.fn() } as unknown as MediaStreamTrack;
+    const stream = {
+      getAudioTracks: () => [audioTrack],
+      getTracks: () => [videoTrack, audioTrack],
+      getVideoTracks: () => [videoTrack],
+    } as unknown as MediaStream;
+    vi.stubGlobal("navigator", { ...navigator, mediaDevices: { getUserMedia: vi.fn(async () => stream) } });
+    const { result } = renderHook(() => useExternalActivitySession({
+      blocks: [block],
+      enabled: true,
+      isHost: true,
+      participantColor: "#ff5c00",
+      participantName: "Teacher",
+    }));
+
+    act(() => result.current.open(block));
+    const sessionId = result.current.active!.sessionId;
+    act(() => dispatchExtensionEvent({ version: 1, type: "CAPTURE_READY", sessionId, streamId: "stream-1" }));
+
+    await waitFor(() => expect(result.current.active?.phase).toBe("ACTIVE"));
+    expect(room.localParticipant.publishTrack).toHaveBeenCalledWith(audioTrack, expect.objectContaining({
+      name: expect.stringContaining(sessionId),
+    }));
+    expect(play).toHaveBeenCalledTimes(1);
+    const playedElement = play.mock.contexts[0] as unknown as HTMLAudioElement;
+    expect((playedElement.srcObject as unknown as { tracks: MediaStreamTrack[] }).tracks).toEqual([audioTrack]);
+
+    act(() => result.current.returnToLesson());
+    await waitFor(() => expect(result.current.active).toBeNull());
+    expect(pause).toHaveBeenCalled();
+    expect(playedElement.srcObject).toBeNull();
+    play.mockRestore();
+    pause.mockRestore();
+  });
+
   it("publishes STOPPED before the final HOST_IDLE state", async () => {
     const { result } = renderHook(() => useExternalActivitySession({
       blocks: [block],

@@ -50,7 +50,7 @@ The manifest permissions are unchanged.
 2. Any lesson participant can open the activity launcher in a `SHARED` lesson.
 3. Honey School asks the teacher extension to open the provider in a new tab.
 4. The teacher clicks the Honey School extension action once in that provider tab. This explicit action is required by Chromium's `tabCapture` permission model.
-5. Honey School returns to the lesson and publishes named screen-share video/audio tracks. These tracks are excluded from the generic screen-share stage.
+5. Honey School returns to the lesson and publishes named screen-share video/audio tracks. These tracks are excluded from the generic screen-share stage. Chrome tab capture stops playing the captured tab's sound on the teacher's device, so the teacher's lesson page plays the captured audio track locally for the life of the session and stops it on stop/return.
 6. Pointer, keyboard, drag, and scroll input from unlocked participants uses the dedicated `playsay-external-activity-v1` collaboration fast lane. If its send/ack is unavailable, the same event id is sent through LiveKit after a bounded delay; the host deduplicates before extension dispatch. The teacher's cursor is always blue and student cursors never are. Cursor positions remain droppable at a maximum UI rate of 30 Hz, and the position where a movement stops is always sent, while input and result messages are reliable up to the hard buffer limit. Wheel deltas are summed into one input packet per animation frame so high-frequency trackpad events do not build a reliable-message backlog. When the host extension is 0.1.9 or later, movement with a held button also reaches the provider. It is best-effort input at up to about 30 Hz, and the last position is always flushed before the release. This movement has no LiveKit fallback timer and no acknowledgement-timeout state. The host announces only a boolean drag capability in its state, never the extension version. Hover movement stays cursor-only. With a 0.1.8 host, input remains press/release only. The web client sends only version-1 protocol fields: the extension and the collaboration relay reject a command with any extra field, and the relay closes the socket on an invalid frame.
 
 The activity capture is bounded to 1920×1080 at up to 30 fps regardless of the teacher's display. It is published with a `motion` content hint and resolution-preserving degradation at up to 30 fps, plus one lower simulcast layer of 960×540 that is also 30 fps. A lower limit on the only active layer slows the capture itself, so scrolling becomes jerky for the teacher too. The frame is shown contain-fitted, the same geometry that pointer mapping uses. Text stays legible under bandwidth pressure, and a single constrained student receives a lower layer instead of a stalled picture.
@@ -90,7 +90,7 @@ Before production promotion, the dev web build contract and complete browser acc
 For each guaranteed provider, test with one teacher and three students in a group `SHARED` lesson:
 
 1. Open the exact representative URL and perform the extension action.
-2. Confirm video and site audio on all four clients.
+2. Confirm video and site audio on all four clients, including the teacher who hosts the provider tab.
 3. Click/select an answer from each participant and verify one shared state.
 4. Test pointer movement, drag-and-drop, fast repeated clicks, typed text, keyboard input, and scroll; verify named cursors.
 5. Lock students and verify only teacher input applies; then unlock.

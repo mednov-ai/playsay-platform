@@ -483,6 +483,21 @@ describe("ExternalActivityFrame", () => {
     expect(screen.getByRole("button", { name: copy.returnToLesson })).toBeEnabled();
   });
 
+  it("warns only the teacher about Chrome's debugging banner before the extension click", () => {
+    const copy = resources.ru.translation.materials.externalActivity;
+
+    render(<ExternalActivityFrame block={block} sync={sync()} />);
+    expect(screen.getByTestId("external-activity-debugger-notice")).toHaveTextContent(copy.debuggerNotice);
+    cleanup();
+
+    render(<ExternalActivityFrame block={block} sync={sync({ isHost: false })} />);
+    expect(screen.queryByTestId("external-activity-debugger-notice")).not.toBeInTheDocument();
+    cleanup();
+
+    render(<ExternalActivityFrame block={block} sync={sync({ active: { ...sync().active!, phase: "OPENING_PROVIDER" } })} />);
+    expect(screen.queryByTestId("external-activity-debugger-notice")).not.toBeInTheDocument();
+  });
+
   it("mutes the local teacher preview but plays captured page audio for students", () => {
     const block = { id: "external-1", type: "externalActivity" as const, title: "Wordwall", url: "https://wordwall.net/resource/1" };
     const sync = {

@@ -1517,6 +1517,7 @@ export const en = {
       checkingExtensionHint: "The activity tab opens automatically. Wait for the Honey School extension to respond.",
       clickExtension: "Click the Honey School extension in the opened activity tab",
       clickExtensionHint: "The extension was found. Click the bee icon in the Chrome toolbar to start sharing.",
+      debuggerNotice: "Chrome will then show a banner saying Honey.school started debugging this browser. This is expected: it lets students control the activity. Do not click Cancel in it, or students will lose control. The banner disappears when you return to the lesson.",
       startingCapture: "Starting activity sharing",
       startingCaptureHint: "Returning you to the lesson and connecting the tab's video and audio.",
       waitingForTeacher: "Waiting for the teacher to share the activity",

@@ -1517,6 +1517,7 @@ export const de = {
       checkingExtensionHint: "Der Aktivitäts-Tab öffnet sich automatisch. Warten Sie auf die Honey School-Erweiterung.",
       clickExtension: "Klicken Sie im geöffneten Aktivitäts-Tab auf die Honey School-Erweiterung",
       clickExtensionHint: "Die Erweiterung wurde gefunden. Klicken Sie auf das Bienensymbol in der Chrome-Leiste, um die Freigabe zu starten.",
+      debuggerNotice: "Chrome zeigt danach einen Hinweis, dass Honey.school diesen Browser debuggt. Das ist normal: So steuern die Lernenden die Aufgabe. Klicken Sie dort nicht auf „Abbrechen“ (Cancel), sonst verlieren die Lernenden die Steuerung. Der Hinweis verschwindet, wenn Sie zur Stunde zurückkehren.",
       startingCapture: "Aktivitätsfreigabe wird gestartet",
       startingCaptureHint: "Sie kehren zum Unterricht zurück; Bild und Ton des Tabs werden verbunden.",
       waitingForTeacher: "Die Lehrkraft teilt die Aktivität gleich",

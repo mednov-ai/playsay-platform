@@ -1895,6 +1895,7 @@ export const fr = {
       checkingExtensionHint: "L’onglet de l’activité s’ouvre automatiquement. Attendez la réponse de l’extension Honey School.",
       clickExtension: "Cliquez sur l’extension Honey School dans l’onglet de l’activité",
       clickExtensionHint: "L’extension a été détectée. Cliquez sur l’icône abeille dans la barre Chrome pour démarrer le partage.",
+      debuggerNotice: "Chrome affichera ensuite un bandeau indiquant que Honey.school débogue ce navigateur. C’est normal : cela permet aux élèves de contrôler l’activité. N’y cliquez pas sur « Annuler » (Cancel), sinon les élèves perdront le contrôle. Le bandeau disparaît lorsque vous revenez à la leçon.",
       startingCapture: "Démarrage du partage de l’activité",
       startingCaptureHint: "Retour au cours et connexion de l’image et du son de l’onglet.",
       waitingForTeacher: "En attente du partage par l’enseignant",

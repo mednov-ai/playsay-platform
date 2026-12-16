@@ -1377,6 +1377,15 @@
   font-weight: 700;
 }
 
+.playsay-external-activity-state .playsay-external-activity-notice {
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.45rem;
+  background: hsl(var(--surface-muted));
+  padding: 0.45rem 0.7rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
 .playsay-external-activity-state code {
   max-width: min(34rem, 100%);
   overflow-wrap: anywhere;

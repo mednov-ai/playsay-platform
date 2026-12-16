@@ -363,6 +363,11 @@ export function ExternalActivityFrame({ block, sync }: { block: MaterialEditorBl
               : <Unplug className="h-8 w-8 text-primary" />}
             <strong>{waitingCopy.title}</strong>
             <span>{waitingCopy.hint}</span>
+            {waitingCopy.notice ? (
+              <span className="playsay-external-activity-notice" data-testid="external-activity-debugger-notice">
+                {waitingCopy.notice}
+              </span>
+            ) : null}
           </div>
         ) : null}
         {active?.phase === "ACTIVE" && sync.inputStatus ? (
@@ -427,7 +432,7 @@ function externalActivityWaitingCopy(
   phase: ExternalActivityPhase | undefined,
   isHost: boolean,
   connectingStudentStream = false,
-): { title: string; hint: string } {
+): { title: string; hint: string; notice?: string } {
   if (!isHost) {
     if (connectingStudentStream) {
       return {
@@ -455,6 +460,7 @@ function externalActivityWaitingCopy(
   return {
     title: t("materials.externalActivity.clickExtension"),
     hint: t("materials.externalActivity.clickExtensionHint"),
+    notice: t("materials.externalActivity.debuggerNotice"),
   };
 }
 

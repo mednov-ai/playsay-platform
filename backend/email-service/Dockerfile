@@ -6,7 +6,7 @@ FROM eclipse-temurin:25.0.5_8-jre@sha256:ecdc0adb37bde1a281c4d245a3cd535004b1fc8
 # Compatible Ubuntu security patch; fail closed if the fixed package is absent.
 # The application starts Java directly; the inherited Rockcraft supervisor is unused.
 RUN apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get install --only-upgrade --no-install-recommends -y apt libapt-pkg7.0 libc-bin libc-gconv-modules-extra libc6 libpcre2-8-0 locales perl-base \
+    && DEBIAN_FRONTEND=noninteractive apt-get install --only-upgrade --no-install-recommends -y apt libapt-pkg7.0 libc-bin libc-gconv-modules-extra libc6 libpcre2-8-0 locales login.defs passwd perl-base \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' apt)" ge 3.2.1ubuntu0.1 \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libapt-pkg7.0)" ge 3.2.1ubuntu0.1 \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc-bin)" ge 2.43-2ubuntu2.8 \
@@ -14,6 +14,8 @@ RUN apt-get update \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge 2.43-2ubuntu2.8 \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' locales)" ge 2.43-2ubuntu2.8 \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libpcre2-8-0)" ge 10.46-1ubuntu0.1 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' login.defs)" ge 1:4.17.4-2ubuntu3.2 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' passwd)" ge 1:4.17.4-2ubuntu3.2 \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' perl-base)" ge 5.40.1-7ubuntu0.4 \
     && rm -f /usr/bin/pebble \
     && test ! -e /usr/bin/pebble \

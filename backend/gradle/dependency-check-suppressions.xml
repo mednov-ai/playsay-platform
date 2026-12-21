@@ -255,8 +255,8 @@
     <cve>CVE-2022-27449</cve>
     <cve>CVE-2023-5157</cve>
   </suppress>
-  <suppress until="2026-12-20Z">
-    <notes><![CDATA[Owner: Honey School platform maintainers. Reviewed 2026-11-20. The 11 Java classes in the packaged Quarkus JDBC extension are identical to those in 3.40.1. Exact Central artifact SHA-256 8d91e418094ceddadd851477616e8f4d67d9a755a8cd0afde63d3224c8cc7dca. These advisory records describe database server/client binaries, native PCRE or distro installation scripts. The JAR contains Quarkus integration classes and no bundled driver or native database binary. Evidence: https://github.com/quarkusio/quarkus/tree/3.40.1.1/extensions/jdbc/jdbc-mariadb/runtime and https://repo.maven.apache.org/maven2/io/quarkus/quarkus-jdbc-mariadb/3.40.1.1/ .]]></notes>
+  <suppress until="2027-01-20Z">
+    <notes><![CDATA[Owner: Honey School platform maintainers. Independent review 2026-12-21 of the ten CNA records and Maven Central JAR SHA-256 8d91e418094ceddadd851477616e8f4d67d9a755a8cd0afde63d3224c8cc7dca. Its 11 Quarkus runtime and Graal integration classes contain none of the affected native client, server, PCRE or Gentoo installer code. See docs/dependency-security.md for the component map and https://repo.maven.apache.org/maven2/io/quarkus/quarkus-jdbc-mariadb/3.40.1.1/ for the reviewed artifact.]]></notes>
     <packageUrl>pkg:maven/io.quarkus/quarkus-jdbc-mariadb@3.40.1.1</packageUrl>
     <cve>CVE-2014-0001</cve>
     <cve>CVE-2015-2325</cve>

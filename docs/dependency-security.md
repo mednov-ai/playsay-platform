@@ -2,11 +2,25 @@
 
 Honey School uses OWASP Dependency-Check 13.0.0 to check resolved JVM dependencies before image publication. This policy covers every Java/Kotlin module in the backend settings, including internal contracts, shared/test libraries and the Keycloak authenticator, and separately covers the included `build-logic` build. Node packages, container OS packages and source-code security analysis are separate concerns.
 
-## Teacher MCP DEV candidate
+## Keycloak server runtime
 
-The Keycloak server and its Gradle inventory pin the Microsoft JDBC driver at 13.6.3.jre11 after CVE-2026-70003 blocked 13.4.0.jre11. The server build checks that exactly one matching driver ships.
+The Keycloak server and its Gradle inventory pin the Microsoft JDBC driver at 13.6.3.jre11 because [CVE-2026-70003](https://www.cve.org/CVERecord?id=CVE-2026-70003) affects 13.4.0.jre11. Microsoft documents [13.6.3.jre11](https://learn.microsoft.com/en-us/sql/connect/jdbc/using-the-jdbc-driver) for Java 11 and later. The server build checks that exactly one matching driver ships.
 
-The application distribution comes from Keycloak 26.8.2-4. Quarkus augmentation and runtime use the same UBI 9 Micro base with Temurin 21.0.13.1+2 and its updated trust store. The build verifies the JRE release and the three glibc packages at 2.34-290.el9_9.2 (RHSA-2026:110819). The runtime is built from a minimal package set with no SQLite or Red Hat OpenJDK RPM. The previous Keycloak exceptions do not apply. Both the JVM check and full image scan remain mandatory.
+The application distribution comes from Keycloak 26.8.2-4. Quarkus augmentation and runtime use the same UBI 9 Micro base with Temurin 21.0.13.1+2 and its updated trust store. The build verifies the JRE release and the three glibc packages at 2.34-290.el9_9.3, the version in the [UBI 9 BaseOS repository](https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi9/9/x86_64/baseos/os/repodata/repomd.xml) on 2026-12-21. The runtime is built from a minimal package set with no SQLite or Red Hat OpenJDK RPM. The previous Keycloak exceptions do not apply. Both the JVM check and full image scan remain mandatory.
+
+### Quarkus MariaDB JDBC extension review on 2026-12-21
+
+The scanner associated ten database and native package CVEs with `pkg:maven/io.quarkus/quarkus-jdbc-mariadb@3.40.1.1`. The freshly downloaded [Maven Central JAR](https://repo.maven.apache.org/maven2/io/quarkus/quarkus-jdbc-mariadb/3.40.1.1/quarkus-jdbc-mariadb-3.40.1.1.jar) matched the scanned artifact byte for byte, SHA-256 `8d91e418094ceddadd851477616e8f4d67d9a755a8cd0afde63d3224c8cc7dca`. Its eleven classes under `io/quarkus/jdbc/mariadb/runtime/` implement datasource configuration, service binding and Graal substitutions. The remaining files are metadata and a license. The JAR contains none of the components identified by the issuing authorities below.
+
+| Affected component | CVE records |
+|---|---|
+| Native client program and shared library | [CVE-2014-0001](https://www.cve.org/CVERecord?id=CVE-2014-0001), [CVE-2017-3302](https://www.cve.org/CVERecord?id=CVE-2017-3302) |
+| PCRE compiler | [CVE-2015-2325](https://www.cve.org/CVERecord?id=CVE-2015-2325) |
+| Gentoo installation scripts | [CVE-2017-15945](https://www.cve.org/CVERecord?id=CVE-2017-15945) |
+| MariaDB server replication and SQL processing | [CVE-2017-15365](https://www.cve.org/CVERecord?id=CVE-2017-15365), [CVE-2021-46669](https://www.cve.org/CVERecord?id=CVE-2021-46669), [CVE-2022-27385](https://www.cve.org/CVERecord?id=CVE-2022-27385), [CVE-2022-27449](https://www.cve.org/CVERecord?id=CVE-2022-27449) |
+| Windows server named pipes and database listeners | [CVE-2020-28912](https://www.cve.org/CVERecord?id=CVE-2020-28912), [CVE-2023-5157](https://www.cve.org/CVERecord?id=CVE-2023-5157) |
+
+The exact PURL and CVE rule expires on 2027-01-20 at 00:00 UTC. Honey School platform maintainers must recheck the package and advisory scope before any further use. Actual drivers, other artifacts and all other CVEs remain subject to the full gate.
 
 ## Coverage and gate
 

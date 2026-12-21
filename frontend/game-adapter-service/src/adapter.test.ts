@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFile } from "node:fs/promises";
 import sharp from "sharp";
 import {
@@ -31,6 +31,10 @@ const runtimeValidation = {
 };
 
 describe("game adapter", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
   it("injects the bundled SDK and validates a deterministic adaptation", async () => {
     const result = await adaptGameHtml("<html><head></head><body><button>Go</button></body></html>", {
       generate: async () => ({
@@ -84,10 +88,19 @@ describe("game adapter", () => {
     let runtimeCandidate = "";
     let runtimeSource = "";
 
-    const provider = vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => {
+    vi.stubEnv("OPENAI_MODEL", "");
+    vi.stubEnv("OPENAI_REASONING_EFFORT", "");
+    const provider = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      expect(url).toBe("https://provider.invalid/v1/responses");
       const request = JSON.parse(String(init?.body)) as {
         input: Array<{ content: Array<{ text: string }> }>;
       };
+      expect(request).toMatchObject({
+        model: "gpt-6.2-sol",
+        reasoning: { effort: "medium" },
+        max_output_tokens: 120_000,
+        text: { format: { name: "playsay_game_adaptation", strict: true, type: "json_schema" } },
+      });
       const prompt = request.input[1]?.content[0]?.text ?? "";
         expect(prompt).not.toContain(imagePayload);
         expect(prompt).not.toContain(audioPayload);
@@ -105,7 +118,6 @@ describe("game adapter", () => {
     const result = await adaptGameHtml(source, {
       apiKey: "test-key",
       baseUrl: "https://provider.invalid/v1",
-      model: "test-model",
       sdkSource: "window.PlaySayGameSync={defineGame(){}};",
       validateRuntime: async (candidate, _plan, original) => {
         runtimeCandidate = candidate;
@@ -122,6 +134,25 @@ describe("game adapter", () => {
     expect(result.html).toContain(audioUri);
     expect(result.sourceHash).toMatch(/^[a-f0-9]{64}$/u);
     expect(result.mediaProtection).toMatchObject({ resourceCount: 2, status: "protected" });
+  });
+
+  it("rejects incomplete or truncated provider output before runtime validation", async () => {
+    const validateRuntime = vi.fn();
+    const fetchResponse = vi.spyOn(globalThis, "fetch");
+    for (const body of [
+      { status: "incomplete", output: [{ content: [{ type: "output_text", text: "{}" }] }] },
+      { status: "completed", output: [{ content: [{ type: "output_text", text: "{\"html\":" }] }] },
+    ]) {
+      fetchResponse.mockResolvedValueOnce(Response.json(body));
+      await expect(adaptGameHtml("<html><body><button>Start</button></body></html>", {
+        apiKey: "fixture",
+        baseUrl: "https://provider.invalid/v1",
+        sdkSource: "fixture",
+        validateRuntime,
+      })).rejects.toThrow("OPENAI_RESPONSE_INVALID");
+    }
+    expect(fetchResponse).toHaveBeenCalledTimes(2);
+    expect(validateRuntime).not.toHaveBeenCalled();
   });
 
   it("rejects the invalid manifest shape found by the dev audit", () => {
@@ -158,7 +189,7 @@ describe("game adapter", () => {
     expect(() => assertStaticMechanicsPreserved(
       "<html><head><style>.gate{animation:move 10s linear}</style></head><body></body></html>",
       "<html><head><style>.gate{animation:move 4s linear}</style></head><body></body></html>",
-    )).toThrow("GAME_MECHANICS_CHANGED");
+    )).toThrow("GAME_MECHANICS_CHANGED_STYLES");
   });
 
   it.runIf(Boolean(process.env.CHROMIUM_EXECUTABLE_PATH))(

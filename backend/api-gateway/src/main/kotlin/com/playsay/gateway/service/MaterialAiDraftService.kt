@@ -1,5 +1,6 @@
 package com.playsay.gateway.service
 
+import com.playsay.gateway.config.MaterialOpenAiModels
 import com.playsay.openai.validatedOpenAiReasoningEffort
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -55,7 +56,7 @@ class MaterialAiDraftService(
 class OpenAiMaterialAiDraftProvider(
     private val transport: OpenAiResponsesTransport,
     @param:Value("\${playsay.ai.openai.api-key:}") private val apiKey: String,
-    @param:Value("\${playsay.ai.openai.model:gpt-5.4-mini}") private val model: String,
+    private val models: MaterialOpenAiModels,
     @param:Value("\${playsay.ai.openai.base-url:https://api.openai.com/v1}") private val baseUrl: String,
     @param:Value("\${playsay.ai.openai.reasoning.material-draft:medium}") reasoningEffort: String = "medium",
     private val promptBuilder: MaterialAiPromptBuilder = MaterialAiPromptBuilder(),
@@ -67,7 +68,7 @@ class OpenAiMaterialAiDraftProvider(
 
     fun draft(input: MaterialAiDraftInput): LessonMaterialDraftResponse {
         val cleanApiKey = apiKey.trim()
-        val cleanModel = model.trim().ifEmpty { "gpt-5.4-mini" }
+        val cleanModel = models.materialDraft
         val cleanBaseUrl = baseUrl.trim().ifEmpty { "https://api.openai.com/v1" }
         if (cleanApiKey.isEmpty()) {
             throw ProjectResponseException.localized(

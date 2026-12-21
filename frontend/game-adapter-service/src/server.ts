@@ -173,6 +173,11 @@ function classifyFailure(raw: string): {
   retryable: boolean;
   status: number;
 } {
+  // Step names may contain arbitrary text. Report only the validator's leading fixed code.
+  const mechanicsCode = /^(?:ADAPTED_HTML_VALIDATION_FAILED: )?(GAME_MECHANICS_CHANGED(?:_STYLES|_INITIAL|_STEP)?)(?=:|$)/.exec(raw)?.[1];
+  if (mechanicsCode) {
+    return { code: "ADAPTED_HTML_MECHANICS_CHANGED", failureCode: mechanicsCode, retryable: false, status: 422 };
+  }
   const failureCodes = raw.match(/\b(?:ACTION|ADAPTED_HTML|GAME|NETWORK|RANGE|RUNTIME|VALIDATION)_[A-Z_]+\b/g);
   const failureCode = (failureCodes?.at(-1) ?? "ADAPTATION_FAILED").slice(0, 120);
   if (raw === "REQUEST_TOO_LARGE") {

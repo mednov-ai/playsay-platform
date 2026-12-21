@@ -186,7 +186,6 @@ export async function validateGameRuntime(
         assertMechanicsEquivalent(
           await semanticFingerprint(sourcePage),
           await semanticFingerprint(page),
-          "initial state",
         );
       }
 
@@ -489,19 +488,33 @@ async function semanticFingerprint(page: Page): Promise<string> {
           value: element.matches("input,select,textarea") ? control.value : undefined,
         };
       });
-    return JSON.stringify({
-      bodyClass: document.body.className,
-      bodyText: document.body.innerText.replace(/\s+/g, " ").trim(),
-      elements: normalized,
-    });
+    let bodyText = document.body.innerText.replace(/\s+/g, " ").trim();
+    // innerText concatenates adjacent inline buttons in minified HTML. Their independent
+    // labels and attributes are compared above. Preserve prose when the boundary is ambiguous.
+    for (const right of document.body.querySelectorAll<HTMLButtonElement>("button + button")) {
+      const left = right.previousSibling;
+      if (!(left instanceof HTMLButtonElement)) continue;
+      const visibility = { visibilityProperty: true };
+      if (!left.checkVisibility(visibility) || !right.checkVisibility(visibility)) continue;
+      const leftLabel = left.innerText.replace(/\s+/g, " ").trim();
+      const rightLabel = right.innerText.replace(/\s+/g, " ").trim();
+      if (!leftLabel || !rightLabel) continue;
+      const joined = leftLabel + rightLabel;
+      const separated = leftLabel + " " + rightLabel;
+      const position = bodyText.indexOf(joined);
+      if (position >= 0 && position === bodyText.lastIndexOf(joined) && !bodyText.includes(separated)) {
+        bodyText = bodyText.slice(0, position) + separated + bodyText.slice(position + joined.length);
+      }
+    }
+    return JSON.stringify({ bodyClass: document.body.className, bodyText, elements: normalized });
   });
 }
 
-function assertMechanicsEquivalent(source: string, candidate: string, step: string): void {
+function assertMechanicsEquivalent(source: string, candidate: string, step?: string): void {
   if (source !== candidate) {
     throw validationError(
-      "GAME_MECHANICS_CHANGED",
-      `candidate differs from the source after ${step}`,
+      step === undefined ? "GAME_MECHANICS_CHANGED_INITIAL" : "GAME_MECHANICS_CHANGED_STEP",
+      step === undefined ? "candidate differs from the initial source state" : `candidate differs from the source after ${step}`,
     );
   }
 }

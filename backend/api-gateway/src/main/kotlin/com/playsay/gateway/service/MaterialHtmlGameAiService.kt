@@ -2,6 +2,7 @@ package com.playsay.gateway.service
 
 import com.playsay.gateway.service.material.OpenAiResponsesTransport
 
+import com.playsay.gateway.config.MaterialOpenAiModels
 import com.playsay.openai.validatedOpenAiReasoningEffort
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -30,12 +31,12 @@ class MaterialHtmlGameAiService(
     @param:Value("\${playsay.ai.provider:stub}") private val provider: String,
     private val transport: OpenAiResponsesTransport,
     @param:Value("\${playsay.ai.openai.api-key:}") private val apiKey: String,
-    @param:Value("\${playsay.ai.openai.model:gpt-5.4-mini}") private val model: String,
+    private val models: MaterialOpenAiModels,
     @param:Value("\${playsay.ai.openai.base-url:https://api.openai.com/v1}") private val baseUrl: String,
-    @param:Value("\${playsay.ai.openai.reasoning.html-game-metadata:medium}") reasoningEffort: String = "medium",
+    @param:Value("\${playsay.ai.openai.reasoning.html-game-metadata:low}") reasoningEffort: String = "low",
 ) {
     private val objectMapper: ObjectMapper = jacksonObjectMapper()
-    private val reasoningEffort = validatedOpenAiReasoningEffort(reasoningEffort, "medium")
+    private val reasoningEffort = validatedOpenAiReasoningEffort(reasoningEffort, "low")
 
     fun analyze(input: MaterialHtmlGameAiInput): MaterialHtmlGameAiResult =
         when (provider.trim().lowercase()) {
@@ -57,7 +58,7 @@ class MaterialHtmlGameAiService(
             throw ProjectResponseException.localized(HttpStatus.SERVICE_UNAVAILABLE, MetaData.ErrorCodes.AI_API_KEY_NOT_CONFIGURED)
         }
         val request = objectMapper.createObjectNode().apply {
-            put("model", model.trim().ifEmpty { "gpt-5.4-mini" })
+            put("model", models.htmlGameMetadata)
             put("max_output_tokens", 600)
             set<JsonNode>("reasoning", objectMapper.createObjectNode().put("effort", reasoningEffort))
             putArray("input")

@@ -200,7 +200,7 @@ describe("runtime validation plan", () => {
   );
 
   it.runIf(Boolean(process.env.CHROMIUM_EXECUTABLE_PATH))(
-    "rejects a candidate whose state transition differs from the source game",
+    "allows formatting between independent buttons and rejects changed controls, wording and state transitions",
     async () => {
       const sdk = await readFile(new URL("../../game-sync-sdk/dist/game-sync.iife.js", import.meta.url), "utf8");
       const gameManifest = {
@@ -212,7 +212,7 @@ describe("runtime validation plan", () => {
         stateVersion: "1",
       };
       const source = `<html><body>
-        <button id="move">Move</button><output id="position">0</output>
+        <button id="move">Move</button><button id="back">Go back</button><p>Read me</p><output id="position">0</output>
         <script>
           document.querySelector("#move").addEventListener("click", () => {
             const output = document.querySelector("#position");
@@ -223,7 +223,8 @@ describe("runtime validation plan", () => {
       const candidate = `<html><head>
         <script type="application/playsay-game+json">${JSON.stringify(gameManifest)}</script>
       </head><body>
-        <button id="move">Move</button><output id="position">0</output>
+        <button id="move">Move</button>
+        <button id="back">Go back</button><p>Read me</p><output id="position">0</output>
         <script>${sdk}</script>
         <script>
           const output = document.querySelector("#position");
@@ -231,7 +232,7 @@ describe("runtime validation plan", () => {
             initialState: 0,
             manifest: ${JSON.stringify(gameManifest)},
             onState(state) { output.textContent = String(state); },
-            reduce(state, action) { return action.type === "MOVE" ? state + 2 : state; }
+            reduce(state, action) { return action.type === "MOVE" ? state + 1 : state; }
           });
           document.querySelector("#move").addEventListener("click", () => controller.dispatch("MOVE", {}));
           controller.ready();
@@ -248,8 +249,18 @@ describe("runtime validation plan", () => {
       };
 
       try {
-        await expect(validateGameRuntime(candidate, plan, source))
-          .rejects.toThrow("GAME_MECHANICS_CHANGED");
+        const result = await validateGameRuntime(candidate, plan, source);
+        expect(result.checks).toContain("source-differential");
+        await expect(validateGameRuntime(candidate.replace("state + 1", "state + 2"), plan, source))
+          .rejects.toThrow("GAME_MECHANICS_CHANGED_STEP");
+        for (const changed of [
+          candidate.replace('<button id="back">Go back</button>', ""),
+          candidate.replace('id="back"', 'id="renamed"'),
+          candidate.replace("Go back</button>", "Go home</button>"),
+          candidate.replace("Read me</p>", "Readme</p>"),
+        ]) {
+          await expect(validateGameRuntime(changed, plan, source)).rejects.toThrow("GAME_MECHANICS_CHANGED_INITIAL");
+        }
       } finally {
         await closeRuntimeValidator();
       }

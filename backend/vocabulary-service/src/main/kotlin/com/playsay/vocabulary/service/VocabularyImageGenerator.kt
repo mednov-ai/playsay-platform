@@ -1,5 +1,6 @@
 package com.playsay.vocabulary.service
 
+import com.playsay.openai.decodeOpenAiIllustration
 import com.playsay.vocabulary.dto.VocabularyMediaSafetyState
 import com.fasterxml.jackson.databind.ObjectMapper
 import java.util.Base64
@@ -43,7 +44,7 @@ class ConfiguredVocabularyImageGenerator(
     @param:Value("\${playsay.vocabulary.media.generator:disabled}") private val provider: String,
     @param:Value("\${playsay.vocabulary.media.api-key:}") private val apiKey: String,
     @param:Value("\${playsay.vocabulary.media.base-url:https://api.openai.com/v1}") baseUrl: String,
-    @param:Value("\${playsay.vocabulary.media.model:gpt-image-1-mini}") private val model: String,
+    @param:Value("\${playsay.vocabulary.media.model:gpt-image-2.5-flare}") private val model: String,
 ) : VocabularyImageGenerator {
     private val client = builder.baseUrl(baseUrl.trimEnd('/')).build()
 
@@ -65,7 +66,7 @@ class ConfiguredVocabularyImageGenerator(
     private fun generateOpenAi(prompt: VocabularyImagePrompt): GeneratedVocabularyImage {
         val cleanKey = apiKey.trim()
         if (cleanKey.isEmpty()) throw VocabularyImageGenerationException("PROVIDER_UNAVAILABLE")
-        val cleanModel = model.trim().ifEmpty { "gpt-image-1-mini" }
+        val cleanModel = model.trim().ifEmpty { "gpt-image-2.5-flare" }
         val request = mapOf(
             "model" to cleanModel,
             "prompt" to promptText(prompt),
@@ -96,8 +97,8 @@ class ConfiguredVocabularyImageGenerator(
         val encoded = response.path("data").firstOrNull()?.path("b64_json")?.asText()?.trim()
             ?.takeIf(String::isNotEmpty)
             ?: throw VocabularyImageGenerationException("PROVIDER_RESPONSE_INVALID")
-        val bytes = runCatching { Base64.getDecoder().decode(encoded) }
-            .getOrElse { throw VocabularyImageGenerationException("PROVIDER_RESPONSE_INVALID") }
+        val bytes = decodeOpenAiIllustration(encoded)
+            ?: throw VocabularyImageGenerationException("PROVIDER_RESPONSE_INVALID")
         return GeneratedVocabularyImage(
             bytes = bytes,
             contentType = "image/png",

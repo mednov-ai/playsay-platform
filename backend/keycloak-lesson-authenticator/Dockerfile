@@ -34,7 +34,7 @@ FROM eclipse-temurin:21.0.13.1_2-jre-ubi9-minimal@sha256:8ab387409bc527261162095
 FROM registry.access.redhat.com/ubi9/ubi@sha256:b53a088876cc7b894a4facb45f9e9833bd13f33c017208932ad24d263314c7b9 AS os-build
 RUN dnf --installroot /mnt/rootfs --releasever 9 --setopt=install_weak_deps=False --nodocs -y install \
         bash coreutils-single glibc-langpack-en findutils ca-certificates tzdata libstdc++ zlib \
-    && rpm --root /mnt/rootfs -q glibc-2.34-290.el9_9.2 glibc-common-2.34-290.el9_9.2 glibc-langpack-en-2.34-290.el9_9.2 \
+    && rpm --root /mnt/rootfs -q glibc-2.34-290.el9_9.3 glibc-common-2.34-290.el9_9.3 glibc-langpack-en-2.34-290.el9_9.3 \
     && dnf --installroot /mnt/rootfs --releasever 9 clean all \
     && cd /mnt/rootfs/etc \
     && for file in hosts hostname resolv.conf; do if [ -e "$file" ]; then mv "$file" /mnt/; fi; done

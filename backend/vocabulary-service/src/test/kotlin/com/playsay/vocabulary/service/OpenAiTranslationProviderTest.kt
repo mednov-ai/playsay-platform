@@ -25,11 +25,17 @@ class OpenAiTranslationProviderTest {
         server.expect(requestTo("$baseUrl/responses"))
             .andExpect(method(HttpMethod.POST))
             .andExpect(header("Authorization", "Bearer test-key"))
-            .andExpect(content().string(containsString("\"model\":\"gpt-6.1-terra\"")))
+            .andExpect(content().string(containsString("\"model\":\"gpt-6-luna\"")))
             .andExpect(content().string(containsString("\"max_output_tokens\":1200")))
             .andExpect(content().string(containsString("vocabulary_translation_variants")))
-            .andExpect(content().string(containsString("\"effort\":\"low\"")))
+            .andExpect(content().string(containsString("\"effort\":\"medium\"")))
             .andExpect(content().string(containsString("\"maxItems\":3")))
+            .andExpect(content().string(containsString("age-appropriate senses")))
+            .andExpect(content().string(containsString("negation (not, never, etc.)")))
+            .andExpect(content().string(containsString("not a literal gloss")))
+            .andExpect(content().string(containsString("exact particle and preposition")))
+            .andExpect(content().string(containsString("in the target language")))
+            .andExpect(content().string(containsString("Do not copy the lesson sentence")))
             .andExpect(content().string(containsString("travel context")))
             .andExpect(content().string(containsString("previous meaning")))
             .andRespond(withSuccess(openAiResponse, MediaType.APPLICATION_JSON))
@@ -55,7 +61,7 @@ class OpenAiTranslationProviderTest {
     fun `returns unavailable without calling OpenAI when api key is blank`() {
         val builder = RestClient.builder()
         val server = MockRestServiceServer.bindTo(builder).build()
-        val provider = OpenAiTranslationProvider(builder, jacksonObjectMapper(), " ", baseUrl, "gpt-6.1-terra")
+        val provider = OpenAiTranslationProvider(builder, jacksonObjectMapper(), " ", baseUrl, "gpt-6-luna")
 
         val result = provider.suggest("book", "en", "ru", null, null, emptyList())
 
@@ -67,7 +73,7 @@ class OpenAiTranslationProviderTest {
     @Test
     fun `rejects unsupported reasoning effort during construction`() {
         assertThrows(IllegalArgumentException::class.java) {
-            OpenAiTranslationProvider(RestClient.builder(), jacksonObjectMapper(), "test-key", baseUrl, "gpt-6.1-terra", "quick")
+            OpenAiTranslationProvider(RestClient.builder(), jacksonObjectMapper(), "test-key", baseUrl, "gpt-6-luna", "quick")
         }
     }
 
@@ -80,6 +86,23 @@ class OpenAiTranslationProviderTest {
             .andRespond(withSuccess(openAiResponse.replace("completed", "incomplete"), MediaType.APPLICATION_JSON))
 
         assertEquals("UNAVAILABLE", provider.suggest("book", "en", "ru", null, null, emptyList()).source)
+        server.verify()
+    }
+
+    @Test
+    fun `no suitable sense leaves translation to the teacher`() {
+        val builder = RestClient.builder()
+        val server = MockRestServiceServer.bindTo(builder).build()
+        val provider = OpenAiTranslationProvider(builder, jacksonObjectMapper(), "test-key", baseUrl, "custom-model", "low")
+        server.expect(requestTo("$baseUrl/responses"))
+            .andExpect(content().string(containsString("\"minItems\":0")))
+            .andExpect(content().string(containsString("\"model\":\"custom-model\"")))
+            .andExpect(content().string(containsString("\"effort\":\"low\"")))
+            .andRespond(withSuccess("""{"status":"completed","output_text":"{\"variants\":[]}"}""", MediaType.APPLICATION_JSON))
+
+        val result = provider.suggest("word", "en", "ru", null, null, emptyList())
+        assertEquals("UNAVAILABLE", result.source)
+        assertEquals(emptyList<TranslationVariantResponse>(), result.variants)
         server.verify()
     }
 

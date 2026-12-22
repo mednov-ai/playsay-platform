@@ -2,6 +2,9 @@ plugins {
     id("playsay.jpa-service-conventions")
 }
 
+// CVE-2026-118028: Spring Boot 4.1.2 still manages the affected Tomcat 11.0.27.
+extra["tomcat.version"] = "11.0.30"
+
 dependencies {
     implementation(project(":integration-support"))
     implementation(project(":openai-support"))

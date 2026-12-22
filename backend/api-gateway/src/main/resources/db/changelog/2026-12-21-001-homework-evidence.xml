@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+    <changeSet id="2026-12-21-001-homework-evidence-schema" author="honeyschool">
+        <sql>
+            ALTER TABLE assignment_recipient ADD COLUMN first_opened_at TIMESTAMP WITH TIME ZONE;
+            ALTER TABLE assignment_recipient ADD COLUMN last_active_at TIMESTAMP WITH TIME ZONE;
+            ALTER TABLE assignment_recipient ADD COLUMN attempt_session_count INTEGER DEFAULT 0 NOT NULL;
+            ALTER TABLE assignment_recipient ADD COLUMN attempt_active_seconds INTEGER DEFAULT 0 NOT NULL;
+            ALTER TABLE assignment_recipient ADD COLUMN attempt_action_count INTEGER DEFAULT 0 NOT NULL;
+            ALTER TABLE submission ADD COLUMN effort_state VARCHAR(16) DEFAULT 'UNKNOWN' NOT NULL;
+
+            CREATE TABLE homework_attempt_session (
+              id UUID PRIMARY KEY,
+              assignment_id UUID NOT NULL REFERENCES assignment(id) ON DELETE CASCADE,
+              student_user_id UUID NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+              started_at TIMESTAMP WITH TIME ZONE NOT NULL,
+              last_signal_at TIMESTAMP WITH TIME ZONE NOT NULL,
+              active_seconds INTEGER DEFAULT 0 NOT NULL,
+              action_count INTEGER DEFAULT 0 NOT NULL
+            );
+            CREATE INDEX homework_attempt_session_by_recipient
+              ON homework_attempt_session(assignment_id, student_user_id, started_at);
+            CREATE INDEX homework_attempt_session_by_student ON homework_attempt_session(student_user_id);
+
+            CREATE TABLE homework_attempt_game_time (
+              id UUID PRIMARY KEY,
+              assignment_id UUID NOT NULL REFERENCES assignment(id) ON DELETE CASCADE,
+              student_user_id UUID NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+              block_id VARCHAR(128) NOT NULL,
+              active_seconds INTEGER DEFAULT 0 NOT NULL,
+              updated_at TIMESTAMP WITH TIME ZONE NOT NULL,
+              CONSTRAINT homework_attempt_game_time_unique UNIQUE (assignment_id, student_user_id, block_id)
+            );
+            CREATE INDEX homework_attempt_game_time_by_student ON homework_attempt_game_time(student_user_id);
+
+            CREATE TABLE homework_screening_job (
+              id UUID PRIMARY KEY,
+              submission_id UUID NOT NULL REFERENCES submission(id) ON DELETE CASCADE,
+              assignment_id UUID NOT NULL REFERENCES assignment(id) ON DELETE CASCADE,
+              student_user_id UUID NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+              content_hash VARCHAR(64) NOT NULL,
+              status VARCHAR(16) NOT NULL,
+              attempts INTEGER DEFAULT 0 NOT NULL,
+              lease_until TIMESTAMP WITH TIME ZONE,
+              next_attempt_at TIMESTAMP WITH TIME ZONE,
+              verdict VARCHAR(24),
+              summary TEXT,
+              findings TEXT,
+              model VARCHAR(64),
+              created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+              updated_at TIMESTAMP WITH TIME ZONE NOT NULL,
+              CONSTRAINT homework_screening_job_unique UNIQUE (submission_id, content_hash)
+            );
+            CREATE INDEX homework_screening_job_queue ON homework_screening_job(status, next_attempt_at, lease_until);
+            CREATE INDEX homework_screening_job_by_student ON homework_screening_job(student_user_id);
+
+            CREATE TABLE homework_evidence_marker (
+              id SMALLINT PRIMARY KEY,
+              enabled_at TIMESTAMP WITH TIME ZONE NOT NULL,
+              CHECK (id = 1)
+            );
+            CREATE INDEX assignment_recipient_review_queue ON assignment_recipient(review_state, archived_at);
+        </sql>
+    </changeSet>
+    <changeSet id="2026-12-21-001-homework-evidence-backfill" author="honeyschool">
+        <sql>
+            INSERT INTO homework_evidence_marker (id, enabled_at) VALUES (1, CURRENT_TIMESTAMP);
+            UPDATE assignment_recipient
+               SET review_state = 'AWAITING_REVIEW'
+             WHERE review_state IS NULL
+               AND archived_at IS NULL
+               AND EXISTS (
+                     SELECT 1 FROM assignment a
+                      WHERE a.id = assignment_recipient.assignment_id
+                        AND a.type = 'HOMEWORK'
+                        AND a.content_kind = 'MATERIAL'
+                   )
+               AND EXISTS (
+                     SELECT 1 FROM submission s
+                      WHERE s.assignment_id = assignment_recipient.assignment_id
+                        AND s.student_user_id = assignment_recipient.student_user_id
+                        AND s.submitted_at IS NOT NULL
+                   );
+        </sql>
+    </changeSet>
+</databaseChangeLog>

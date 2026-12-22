@@ -2359,6 +2359,16 @@ body.playsay-classroom-external-activity-focus .playsay-classroom-shell[data-pre
   padding: 0;
 }
 
+/* Keep the drawing layer above the expanded sheet, as the classroom board does. */
+.playsay-controlled-annotation-canvas[data-presentation-mode="image-focus"] .playsay-material-focus-stack {
+  z-index: auto;
+}
+
+/* The page's own expand buttons would otherwise show through the expanded sheet. */
+.playsay-controlled-annotation-canvas[data-presentation-mode="image-focus"] .playsay-material-focus-trigger {
+  visibility: hidden;
+}
+
 .playsay-controlled-annotation-canvas[data-presentation-mode="html-game-focus"] .playsay-controlled-annotation-surface,
 .playsay-controlled-annotation-canvas[data-presentation-mode="external-activity-focus"] .playsay-controlled-annotation-surface {
   min-width: 0;
@@ -3920,4 +3930,419 @@ body.playsay-classroom-external-activity-focus .playsay-classroom-shell[data-pre
   width: max-content;
   min-width: 14rem;
   max-width: 22rem;
+}
+
+/* Homework: sections, attempt evidence, review queue and progress indicator */
+.playsay-homework-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: 1rem;
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+.playsay-homework-section-tab {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: -1px;
+  border-bottom: 3px solid transparent;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.9375rem;
+  font-weight: 850;
+  padding: 0.5rem 0.875rem;
+}
+
+.playsay-homework-section-tab[aria-selected="true"] {
+  border-bottom-color: hsl(var(--primary));
+  color: hsl(var(--foreground));
+}
+
+.playsay-homework-section-tab:focus-visible,
+.playsay-homework-progress-name:focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 2px;
+}
+
+.playsay-homework-count-badge,
+.playsay-homework-awaiting-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font-size: 0.75rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.playsay-homework-count-badge {
+  min-width: 1.375rem;
+  padding: 0.25rem 0.4rem;
+}
+
+.playsay-homework-awaiting-chip {
+  padding: 0.375rem 0.5rem;
+}
+
+.playsay-homework-evidence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.playsay-homework-evidence li {
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.5rem;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  padding: 0.25rem 0.5rem;
+}
+
+.playsay-homework-evidence li[data-tone="quiet"] {
+  border-color: transparent;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  padding-left: 0;
+}
+
+.playsay-homework-evidence li[data-tone="weak"] {
+  border-color: #f2c94c;
+  background: #fff8db;
+  color: #6b4e00;
+}
+
+.playsay-homework-evidence li[data-tone="alert"] {
+  border-color: #f3b4ae;
+  background: #fff0f0;
+  color: #b42318;
+}
+
+.playsay-homework-screening {
+  display: grid;
+  gap: 0.25rem;
+  border-left: 3px solid hsl(var(--border));
+  color: hsl(var(--muted-foreground));
+  font-size: 0.8125rem;
+  font-weight: 650;
+  padding: 0.125rem 0 0.125rem 0.75rem;
+}
+
+.playsay-homework-screening[data-verdict="NO_MEANINGFUL_WORK"] {
+  border-left-color: #d92d20;
+}
+
+.playsay-homework-screening[data-verdict="PARTIAL"] {
+  border-left-color: #e0a800;
+}
+
+.playsay-homework-screening[data-verdict="LOOKS_COMPLETE"] {
+  border-left-color: #1f9d55;
+}
+
+.playsay-homework-screening-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 850;
+}
+
+.playsay-homework-screening-verdict {
+  color: hsl(var(--foreground));
+  font-weight: 850;
+}
+
+.playsay-homework-screening ul {
+  list-style: disc;
+  padding-left: 1.125rem;
+}
+
+.playsay-homework-screening-advisory {
+  font-size: 0.75rem;
+}
+
+.playsay-homework-review-card {
+  display: grid;
+  gap: 0.625rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 1rem;
+  background: hsl(var(--background));
+  padding: 0.875rem 1rem;
+}
+
+.playsay-homework-review-card[data-effort="EMPTY"] {
+  border-color: #f3b4ae;
+}
+
+.playsay-homework-review-controls {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.playsay-homework-state {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  border: 1px dashed hsl(var(--border));
+  border-radius: 1rem;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.875rem;
+  font-weight: 700;
+  padding: 2rem 1rem;
+  text-align: center;
+}
+
+.playsay-homework-progress-row {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1.1fr) minmax(11rem, 1fr) minmax(0, 2fr);
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 1rem;
+  background: hsl(var(--background));
+  padding: 0.75rem 1rem;
+}
+
+.playsay-homework-progress-name {
+  display: inline-flex;
+  min-height: 2.75rem;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+  color: hsl(var(--foreground));
+  font-size: 0.9375rem;
+  font-weight: 850;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: hsl(var(--primary) / 0.45);
+  text-underline-offset: 0.25rem;
+}
+
+.playsay-homework-progress-name:hover {
+  text-decoration-color: hsl(var(--primary));
+}
+
+.playsay-homework-indicator {
+  --playsay-indicator: hsl(var(--muted-foreground));
+  display: grid;
+  gap: 0.375rem;
+}
+
+.playsay-homework-indicator[data-indicator="RED"] {
+  --playsay-indicator: #b42318;
+}
+
+.playsay-homework-indicator[data-indicator="YELLOW"] {
+  --playsay-indicator: #8a6100;
+}
+
+.playsay-homework-indicator[data-indicator="GREEN"] {
+  --playsay-indicator: #14753d;
+}
+
+.playsay-homework-indicator-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--playsay-indicator);
+  font-size: 0.8125rem;
+  font-weight: 900;
+}
+
+.playsay-homework-indicator-label::before {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 999px;
+  background: var(--playsay-indicator);
+  content: "";
+}
+
+.playsay-homework-indicator[data-indicator="INSUFFICIENT_DATA"] .playsay-homework-indicator-label::before {
+  border: 2px solid var(--playsay-indicator);
+  background: transparent;
+}
+
+/* The track keeps the three zones at their real borders: 40% and 70%. */
+.playsay-homework-indicator-track {
+  position: relative;
+  display: block;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f3b4ae 0 40%, #f6dc8a 40% 70%, #a6dfbb 70% 100%);
+}
+
+.playsay-homework-indicator-marker {
+  position: absolute;
+  top: 50%;
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 2px solid hsl(var(--background));
+  border-radius: 999px;
+  background: var(--playsay-indicator);
+  box-shadow: 0 0 0 1px var(--playsay-indicator);
+  transform: translate(-50%, -50%);
+}
+
+.playsay-homework-progress-counts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.5rem;
+  font-size: 0.6875rem;
+}
+
+.playsay-homework-progress-counts > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.playsay-homework-progress-counts dt {
+  color: hsl(var(--muted-foreground));
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.playsay-homework-progress-counts dd {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 900;
+}
+
+.playsay-homework-progress-counts [data-alert="true"] dd {
+  color: #b42318;
+}
+
+.playsay-homework-history-item {
+  display: grid;
+  gap: 0.375rem;
+  border-left: 3px solid hsl(var(--border));
+  padding: 0.25rem 0 0.25rem 0.75rem;
+}
+
+.playsay-homework-history-item[data-outcome="ACCEPTED"],
+.playsay-homework-history-item[data-outcome="SUBMITTED"] {
+  border-left-color: #1f9d55;
+}
+
+.playsay-homework-history-item[data-outcome="RETURNED"],
+.playsay-homework-history-item[data-outcome="WORKED_NOT_SUBMITTED"] {
+  border-left-color: #e0a800;
+}
+
+.playsay-homework-history-item[data-outcome="NOT_OPENED"],
+.playsay-homework-history-item[data-outcome="OPENED_BRIEFLY"],
+.playsay-homework-history-item[data-outcome="SUBMITTED_EMPTY"] {
+  border-left-color: #d92d20;
+}
+
+.playsay-homework-history-outcome {
+  font-size: 0.8125rem;
+  font-weight: 850;
+}
+
+.playsay-homework-student-review {
+  display: grid;
+  gap: 0.25rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.75rem;
+  background: hsl(var(--muted) / 0.45);
+  font-size: 0.875rem;
+  font-weight: 650;
+  padding: 0.75rem;
+}
+
+.playsay-homework-student-review[data-review-state="RETURN"] {
+  border-color: #f2c94c;
+  background: #fff8db;
+  color: #5c4300;
+}
+
+.playsay-homework-student-review[data-review-state="ACCEPT"] {
+  border-color: #a6dfbb;
+  background: #e9f8ef;
+  color: #14753d;
+}
+
+.playsay-homework-status-badge[data-homework-status="RETURNED"] {
+  background: #fff8db;
+  color: #6b4e00;
+}
+
+.playsay-homework-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  background: rgb(17 17 17 / 0.45);
+  padding: 1rem;
+}
+
+.playsay-homework-dialog {
+  display: grid;
+  width: min(100%, 26rem);
+  gap: 0.75rem;
+  border-radius: 1.25rem;
+  background: hsl(var(--background));
+  box-shadow: 0 1.5rem 4rem rgb(17 17 17 / 0.25);
+  color: hsl(var(--foreground));
+  padding: 1.25rem;
+}
+
+.playsay-homework-dialog-icon {
+  color: #b54708;
+}
+
+.playsay-homework-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.dark .playsay-homework-evidence li[data-tone="weak"],
+.dark .playsay-homework-student-review[data-review-state="RETURN"],
+.dark .playsay-homework-status-badge[data-homework-status="RETURNED"] {
+  border-color: #7a5d00;
+  background: #3a2f0b;
+  color: #f6dc8a;
+}
+
+.dark .playsay-homework-evidence li[data-tone="alert"] {
+  border-color: #7a271a;
+  background: #3b1512;
+  color: #fda29b;
+}
+
+.dark .playsay-homework-student-review[data-review-state="ACCEPT"] {
+  border-color: #1f6b3e;
+  background: #12301f;
+  color: #a6dfbb;
+}
+
+.dark .playsay-homework-indicator[data-indicator="RED"],
+.dark .playsay-homework-progress-counts [data-alert="true"] dd {
+  --playsay-indicator: #fda29b;
+  color: #fda29b;
+}
+
+.dark .playsay-homework-indicator[data-indicator="YELLOW"] {
+  --playsay-indicator: #f6dc8a;
+}
+
+.dark .playsay-homework-indicator[data-indicator="GREEN"] {
+  --playsay-indicator: #a6dfbb;
+}
+
+.dark .playsay-homework-review-card[data-effort="EMPTY"] {
+  border-color: #7a271a;
+}
+
+.dark .playsay-homework-dialog-icon {
+  color: #fdb022;
 }

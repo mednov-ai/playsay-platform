@@ -52,4 +52,5 @@
     <include file="2026-12-09-003-catalog-enrichment-budget.xml" relativeToChangelogFile="true"/>
     <include file="2026-12-10-001-material-storefront.xml" relativeToChangelogFile="true"/>
     <include file="2026-12-13-001-mcp.xml" relativeToChangelogFile="true"/>
+    <include file="2026-12-21-001-homework-evidence.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

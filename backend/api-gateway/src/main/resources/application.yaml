@@ -104,6 +104,14 @@ playsay:
         material-draft: ${OPENAI_MATERIAL_DRAFT_REASONING_EFFORT:medium}
         answer-suggestion: ${OPENAI_ANSWER_SUGGESTION_REASONING_EFFORT:low}
         html-game-metadata: ${OPENAI_HTML_GAME_REASONING_EFFORT:low}
+  homework:
+    evidence:
+      effort-threshold-seconds: ${PLAYSAY_HOMEWORK_EFFORT_THRESHOLD_SECONDS:30}
+    screening:
+      enabled: ${PLAYSAY_HOMEWORK_SCREENING_ENABLED:false}
+      model: ${OPENAI_HOMEWORK_SCREENING_MODEL:gpt-6.1-terra}
+      reasoning-effort: ${OPENAI_HOMEWORK_SCREENING_REASONING_EFFORT:low}
+      poll-delay-ms: ${PLAYSAY_HOMEWORK_SCREENING_POLL_DELAY_MS:5000}
   livekit:
     url: ${PLAYSAY_LIVEKIT_URL:wss://online.honey.school/livekit}
     api-key: ${PLAYSAY_LIVEKIT_API_KEY:}

@@ -29,6 +29,16 @@ data class MaterialSubmissionRow(
     val updatedAt: Instant,
 )
 
+/** Submission facts without its content, for lists that span many assignments. */
+data class HomeworkSubmissionBrief(
+    val id: UUID,
+    val assignmentId: UUID,
+    val studentUserId: UUID,
+    val submittedAt: Instant?,
+    val effortState: String,
+    val updatedAt: Instant,
+)
+
 interface VocabularyAssignmentProgressEventRepo : JpaRepository<VocabularyAssignmentProgressEventEntity, UUID> {
     fun existsByAssignmentIdAndSessionId(assignmentId: UUID, sessionId: UUID): Boolean
 }
@@ -56,6 +66,12 @@ interface AssignmentRepo : JpaRepository<AssignmentEntity, UUID> {
     fun findByTypeAndStatusNotOrderByUpdatedAtDesc(
         type: String,
         status: String,
+    ): List<AssignmentEntity>
+
+    fun findByTypeAndStatusAndCreatedAtGreaterThanEqual(
+        type: String,
+        status: String,
+        createdAt: Instant,
     ): List<AssignmentEntity>
 
     fun findByIdAndTypeAndStatusNot(
@@ -92,6 +108,22 @@ interface AssignmentRecipientRepo : JpaRepository<AssignmentRecipientEntity, UUI
 
     fun countByAssignmentId(assignmentId: UUID): Long
 
+    fun findByAssignmentIdIn(assignmentIds: Collection<UUID>): List<AssignmentRecipientEntity>
+
+    fun findByStudentUserId(studentUserId: UUID): List<AssignmentRecipientEntity>
+
+    @Query(
+        """
+        select r from AssignmentRecipientEntity r
+          join AssignmentEntity a on a.id = r.assignmentId
+         where r.reviewState = :reviewState
+           and r.archivedAt is null
+           and a.type = :type
+           and a.status = :status
+        """,
+    )
+    fun findByReviewState(reviewState: String, type: String, status: String): List<AssignmentRecipientEntity>
+
     @Query(
         """
         select count(ar)
@@ -122,6 +154,18 @@ interface AssignmentIntegrationOutboxRepo : JpaRepository<AssignmentIntegrationO
 }
 
 interface SubmissionRepo : JpaRepository<SubmissionEntity, UUID> {
+    @Query(
+        """
+        select new com.playsay.gateway.repo.HomeworkSubmissionBrief(
+            s.id, s.assignmentId, s.studentUserId, s.submittedAt, s.effortState, s.updatedAt
+        )
+          from SubmissionEntity s
+         where s.assignmentId in :assignmentIds
+         order by s.updatedAt desc
+        """,
+    )
+    fun findHomeworkBriefs(assignmentIds: Collection<UUID>): List<HomeworkSubmissionBrief>
+
     fun findFirstByAssignmentIdAndLessonIdAndStudentUserIdOrderByUpdatedAtDesc(
         assignmentId: UUID,
         lessonId: UUID,

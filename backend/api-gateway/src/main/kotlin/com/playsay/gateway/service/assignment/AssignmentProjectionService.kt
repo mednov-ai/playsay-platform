@@ -15,6 +15,9 @@ import com.playsay.gateway.repo.AssignmentRecipientRepo
 import com.playsay.gateway.repo.MaterialSubmissionRow
 import com.playsay.gateway.repo.SubmissionRepo
 import com.playsay.gateway.service.AssignmentProgressCalculator
+import com.playsay.gateway.service.homework.HomeworkEvidenceProjection
+import com.playsay.gateway.service.homework.HomeworkEvidenceView
+import com.playsay.gateway.service.homework.HomeworkReviewStates
 import com.playsay.gateway.utils.MetaData
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -28,6 +31,7 @@ class AssignmentProjectionService(
     private val appUserRepo: AppUserRepo,
     private val materialResolver: AssignmentMaterialResolver,
     private val progressCalculator: AssignmentProgressCalculator,
+    private val evidenceProjection: HomeworkEvidenceProjection,
 ) {
     private val objectMapper: ObjectMapper = jacksonObjectMapper()
 
@@ -73,8 +77,17 @@ class AssignmentProjectionService(
         assignment: AssignmentEntity,
         recipients: List<AssignmentRecipientEntity>,
         users: Map<UUID, AppUserEntity>,
-    ): List<AssignmentRecipientProgressResponse> = recipients.map { recipient ->
-        val user = users[recipient.studentUserId]
+    ): List<AssignmentRecipientProgressResponse> {
+        val view = evidenceProjection.load(listOf(assignment), emptyList())
+        return recipients.map { recipient -> vocabularyRecipient(assignment, recipient, users[recipient.studentUserId], view) }
+    }
+
+    private fun vocabularyRecipient(
+        assignment: AssignmentEntity,
+        recipient: AssignmentRecipientEntity,
+        user: AppUserEntity?,
+        view: HomeworkEvidenceView,
+    ): AssignmentRecipientProgressResponse =
         AssignmentRecipientProgressResponse(
             assignmentId = assignment.id,
             studentUserId = recipient.studentUserId,
@@ -109,8 +122,8 @@ class AssignmentProjectionService(
             reviewState = recipient.reviewState,
             reviewNote = recipient.reviewNote,
             reviewedAt = recipient.reviewedAt,
+            evidence = view.evidence(assignment, recipient, hasSubmission = false),
         )
-    }
 
     private fun materialRecipientProgress(
         assignment: AssignmentEntity,
@@ -124,6 +137,9 @@ class AssignmentProjectionService(
         val groupAverageScore = progressCalculator.average(scoredSubmissions.mapNotNull { submission -> submission.score })
         val groupAverageErrors = progressCalculator.average(scoredErrors)
         val groupMode = recipients.size > 1
+        val submissionIds = latestByStudent.values.map(MaterialSubmissionRow::id)
+        val view = evidenceProjection.load(listOf(assignment), submissionIds)
+        val effortStates = submissionRepo.findAllById(submissionIds).associate { entity -> entity.id to entity.effortState }
         return recipients.map { recipient ->
             val user = users[recipient.studentUserId]
             val submission = latestByStudent[recipient.studentUserId]
@@ -151,6 +167,12 @@ class AssignmentProjectionService(
                 relativeErrorsDelta = relativeDelta(groupMode, errorsCount?.let(::BigDecimal), groupAverageErrors),
                 submittedAt = submission?.submittedAt,
                 updatedAt = submission?.updatedAt,
+                reviewState = recipient.reviewState,
+                reviewNote = recipient.reviewNote,
+                reviewedAt = recipient.reviewedAt,
+                effortState = submission?.takeIf { it.submittedAt != null }?.let { effortStates[it.id] },
+                evidence = view.evidence(assignment, recipient, submission != null),
+                screening = view.screening(submission?.takeIf { it.submittedAt != null }?.id),
             )
         }
     }
@@ -179,6 +201,7 @@ class AssignmentProjectionService(
             submittedAt = row.submittedAt,
             createdAt = row.createdAt,
             updatedAt = row.updatedAt,
+            effortState = submissionRepo.findById(row.id).orElse(null)?.effortState?.takeIf { row.submittedAt != null },
         )
 
     private fun materialSummary(
@@ -202,6 +225,8 @@ class AssignmentProjectionService(
         val scores = submissions.mapNotNull(MaterialSubmissionRow::score)
         val errors = submissions.mapNotNull { submission -> submission.errorsCount?.let(::BigDecimal) }
         val studentSubmission = studentUserId?.let(submissionsByStudent::get)
+        val recipients = recipientRows(assignment.id, visibleRecipientIds).filter { it.archivedAt == null }
+        val studentRecipient = studentUserId?.let { id -> recipients.firstOrNull { it.studentUserId == id } }
         return AssignmentSummaryResponse(
             id = assignment.id,
             materialId = materialId,
@@ -232,6 +257,11 @@ class AssignmentProjectionService(
             myScore = studentSubmission?.score,
             mySubmittedAt = studentSubmission?.submittedAt,
             mySubmissionUpdatedAt = studentSubmission?.updatedAt,
+            myReviewState = studentRecipient?.reviewState,
+            myReviewNote = studentRecipient?.reviewNote,
+            awaitingReviewCount = awaitingReviewCount(recipients, studentUserId) { recipient ->
+                submissionsByStudent[recipient.studentUserId]?.submittedAt != null
+            },
         )
     }
 
@@ -286,7 +316,20 @@ class AssignmentProjectionService(
             myActiveDurationMs = studentRecipient?.activeDurationMs,
             myMasteryRatio = studentRecipient?.masteryRatio,
             myReviewState = studentRecipient?.reviewState,
+            myReviewNote = studentRecipient?.reviewNote,
+            awaitingReviewCount = awaitingReviewCount(recipients.filter { it.archivedAt == null }, studentUserId) { true },
         )
+    }
+
+    /** Teachers see how many works wait for them; a learner's own view carries no class-wide count. */
+    private fun awaitingReviewCount(
+        recipients: List<AssignmentRecipientEntity>,
+        studentUserId: UUID?,
+        submitted: (AssignmentRecipientEntity) -> Boolean,
+    ): Int = if (studentUserId != null) {
+        0
+    } else {
+        recipients.count { recipient -> recipient.reviewState == HomeworkReviewStates.AWAITING_REVIEW && submitted(recipient) }
     }
 
     private fun latestSubmissionsByStudent(

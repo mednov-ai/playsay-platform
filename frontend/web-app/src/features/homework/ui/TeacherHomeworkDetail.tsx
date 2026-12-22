@@ -16,6 +16,9 @@ import { formatMaterialScore, formatSubmissionTime, materialAnswersFromSubmissio
 import { ControlledAnnotationCanvas } from "../../classroom";
 import { annotationContentFromJson } from "../../classroom/model/annotation";
 import { formatHomeworkDate, progressToneColor, recipientSearchText, type HomeworkProgressFilter } from "../model/homeworkUtils";
+import { HomeworkEvidenceLine } from "./HomeworkEvidenceLine";
+import { HomeworkReviewControls } from "./HomeworkReviewControls";
+import { HomeworkScreeningNote } from "./HomeworkScreeningNote";
 import { VocabularyPracticePlayer } from "../../vocabulary/ui/VocabularyPracticePlayer";
 
 export function TeacherHomeworkDetail({
@@ -100,8 +103,13 @@ export function TeacherHomeworkDetail({
             {t("homework.summary.recipients", { count: active.recipientCount })}
           </span>
           <span className="rounded-full bg-muted px-2 py-1">
-            {t("homework.summary.scored", { count: active.scoredCount })}
+            {t("homework.summaryExtra.submittedOf", { submitted: active.submittedCount, total: active.recipientCount })}
           </span>
+          {(active.awaitingReviewCount ?? 0) > 0 ? (
+            <span className="playsay-homework-awaiting-chip">
+              {t("homework.summaryExtra.awaitingReview", { count: active.awaitingReviewCount })}
+            </span>
+          ) : null}
           {active.dueAt ? (
             <span className="rounded-full bg-muted px-2 py-1">
               {t("homework.summary.dueAt", { date: formatHomeworkDate(active.dueAt) })}
@@ -250,7 +258,7 @@ function RecipientProgressRow({
                 progress: recipient.completionRatio === null || recipient.completionRatio === undefined ? 0 : Math.round(recipient.completionRatio * 100),
               })
             : recipient.score === null || recipient.score === undefined
-            ? t("homework.progress.notScored")
+            ? recipient.reviewState && recipient.submitted ? t(`homework.reviewState.${recipient.reviewState}`) : ""
             : t("homework.progress.score", {
                 errors: recipient.errorsCount ?? 0,
                 score: formatMaterialScore(recipient.score),
@@ -294,12 +302,12 @@ function RecipientProgressRow({
               {reviewError ? <p aria-live="assertive" className="text-xs font-bold text-destructive">{reviewError}</p> : null}
             </div>
           ) : recipient.reviewState ? (
-            <p className="mt-2 text-xs font-bold text-muted-foreground">{t("homework.review.state", { state: recipient.reviewState })}</p>
+            <p className="mt-2 text-xs font-bold text-muted-foreground">{t(`homework.reviewState.${recipient.reviewState}`, { defaultValue: recipient.reviewState })}</p>
           ) : null}
         </>
       ) : (
         <>
-          {recipient.showGroupIndicator ? (
+          {recipient.showGroupIndicator && recipient.score !== null && recipient.score !== undefined ? (
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-white">
               <div
                 className="h-full rounded-full"
@@ -309,9 +317,16 @@ function RecipientProgressRow({
                 }}
               />
             </div>
-          ) : (
-            <p className="mt-2 text-xs font-bold text-muted-foreground">{t("homework.progress.groupOnly")}</p>
-          )}
+          ) : null}
+          <div className="mt-2">
+            <HomeworkEvidenceLine effortState={recipient.effortState} evidence={recipient.evidence} submitted={recipient.submitted} />
+          </div>
+          {recipient.submitted ? <div className="mt-2"><HomeworkScreeningNote screening={recipient.screening} /></div> : null}
+          {recipient.submitted && recipient.reviewState && recipient.reviewState !== "AWAITING_REVIEW" && recipient.reviewNote ? (
+            <p className="mt-2 text-xs font-bold text-muted-foreground">
+              {t("homework.reviewExtra.teacherNote", { note: recipient.reviewNote })}
+            </p>
+          ) : null}
           {recipient.submitted && recipient.submissionId ? (
             <div className="mt-2 flex justify-end">
               <Button className="min-h-8 px-2.5 py-1 text-xs" disabled={opening} onClick={onOpenResult} type="button" variant="outline">
@@ -319,11 +334,23 @@ function RecipientProgressRow({
               </Button>
             </div>
           ) : null}
+          {recipient.submitted && recipient.reviewState === "AWAITING_REVIEW" ? (
+            <div className="mt-3 rounded-xl border border-primary/20 bg-[#fff8f3] p-3">
+              <strong className="mb-2 block text-sm">{t("homework.review.title")}</strong>
+              <HomeworkReviewControls
+                assignmentId={assignmentId}
+                onReviewed={(reviewed) => onDetailChange(reviewed)}
+                studentSubject={recipient.studentSubject}
+              />
+            </div>
+          ) : null}
         </>
       )}
-      <div className="mt-2 text-xs font-bold text-muted-foreground">
-        {recipient.updatedAt ? formatSubmissionTime(recipient.updatedAt) : t("homework.progress.notStarted")}
-      </div>
+      {recipient.evidence ? null : (
+        <div className="mt-2 text-xs font-bold text-muted-foreground">
+          {recipient.updatedAt ? formatSubmissionTime(recipient.updatedAt) : t("homework.progress.notStarted")}
+        </div>
+      )}
     </div>
   );
 }

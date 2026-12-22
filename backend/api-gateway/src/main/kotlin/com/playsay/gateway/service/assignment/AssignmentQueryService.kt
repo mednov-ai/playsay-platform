@@ -12,6 +12,7 @@ import com.playsay.gateway.repo.AssignmentRecipientRepo
 import com.playsay.gateway.repo.AssignmentRepo
 import com.playsay.gateway.repo.SubmissionRepo
 import com.playsay.gateway.service.AssignmentAccessPolicy
+import com.playsay.gateway.service.homework.HomeworkEvidenceProjection
 import com.playsay.gateway.utils.MetaData
 import java.util.UUID
 import org.springframework.http.HttpStatus
@@ -27,6 +28,7 @@ class AssignmentQueryService(
     private val materialResolver: AssignmentMaterialResolver,
     private val materialResponseMapper: LessonMaterialResponseMapper,
     private val projectionService: AssignmentProjectionService,
+    private val evidenceProjection: HomeworkEvidenceProjection,
 ) {
     fun listTeacher(currentUserId: UUID, isAdmin: Boolean): List<AssignmentSummaryResponse> {
         val assignments = assignmentRepo.findByTypeAndStatusNotOrderByUpdatedAtDesc(
@@ -75,9 +77,15 @@ class AssignmentQueryService(
             }
             ?: throw assignmentNotFound()
         val material = materialResolver.require(requireNotNull(assignment.materialId))
+        val recipient = assignmentRecipientRepo.findByAssignmentIdAndStudentUserId(assignment.id, submission.userId)
+        val view = evidenceProjection.load(listOf(assignment), listOf(submission.id))
         return TeacherAssignmentSubmissionDetailResponse(
             material = materialResponseMapper.toResponse(material),
             submission = projectionService.submission(submission, assignment, scope.visibleRecipientIds),
+            evidence = recipient?.let { found -> view.evidence(assignment, found, hasSubmission = true) },
+            screening = view.screening(submission.id),
+            reviewState = recipient?.reviewState,
+            reviewNote = recipient?.reviewNote,
         )
     }
 

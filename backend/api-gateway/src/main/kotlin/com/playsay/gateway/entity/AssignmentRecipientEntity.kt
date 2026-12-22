@@ -67,6 +67,16 @@ class AssignmentRecipientEntity(
     var reviewedAt: Instant? = null,
     @Column(name = "reviewed_by_subject", length = 255)
     var reviewedBySubject: String? = null,
+    @Column(name = "first_opened_at")
+    var firstOpenedAt: Instant? = null,
+    @Column(name = "last_active_at")
+    var lastActiveAt: Instant? = null,
+    @Column(name = "attempt_session_count", nullable = false)
+    var attemptSessionCount: Int = 0,
+    @Column(name = "attempt_active_seconds", nullable = false)
+    var attemptActiveSeconds: Int = 0,
+    @Column(name = "attempt_action_count", nullable = false)
+    var attemptActionCount: Int = 0,
     @Column(name = "created_at", nullable = false)
     var createdAt: Instant = Instant.EPOCH,
     @Column(name = "updated_at", nullable = false)

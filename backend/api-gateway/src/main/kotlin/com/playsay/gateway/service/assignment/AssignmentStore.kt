@@ -16,6 +16,8 @@ import com.playsay.gateway.dto.VocabularyHomeworkRequest
 import com.playsay.gateway.dto.VocabularyHomeworkReviewRequest
 import com.playsay.gateway.error.ProjectResponseException
 import com.playsay.gateway.service.UserProfileStore
+import com.playsay.gateway.service.homework.HomeworkScreeningQueue
+import com.playsay.gateway.service.homework.HomeworkSubmissionService
 import com.playsay.gateway.utils.MetaData
 import com.playsay.gateway.utils.requireSubject
 import java.util.UUID
@@ -32,6 +34,8 @@ class AssignmentStore(
     private val assignmentQueryService: AssignmentQueryService,
     private val assignmentSubmissionService: AssignmentSubmissionService,
     private val vocabularyAssignmentIntegrationService: VocabularyAssignmentIntegrationService,
+    private val homeworkSubmissionService: HomeworkSubmissionService,
+    private val homeworkScreeningQueue: HomeworkScreeningQueue,
 ) {
     @Transactional
     fun createHomework(authentication: JwtAuthenticationToken, request: HomeworkAssignmentRequest): TeacherAssignmentDetailResponse {
@@ -162,7 +166,11 @@ class AssignmentStore(
         request: MaterialSubmissionRequest,
     ): AssignmentSubmissionResponse {
         val userId = userProfileStore.currentUserId(authentication)
-        return assignmentSubmissionService.saveStudentSubmission(assignmentId, userId, request)
+        val saved = assignmentSubmissionService.saveStudentSubmission(assignmentId, userId, request)
+        if (!request.submitted) return saved
+        // Submission is complete at this point; the automatic first check only joins a queue.
+        homeworkSubmissionService.onSubmitted(assignmentId, userId)?.let(homeworkScreeningQueue::enqueue)
+        return assignmentSubmissionService.studentSubmission(assignmentId, userId)
     }
 
     @Transactional(readOnly = true)

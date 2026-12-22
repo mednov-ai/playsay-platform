@@ -138,7 +138,7 @@ try {
   await expectText(teacher.page, groupAssignment.assignment.title);
   await expectText(teacher.page, instructions);
   await expectText(teacher.page, "2 recipients");
-  await expectText(teacher.page, "0/2 scored");
+  await expectText(teacher.page, "0 of 2 submitted");
   addCheck("teacher-ui-shows-group-homework-due-instructions-and-empty-progress");
 
   await openHomeworkTab(studentA.page);

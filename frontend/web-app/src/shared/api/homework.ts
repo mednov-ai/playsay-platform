@@ -4,6 +4,12 @@ import type {
   HomeworkAssignment,
   HomeworkAssignmentDetail,
   HomeworkAssignmentInput,
+  HomeworkAttemptSession,
+  HomeworkAttemptSignalResult,
+  HomeworkReviewAction,
+  HomeworkReviewQueueItem,
+  HomeworkStudentProgress,
+  HomeworkStudentProgressDetail,
   HomeworkSubmission,
   LessonHomeworkInput,
   LessonMaterialSubmissionInput,
@@ -126,6 +132,61 @@ export async function saveMyHomeworkAssignmentSubmission(
       method: "PUT",
       body: JSON.stringify(input),
     },
+    config,
+  );
+}
+
+export async function openMyHomeworkAttempt(assignmentId: string, config = authConfig): Promise<HomeworkAttemptSession> {
+  return apiJson<HomeworkAttemptSession>(`/api/me/assignments/${assignmentId}/attempt-sessions`, { method: "POST" }, config);
+}
+
+export async function signalMyHomeworkAttempt(
+  assignmentId: string,
+  sessionId: string,
+  input: { actions: number; gameBlockId?: string | null },
+  config = authConfig,
+  keepalive = false,
+): Promise<HomeworkAttemptSignalResult> {
+  return apiJson<HomeworkAttemptSignalResult>(
+    `/api/me/assignments/${assignmentId}/attempt-sessions/${sessionId}/signals`,
+    { method: "POST", body: JSON.stringify(input), keepalive },
+    config,
+  );
+}
+
+export async function reviewHomeworkAssignment(
+  assignmentId: string,
+  studentSubject: string,
+  action: HomeworkReviewAction,
+  note?: string | null,
+  config = authConfig,
+): Promise<HomeworkAssignmentDetail> {
+  return apiJson<HomeworkAssignmentDetail>(
+    `/api/assignments/${assignmentId}/review/${encodeURIComponent(studentSubject)}`,
+    { method: "PATCH", body: JSON.stringify({ action, note: note?.trim() || null }) },
+    config,
+  );
+}
+
+export async function fetchHomeworkReviewQueue(config = authConfig): Promise<HomeworkReviewQueueItem[]> {
+  return apiJson<HomeworkReviewQueueItem[]>("/api/assignments/review-queue", { method: "GET" }, config);
+}
+
+export async function fetchHomeworkReviewCount(config = authConfig): Promise<number> {
+  return (await apiJson<{ count: number }>("/api/assignments/review-queue/count", { method: "GET" }, config)).count;
+}
+
+export async function fetchHomeworkStudentProgress(config = authConfig): Promise<HomeworkStudentProgress[]> {
+  return apiJson<HomeworkStudentProgress[]>("/api/assignments/progress/students", { method: "GET" }, config);
+}
+
+export async function fetchHomeworkStudentProgressDetail(
+  studentSubject: string,
+  config = authConfig,
+): Promise<HomeworkStudentProgressDetail> {
+  return apiJson<HomeworkStudentProgressDetail>(
+    `/api/assignments/progress/students/${encodeURIComponent(studentSubject)}`,
+    { method: "GET" },
     config,
   );
 }

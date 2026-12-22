@@ -42,6 +42,8 @@ class SubmissionEntity(
     var errorsCount: Int? = null,
     @Column(name = "submitted_at")
     var submittedAt: Instant? = null,
+    @Column(name = "effort_state", nullable = false, length = 16)
+    var effortState: String = "UNKNOWN",
     @Column(name = "created_at", nullable = false)
     var createdAt: Instant = Instant.EPOCH,
     @Column(name = "updated_at", nullable = false)

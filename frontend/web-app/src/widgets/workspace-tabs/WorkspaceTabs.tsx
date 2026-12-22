@@ -20,11 +20,14 @@ import { useAppTranslation } from "../../shared/i18n";
 
 export function WorkspaceTabs({
   activeTab,
+  badges,
   onSelect,
   tabs,
   variant = "bar",
 }: {
   activeTab: WorkspaceTab;
+  /** Counts of items waiting for the user in a tab, with the text a screen reader should hear. */
+  badges?: Partial<Record<WorkspaceTab, { count: number; label: string }>>;
   onSelect: (tab: WorkspaceTab) => void;
   tabs: WorkspaceTabDefinition[];
   variant?: "bar" | "editor";
@@ -37,6 +40,10 @@ export function WorkspaceTabs({
   const titleId = useId();
   const [menuAnchor, setMenuAnchor] = useState({ right: 16, top: 72 });
   const activeDefinition = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
+  const visibleBadges = tabs.flatMap((tab) => {
+    const badge = badges?.[tab.id];
+    return badge && badge.count > 0 ? [badge] : [];
+  });
 
   function closeMenu(restoreFocus = true) {
     setOpen(false);
@@ -135,6 +142,15 @@ export function WorkspaceTabs({
       >
         <Grid2X2 className="h-4 w-4" />
         <span>{t(variant === "editor" ? "workspace.tabs.openShort" : "workspace.tabs.open")}</span>
+        {visibleBadges.length > 0 ? (
+          <span
+            aria-label={visibleBadges.map((badge) => badge.label).join(", ")}
+            className="playsay-workspace-badge"
+            data-testid="workspace-switcher-badge"
+          >
+            {visibleBadges.reduce((sum, badge) => sum + badge.count, 0)}
+          </span>
+        ) : null}
         <ChevronDown className="playsay-workspace-switcher-chevron h-4 w-4" />
       </button>
 
@@ -187,6 +203,9 @@ export function WorkspaceTabs({
                     <strong>{t(tab.labelKey)}</strong>
                     <small>{t(tab.descriptionKey)}</small>
                   </span>
+                  {(badges?.[tab.id]?.count ?? 0) > 0 ? (
+                    <span aria-label={badges?.[tab.id]?.label} className="playsay-workspace-badge">{badges?.[tab.id]?.count}</span>
+                  ) : null}
                   {activeTab === tab.id ? <Check className="playsay-workspace-tab-check h-4 w-4" /> : null}
                 </button>
               ))}

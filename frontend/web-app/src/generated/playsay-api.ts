@@ -408,6 +408,18 @@ export interface SaveCollaborationSnapshotRequest {
   snapshotStorageKey?: string | null;
 }
 
+/**
+ * @nullable
+ */
+export type AssignmentSubmissionResponseEffortState = typeof AssignmentSubmissionResponseEffortState[keyof typeof AssignmentSubmissionResponseEffortState] | null;
+
+
+export const AssignmentSubmissionResponseEffortState = {
+  UNKNOWN: 'UNKNOWN',
+  EMPTY: 'EMPTY',
+  HAS_WORK: 'HAS_WORK',
+} as const;
+
 export interface AssignmentSubmissionResponse {
   id: string;
   assignmentId: string;
@@ -430,6 +442,8 @@ export interface AssignmentSubmissionResponse {
   submittedAt?: string | null;
   createdAt: string;
   updatedAt: string;
+  /** @nullable */
+  effortState?: AssignmentSubmissionResponseEffortState;
 }
 
 export interface McpConsent {
@@ -1036,6 +1050,91 @@ export const AssignmentRecipientProgressResponseActivityState = {
   FAILED: 'FAILED',
 } as const;
 
+/**
+ * @nullable
+ */
+export type AssignmentRecipientProgressResponseEffortState = typeof AssignmentRecipientProgressResponseEffortState[keyof typeof AssignmentRecipientProgressResponseEffortState] | null;
+
+
+export const AssignmentRecipientProgressResponseEffortState = {
+  UNKNOWN: 'UNKNOWN',
+  EMPTY: 'EMPTY',
+  HAS_WORK: 'HAS_WORK',
+} as const;
+
+export interface HomeworkGameTimeResponse {
+  blockId: string;
+  /** @nullable */
+  title?: string | null;
+  activeSeconds: number;
+}
+
+export interface HomeworkEvidenceResponse {
+  opened: boolean;
+  /** @nullable */
+  firstOpenedAt?: string | null;
+  /** @nullable */
+  lastActiveAt?: string | null;
+  sessionCount: number;
+  activeSeconds: number;
+  actionCount: number;
+  /**
+     * Total active time in HTML games; null when the homework has no game
+     * @nullable
+     */
+  gameActiveSeconds?: number | null;
+  games: HomeworkGameTimeResponse[];
+}
+
+export type HomeworkScreeningResponseStatus = typeof HomeworkScreeningResponseStatus[keyof typeof HomeworkScreeningResponseStatus];
+
+
+export const HomeworkScreeningResponseStatus = {
+  PENDING: 'PENDING',
+  DONE: 'DONE',
+  UNAVAILABLE: 'UNAVAILABLE',
+} as const;
+
+/**
+ * @nullable
+ */
+export type HomeworkScreeningResponseVerdict = typeof HomeworkScreeningResponseVerdict[keyof typeof HomeworkScreeningResponseVerdict] | null;
+
+
+export const HomeworkScreeningResponseVerdict = {
+  LOOKS_COMPLETE: 'LOOKS_COMPLETE',
+  PARTIAL: 'PARTIAL',
+  NO_MEANINGFUL_WORK: 'NO_MEANINGFUL_WORK',
+  UNCERTAIN: 'UNCERTAIN',
+} as const;
+
+export interface HomeworkScreeningFinding {
+  note: string;
+  /** @nullable */
+  blockId?: string | null;
+  /**
+     * Horizontal position on the worksheet image, 0..1000
+     * @nullable
+     */
+  x?: number | null;
+  /**
+     * Vertical position on the worksheet image, 0..1000
+     * @nullable
+     */
+  y?: number | null;
+}
+
+export interface HomeworkScreeningResponse {
+  status: HomeworkScreeningResponseStatus;
+  /** @nullable */
+  verdict?: HomeworkScreeningResponseVerdict;
+  /** @nullable */
+  summary?: string | null;
+  findings: HomeworkScreeningFinding[];
+  /** @nullable */
+  checkedAt?: string | null;
+}
+
 export interface AssignmentRecipientProgressResponse {
   assignmentId: string;
   studentUserId: string;
@@ -1097,6 +1196,10 @@ export interface AssignmentRecipientProgressResponse {
   reviewNote?: string | null;
   /** @nullable */
   reviewedAt?: string | null;
+  /** @nullable */
+  effortState?: AssignmentRecipientProgressResponseEffortState;
+  evidence?: HomeworkEvidenceResponse | null;
+  screening?: HomeworkScreeningResponse | null;
 }
 
 export type AssignmentSummaryResponseContentKind = typeof AssignmentSummaryResponseContentKind[keyof typeof AssignmentSummaryResponseContentKind];
@@ -1233,6 +1336,13 @@ export interface AssignmentSummaryResponse {
   myMasteryRatio?: number | null;
   /** @nullable */
   myReviewState?: string | null;
+  /**
+     * Teacher comment for returned homework, visible to the recipient
+     * @nullable
+     */
+  myReviewNote?: string | null;
+  /** Recipients whose submitted work waits for the teacher's decision */
+  awaitingReviewCount?: number;
 }
 
 export interface TeacherAssignmentDetailResponse {
@@ -1468,6 +1578,39 @@ export interface PaymentProviderEventResponse {
   receivedAt: string;
   /** @nullable */
   processedAt?: string | null;
+}
+
+export interface HomeworkAttemptSessionResponse {
+  sessionId: string;
+  /** How often the client reports activity while the learner is active */
+  signalIntervalSeconds: number;
+  /** Activity older than this no longer counts as active work */
+  idleTimeoutSeconds: number;
+  /** Minimum active game time that counts as an attempt */
+  gameThresholdSeconds: number;
+  activeSeconds: number;
+  gameActiveSeconds: number;
+}
+
+export interface HomeworkAttemptSignalRequest {
+  /**
+     * Learner input events since the previous signal
+     * @minimum 0
+     * @maximum 10000
+     */
+  actions: number;
+  /**
+     * HTML game block that currently receives learner input
+     * @minLength 0
+     * @maxLength 128
+     * @nullable
+     */
+  gameBlockId?: string | null;
+}
+
+export interface HomeworkAttemptSignalResponse {
+  activeSeconds: number;
+  gameActiveSeconds: number;
 }
 
 /**
@@ -2441,6 +2584,24 @@ export interface VocabularyHomeworkReviewRequest {
   note?: string | null;
 }
 
+export type HomeworkReviewRequestAction = typeof HomeworkReviewRequestAction[keyof typeof HomeworkReviewRequestAction];
+
+
+export const HomeworkReviewRequestAction = {
+  ACCEPT: 'ACCEPT',
+  RETURN: 'RETURN',
+} as const;
+
+export interface HomeworkReviewRequest {
+  action: HomeworkReviewRequestAction;
+  /**
+     * @minLength 0
+     * @maxLength 1000
+     * @nullable
+     */
+  note?: string | null;
+}
+
 export interface LessonWhiteboardSummaryResponse {
   id: string;
   lessonId: string;
@@ -2758,9 +2919,137 @@ export interface ChatMessagePageResponse {
   nextCursor?: string | null;
 }
 
+/**
+ * @nullable
+ */
+export type TeacherAssignmentSubmissionDetailResponseReviewState = typeof TeacherAssignmentSubmissionDetailResponseReviewState[keyof typeof TeacherAssignmentSubmissionDetailResponseReviewState] | null;
+
+
+export const TeacherAssignmentSubmissionDetailResponseReviewState = {
+  AWAITING_REVIEW: 'AWAITING_REVIEW',
+  ACCEPT: 'ACCEPT',
+  RETURN: 'RETURN',
+} as const;
+
 export interface TeacherAssignmentSubmissionDetailResponse {
   material: LessonMaterialResponse;
   submission: AssignmentSubmissionResponse;
+  evidence?: HomeworkEvidenceResponse | null;
+  screening?: HomeworkScreeningResponse | null;
+  /** @nullable */
+  reviewState?: TeacherAssignmentSubmissionDetailResponseReviewState;
+  /** @nullable */
+  reviewNote?: string | null;
+}
+
+export type HomeworkReviewQueueItemResponseContentKind = typeof HomeworkReviewQueueItemResponseContentKind[keyof typeof HomeworkReviewQueueItemResponseContentKind];
+
+
+export const HomeworkReviewQueueItemResponseContentKind = {
+  MATERIAL: 'MATERIAL',
+  VOCABULARY_PRACTICE: 'VOCABULARY_PRACTICE',
+} as const;
+
+export type HomeworkReviewQueueItemResponseEffortState = typeof HomeworkReviewQueueItemResponseEffortState[keyof typeof HomeworkReviewQueueItemResponseEffortState];
+
+
+export const HomeworkReviewQueueItemResponseEffortState = {
+  UNKNOWN: 'UNKNOWN',
+  EMPTY: 'EMPTY',
+  HAS_WORK: 'HAS_WORK',
+} as const;
+
+export interface HomeworkReviewQueueItemResponse {
+  assignmentId: string;
+  assignmentTitle: string;
+  contentKind: HomeworkReviewQueueItemResponseContentKind;
+  studentUserId: string;
+  studentSubject: string;
+  /** @nullable */
+  studentName?: string | null;
+  /** @nullable */
+  submissionId?: string | null;
+  /** @nullable */
+  submittedAt?: string | null;
+  /** @nullable */
+  dueAt?: string | null;
+  effortState: HomeworkReviewQueueItemResponseEffortState;
+  evidence: HomeworkEvidenceResponse;
+  screening?: HomeworkScreeningResponse | null;
+}
+
+export interface HomeworkReviewCountResponse {
+  count: number;
+}
+
+export type HomeworkStudentProgressResponseIndicator = typeof HomeworkStudentProgressResponseIndicator[keyof typeof HomeworkStudentProgressResponseIndicator];
+
+
+export const HomeworkStudentProgressResponseIndicator = {
+  RED: 'RED',
+  YELLOW: 'YELLOW',
+  GREEN: 'GREEN',
+  INSUFFICIENT_DATA: 'INSUFFICIENT_DATA',
+} as const;
+
+export interface HomeworkStudentProgressResponse {
+  studentUserId: string;
+  studentSubject: string;
+  /** @nullable */
+  studentName?: string | null;
+  indicator: HomeworkStudentProgressResponseIndicator;
+  /**
+     * Weighted outcome average in 0..1; null when there is not enough data
+     * @nullable
+     */
+  score?: number | null;
+  assignedCount: number;
+  submittedCount: number;
+  notOpenedCount: number;
+  emptyCount: number;
+  awaitingReviewCount: number;
+}
+
+export type HomeworkProgressItemResponseContentKind = typeof HomeworkProgressItemResponseContentKind[keyof typeof HomeworkProgressItemResponseContentKind];
+
+
+export const HomeworkProgressItemResponseContentKind = {
+  MATERIAL: 'MATERIAL',
+  VOCABULARY_PRACTICE: 'VOCABULARY_PRACTICE',
+} as const;
+
+export type HomeworkProgressItemResponseOutcome = typeof HomeworkProgressItemResponseOutcome[keyof typeof HomeworkProgressItemResponseOutcome];
+
+
+export const HomeworkProgressItemResponseOutcome = {
+  PENDING: 'PENDING',
+  NOT_OPENED: 'NOT_OPENED',
+  OPENED_BRIEFLY: 'OPENED_BRIEFLY',
+  SUBMITTED_EMPTY: 'SUBMITTED_EMPTY',
+  RETURNED: 'RETURNED',
+  WORKED_NOT_SUBMITTED: 'WORKED_NOT_SUBMITTED',
+  SUBMITTED: 'SUBMITTED',
+  ACCEPTED: 'ACCEPTED',
+} as const;
+
+export interface HomeworkProgressItemResponse {
+  assignmentId: string;
+  title: string;
+  contentKind: HomeworkProgressItemResponseContentKind;
+  assignedAt: string;
+  /** @nullable */
+  dueAt?: string | null;
+  outcome: HomeworkProgressItemResponseOutcome;
+  /** @nullable */
+  outcomeScore?: number | null;
+  /** Share of this homework in the indicator; zero when it is not counted */
+  weight: number;
+  evidence: HomeworkEvidenceResponse;
+}
+
+export interface HomeworkStudentProgressDetailResponse {
+  student: HomeworkStudentProgressResponse;
+  items: HomeworkProgressItemResponse[];
 }
 
 export interface UserDeletionOperationResponse {
@@ -8859,6 +9148,111 @@ const res = await fetch(getYookassaWebhookUrl(),
 
 
 
+export type openMyHomeworkAttemptResponse200 = {
+  data: HomeworkAttemptSessionResponse
+  status: 200
+}
+
+export type openMyHomeworkAttemptResponseSuccess = (openMyHomeworkAttemptResponse200) & {
+  headers: Headers;
+};
+;
+
+export type openMyHomeworkAttemptResponse = (openMyHomeworkAttemptResponseSuccess)
+
+export const getOpenMyHomeworkAttemptUrl = (assignmentId: string,) => {
+
+
+
+
+  return `/api/me/assignments/${assignmentId}/attempt-sessions`
+}
+
+/**
+ * Starts an attempt session for the current student's material homework. The server measures active time itself from later activity signals.
+ * @summary Record that I opened my homework
+ */
+export const openMyHomeworkAttempt = async (assignmentId: string, options?: RequestInit): Promise<openMyHomeworkAttemptResponse> => {
+
+  const res = await fetch(getOpenMyHomeworkAttemptUrl(assignmentId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: openMyHomeworkAttemptResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as openMyHomeworkAttemptResponse
+}
+
+
+
+export type signalMyHomeworkAttemptResponse200 = {
+  data: HomeworkAttemptSignalResponse
+  status: 200
+}
+
+export type signalMyHomeworkAttemptResponseSuccess = (signalMyHomeworkAttemptResponse200) & {
+  headers: Headers;
+};
+;
+
+export type signalMyHomeworkAttemptResponse = (signalMyHomeworkAttemptResponseSuccess)
+
+export const getSignalMyHomeworkAttemptUrl = (assignmentId: string,
+    sessionId: string,) => {
+
+
+
+
+  return `/api/me/assignments/${assignmentId}/attempt-sessions/${sessionId}/signals`
+}
+
+/**
+ * Sent while the page is visible and the student is active. The server credits at most the real time since the previous signal; a client-supplied duration is never accepted.
+ * @summary Signal that I am actively working on my homework
+ */
+export const signalMyHomeworkAttempt = async (assignmentId: string,
+    sessionId: string,
+    homeworkAttemptSignalRequest: HomeworkAttemptSignalRequest, options?: RequestInit): Promise<signalMyHomeworkAttemptResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getSignalMyHomeworkAttemptUrl(assignmentId,sessionId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(homeworkAttemptSignalRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: signalMyHomeworkAttemptResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as signalMyHomeworkAttemptResponse
+}
+
+
+
 export type listMaterialsResponse200 = {
   data: LessonMaterialResponse[]
   status: 200
@@ -13902,6 +14296,67 @@ const res = await fetch(getReviewVocabularyHomeworkAssignmentUrl(assignmentId,st
 
 
 
+export type reviewHomeworkAssignmentResponse200 = {
+  data: TeacherAssignmentDetailResponse
+  status: 200
+}
+
+export type reviewHomeworkAssignmentResponseSuccess = (reviewHomeworkAssignmentResponse200) & {
+  headers: Headers;
+};
+;
+
+export type reviewHomeworkAssignmentResponse = (reviewHomeworkAssignmentResponseSuccess)
+
+export const getReviewHomeworkAssignmentUrl = (assignmentId: string,
+    studentSubject: string,) => {
+
+
+
+
+  return `/api/assignments/${assignmentId}/review/${studentSubject}`
+}
+
+/**
+ * Records the teacher's decision for the exact recipient accessible to the assignment owner, an administrator, or the student's primary or actively delegated teacher.
+ * @summary Accept or return submitted material homework
+ */
+export const reviewHomeworkAssignment = async (assignmentId: string,
+    studentSubject: string,
+    homeworkReviewRequest: HomeworkReviewRequest, options?: RequestInit): Promise<reviewHomeworkAssignmentResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getReviewHomeworkAssignmentUrl(assignmentId,studentSubject),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(homeworkReviewRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: reviewHomeworkAssignmentResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as reviewHomeworkAssignmentResponse
+}
+
+
+
 export type getWorksheetImportResponse200 = {
   data: JsonNode
   status: 200
@@ -16675,6 +17130,180 @@ export const getSubmittedHomeworkResult = async (assignmentId: string,
 
   const data: getSubmittedHomeworkResultResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getSubmittedHomeworkResultResponse
+}
+
+
+
+export type listHomeworkReviewQueueResponse200 = {
+  data: HomeworkReviewQueueItemResponse[]
+  status: 200
+}
+
+export type listHomeworkReviewQueueResponseSuccess = (listHomeworkReviewQueueResponse200) & {
+  headers: Headers;
+};
+;
+
+export type listHomeworkReviewQueueResponse = (listHomeworkReviewQueueResponseSuccess)
+
+export const getListHomeworkReviewQueueUrl = () => {
+
+
+
+
+  return `/api/assignments/review-queue`
+}
+
+/**
+ * Returns submitted work of students accessible to the current teacher or administrator, earliest submission first, with attempt evidence and the advisory automatic first check.
+ * @summary List submitted homework awaiting my review
+ */
+export const listHomeworkReviewQueue = async ( options?: RequestInit): Promise<listHomeworkReviewQueueResponse> => {
+
+  const res = await fetch(getListHomeworkReviewQueueUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listHomeworkReviewQueueResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listHomeworkReviewQueueResponse
+}
+
+
+
+export type getHomeworkReviewCountResponse200 = {
+  data: HomeworkReviewCountResponse
+  status: 200
+}
+
+export type getHomeworkReviewCountResponseSuccess = (getHomeworkReviewCountResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getHomeworkReviewCountResponse = (getHomeworkReviewCountResponseSuccess)
+
+export const getGetHomeworkReviewCountUrl = () => {
+
+
+
+
+  return `/api/assignments/review-queue/count`
+}
+
+/**
+ * @summary Count submitted homework awaiting my review
+ */
+export const getHomeworkReviewCount = async ( options?: RequestInit): Promise<getHomeworkReviewCountResponse> => {
+
+  const res = await fetch(getGetHomeworkReviewCountUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getHomeworkReviewCountResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getHomeworkReviewCountResponse
+}
+
+
+
+export type listHomeworkStudentProgressResponse200 = {
+  data: HomeworkStudentProgressResponse[]
+  status: 200
+}
+
+export type listHomeworkStudentProgressResponseSuccess = (listHomeworkStudentProgressResponse200) & {
+  headers: Headers;
+};
+;
+
+export type listHomeworkStudentProgressResponse = (listHomeworkStudentProgressResponseSuccess)
+
+export const getListHomeworkStudentProgressUrl = () => {
+
+
+
+
+  return `/api/assignments/progress/students`
+}
+
+/**
+ * Returns one indicator per accessible student from homework history: older work weighs less and work older than the configured window is not counted.
+ * @summary List homework progress indicators of my students
+ */
+export const listHomeworkStudentProgress = async ( options?: RequestInit): Promise<listHomeworkStudentProgressResponse> => {
+
+  const res = await fetch(getListHomeworkStudentProgressUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listHomeworkStudentProgressResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listHomeworkStudentProgressResponse
+}
+
+
+
+export type getHomeworkStudentProgressResponse200 = {
+  data: HomeworkStudentProgressDetailResponse
+  status: 200
+}
+
+export type getHomeworkStudentProgressResponseSuccess = (getHomeworkStudentProgressResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getHomeworkStudentProgressResponse = (getHomeworkStudentProgressResponseSuccess)
+
+export const getGetHomeworkStudentProgressUrl = (studentSubject: string,) => {
+
+
+
+
+  return `/api/assignments/progress/students/${studentSubject}`
+}
+
+/**
+ * @summary Get one student's homework history behind the indicator
+ */
+export const getHomeworkStudentProgress = async (studentSubject: string, options?: RequestInit): Promise<getHomeworkStudentProgressResponse> => {
+
+  const res = await fetch(getGetHomeworkStudentProgressUrl(studentSubject),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getHomeworkStudentProgressResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getHomeworkStudentProgressResponse
 }
 
 

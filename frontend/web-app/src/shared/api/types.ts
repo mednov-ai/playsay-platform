@@ -403,7 +403,82 @@ export type HomeworkAssignment = {
   myActiveDurationMs?: number | null;
   myMasteryRatio?: number | null;
   myReviewState?: string | null;
+  myReviewNote?: string | null;
+  awaitingReviewCount?: number;
 };
+export type HomeworkEffortState = "UNKNOWN" | "EMPTY" | "HAS_WORK";
+export type HomeworkGameTime = { blockId: string; title?: string | null; activeSeconds: number };
+export type HomeworkEvidence = {
+  opened: boolean;
+  firstOpenedAt?: string | null;
+  lastActiveAt?: string | null;
+  sessionCount: number;
+  activeSeconds: number;
+  actionCount: number;
+  gameActiveSeconds?: number | null;
+  games: HomeworkGameTime[];
+};
+export type HomeworkScreeningVerdict = "LOOKS_COMPLETE" | "PARTIAL" | "NO_MEANINGFUL_WORK" | "UNCERTAIN";
+export type HomeworkScreeningFinding = { note: string; blockId?: string | null; x?: number | null; y?: number | null };
+export type HomeworkScreening = {
+  status: "PENDING" | "DONE" | "UNAVAILABLE";
+  verdict?: HomeworkScreeningVerdict | null;
+  summary?: string | null;
+  findings: HomeworkScreeningFinding[];
+  checkedAt?: string | null;
+};
+export type HomeworkReviewAction = "ACCEPT" | "RETURN";
+export type HomeworkReviewQueueItem = {
+  assignmentId: string;
+  assignmentTitle: string;
+  contentKind: "MATERIAL" | "VOCABULARY_PRACTICE";
+  studentUserId: string;
+  studentSubject: string;
+  studentName?: string | null;
+  submissionId?: string | null;
+  submittedAt?: string | null;
+  dueAt?: string | null;
+  effortState: HomeworkEffortState;
+  evidence: HomeworkEvidence;
+  screening?: HomeworkScreening | null;
+};
+export type HomeworkIndicator = "RED" | "YELLOW" | "GREEN" | "INSUFFICIENT_DATA";
+export type HomeworkStudentProgress = {
+  studentUserId: string;
+  studentSubject: string;
+  studentName?: string | null;
+  indicator: HomeworkIndicator;
+  score?: number | null;
+  assignedCount: number;
+  submittedCount: number;
+  notOpenedCount: number;
+  emptyCount: number;
+  awaitingReviewCount: number;
+};
+export type HomeworkOutcome =
+  | "PENDING" | "NOT_OPENED" | "OPENED_BRIEFLY" | "SUBMITTED_EMPTY"
+  | "RETURNED" | "WORKED_NOT_SUBMITTED" | "SUBMITTED" | "ACCEPTED";
+export type HomeworkProgressItem = {
+  assignmentId: string;
+  title: string;
+  contentKind: "MATERIAL" | "VOCABULARY_PRACTICE";
+  assignedAt: string;
+  dueAt?: string | null;
+  outcome: HomeworkOutcome;
+  outcomeScore?: number | null;
+  weight: number;
+  evidence: HomeworkEvidence;
+};
+export type HomeworkStudentProgressDetail = { student: HomeworkStudentProgress; items: HomeworkProgressItem[] };
+export type HomeworkAttemptSession = {
+  sessionId: string;
+  signalIntervalSeconds: number;
+  idleTimeoutSeconds: number;
+  gameThresholdSeconds: number;
+  activeSeconds: number;
+  gameActiveSeconds: number;
+};
+export type HomeworkAttemptSignalResult = { activeSeconds: number; gameActiveSeconds: number };
 export type HomeworkRecipientProgress = {
   assignmentId: string;
   studentUserId: string;
@@ -438,6 +513,9 @@ export type HomeworkRecipientProgress = {
   reviewState?: string | null;
   reviewNote?: string | null;
   reviewedAt?: string | null;
+  effortState?: HomeworkEffortState | null;
+  evidence?: HomeworkEvidence | null;
+  screening?: HomeworkScreening | null;
 };
 export type HomeworkAssignmentDetail = {
   assignment: HomeworkAssignment;
@@ -446,6 +524,7 @@ export type HomeworkAssignmentDetail = {
 export type HomeworkSubmission = Omit<LessonMaterialSubmission, "lessonId"> & {
   lessonId?: string | null;
   progressTone?: number | null;
+  effortState?: HomeworkEffortState | null;
 };
 export type StudentHomeworkDetail = {
   assignment: HomeworkAssignment;
@@ -455,6 +534,10 @@ export type StudentHomeworkDetail = {
 export type TeacherHomeworkSubmissionDetail = {
   material: LessonMaterial;
   submission: HomeworkSubmission;
+  evidence?: HomeworkEvidence | null;
+  screening?: HomeworkScreening | null;
+  reviewState?: string | null;
+  reviewNote?: string | null;
 };
 export type StudentVocabularyHomeworkDetail = {
   assignment: HomeworkAssignment;

@@ -41,6 +41,7 @@ class HomeworkProgressCalculatorTest {
             facts() to (HomeworkOutcome.NOT_OPENED to 0.0),
             facts(opened = true, activeSeconds = 10) to (HomeworkOutcome.OPENED_BRIEFLY to 0.1),
             facts(submitted = true, effort = "EMPTY", opened = true) to (HomeworkOutcome.SUBMITTED_EMPTY to 0.2),
+            facts(submitted = true, effort = "EMPTY", review = "RETURN") to (HomeworkOutcome.SUBMITTED_EMPTY to 0.2),
             facts(submitted = true, effort = "HAS_WORK", review = "RETURN") to (HomeworkOutcome.RETURNED to 0.4),
             facts(opened = true, activeSeconds = 300) to (HomeworkOutcome.WORKED_NOT_SUBMITTED to 0.4),
             facts(submitted = true, effort = "HAS_WORK", review = "AWAITING_REVIEW") to (HomeworkOutcome.SUBMITTED to 0.8),

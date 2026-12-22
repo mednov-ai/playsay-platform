@@ -2559,6 +2559,67 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PaymentProviderEventResponse"
+  /me/assignments/{assignmentId}/attempt-sessions:
+    post:
+      tags:
+      - Assignments
+      summary: Record that I opened my homework
+      description: Starts an attempt session for the current student's material homework.
+        The server measures active time itself from later activity signals.
+      operationId: openMyHomeworkAttempt
+      parameters:
+      - name: assignmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeworkAttemptSessionResponse"
+      security:
+      - bearerAuth: []
+  /me/assignments/{assignmentId}/attempt-sessions/{sessionId}/signals:
+    post:
+      tags:
+      - Assignments
+      summary: Signal that I am actively working on my homework
+      description: Sent while the page is visible and the student is active. The server
+        credits at most the real time since the previous signal; a client-supplied
+        duration is never accepted.
+      operationId: signalMyHomeworkAttempt
+      parameters:
+      - name: assignmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sessionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HomeworkAttemptSignalRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeworkAttemptSignalResponse"
+      security:
+      - bearerAuth: []
   /materials:
     get:
       tags:
@@ -5032,6 +5093,42 @@ paths:
                 $ref: "#/components/schemas/TeacherAssignmentDetailResponse"
       security:
       - bearerAuth: []
+  /assignments/{assignmentId}/review/{studentSubject}:
+    patch:
+      tags:
+      - Assignments
+      summary: Accept or return submitted material homework
+      description: "Records the teacher's decision for the exact recipient accessible\
+        \ to the assignment owner, an administrator, or the student's primary or actively\
+        \ delegated teacher."
+      operationId: reviewHomeworkAssignment
+      parameters:
+      - name: assignmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: studentSubject
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HomeworkReviewRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeacherAssignmentDetailResponse"
+      security:
+      - bearerAuth: []
   /worksheet-imports/{sessionId}:
     get:
       tags:
@@ -6574,6 +6671,82 @@ paths:
           description: Assignment or submitted result not found
       security:
       - bearerAuth: []
+  /assignments/review-queue:
+    get:
+      tags:
+      - Assignments
+      summary: List submitted homework awaiting my review
+      description: "Returns submitted work of students accessible to the current teacher\
+        \ or administrator, earliest submission first, with attempt evidence and the\
+        \ advisory automatic first check."
+      operationId: listHomeworkReviewQueue
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HomeworkReviewQueueItemResponse"
+      security:
+      - bearerAuth: []
+  /assignments/review-queue/count:
+    get:
+      tags:
+      - Assignments
+      summary: Count submitted homework awaiting my review
+      operationId: getHomeworkReviewCount
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeworkReviewCountResponse"
+      security:
+      - bearerAuth: []
+  /assignments/progress/students:
+    get:
+      tags:
+      - Assignments
+      summary: List homework progress indicators of my students
+      description: "Returns one indicator per accessible student from homework history:\
+        \ older work weighs less and work older than the configured window is not\
+        \ counted."
+      operationId: listHomeworkStudentProgress
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HomeworkStudentProgressResponse"
+      security:
+      - bearerAuth: []
+  /assignments/progress/students/{studentSubject}:
+    get:
+      tags:
+      - Assignments
+      summary: Get one student's homework history behind the indicator
+      operationId: getHomeworkStudentProgress
+      parameters:
+      - name: studentSubject
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeworkStudentProgressDetailResponse"
+      security:
+      - bearerAuth: []
   /admin/users:
     get:
       tags:
@@ -7579,6 +7752,14 @@ components:
         updatedAt:
           type: string
           format: date-time
+        effortState:
+          type:
+          - string
+          - "null"
+          enum:
+          - UNKNOWN
+          - EMPTY
+          - HAS_WORK
       required:
       - assignmentId
       - content
@@ -8648,6 +8829,22 @@ components:
           - string
           - "null"
           format: date-time
+        effortState:
+          type:
+          - string
+          - "null"
+          enum:
+          - UNKNOWN
+          - EMPTY
+          - HAS_WORK
+        evidence:
+          oneOf:
+          - $ref: "#/components/schemas/HomeworkEvidenceResponse"
+          - type: "null"
+        screening:
+          oneOf:
+          - $ref: "#/components/schemas/HomeworkScreeningResponse"
+          - type: "null"
       required:
       - assignmentId
       - hasSubmission
@@ -8822,6 +9019,15 @@ components:
           type:
           - string
           - "null"
+        myReviewNote:
+          type:
+          - string
+          - "null"
+          description: "Teacher comment for returned homework, visible to the recipient"
+        awaitingReviewCount:
+          type: integer
+          format: int32
+          description: Recipients whose submitted work waits for the teacher's decision
       required:
       - contentKind
       - createdAt
@@ -8833,6 +9039,119 @@ components:
       - title
       - type
       - updatedAt
+    HomeworkEvidenceResponse:
+      type: object
+      properties:
+        opened:
+          type: boolean
+        firstOpenedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        lastActiveAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        sessionCount:
+          type: integer
+          format: int32
+        activeSeconds:
+          type: integer
+          format: int32
+        actionCount:
+          type: integer
+          format: int32
+        gameActiveSeconds:
+          type:
+          - integer
+          - "null"
+          format: int32
+          description: Total active time in HTML games; null when the homework has
+            no game
+        games:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomeworkGameTimeResponse"
+      required:
+      - actionCount
+      - activeSeconds
+      - games
+      - opened
+      - sessionCount
+    HomeworkGameTimeResponse:
+      type: object
+      properties:
+        blockId:
+          type: string
+        title:
+          type:
+          - string
+          - "null"
+        activeSeconds:
+          type: integer
+          format: int32
+      required:
+      - activeSeconds
+      - blockId
+    HomeworkScreeningFinding:
+      type: object
+      properties:
+        note:
+          type: string
+        blockId:
+          type:
+          - string
+          - "null"
+        x:
+          type:
+          - integer
+          - "null"
+          format: int32
+          description: "Horizontal position on the worksheet image, 0..1000"
+        "y":
+          type:
+          - integer
+          - "null"
+          format: int32
+          description: "Vertical position on the worksheet image, 0..1000"
+      required:
+      - note
+    HomeworkScreeningResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - PENDING
+          - DONE
+          - UNAVAILABLE
+        verdict:
+          type:
+          - string
+          - "null"
+          enum:
+          - LOOKS_COMPLETE
+          - PARTIAL
+          - NO_MEANINGFUL_WORK
+          - UNCERTAIN
+        summary:
+          type:
+          - string
+          - "null"
+        findings:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomeworkScreeningFinding"
+        checkedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+      required:
+      - findings
+      - status
     TeacherAssignmentDetailResponse:
       type: object
       properties:
@@ -9320,6 +9639,68 @@ components:
       - provider
       - receivedAt
       - status
+    HomeworkAttemptSessionResponse:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        signalIntervalSeconds:
+          type: integer
+          format: int32
+          description: How often the client reports activity while the learner is
+            active
+        idleTimeoutSeconds:
+          type: integer
+          format: int32
+          description: Activity older than this no longer counts as active work
+        gameThresholdSeconds:
+          type: integer
+          format: int32
+          description: Minimum active game time that counts as an attempt
+        activeSeconds:
+          type: integer
+          format: int32
+        gameActiveSeconds:
+          type: integer
+          format: int32
+      required:
+      - activeSeconds
+      - gameActiveSeconds
+      - gameThresholdSeconds
+      - idleTimeoutSeconds
+      - sessionId
+      - signalIntervalSeconds
+    HomeworkAttemptSignalRequest:
+      type: object
+      properties:
+        actions:
+          type: integer
+          format: int32
+          description: Learner input events since the previous signal
+          maximum: 10000
+          minimum: 0
+        gameBlockId:
+          type:
+          - string
+          - "null"
+          description: HTML game block that currently receives learner input
+          maxLength: 128
+          minLength: 0
+      required:
+      - actions
+    HomeworkAttemptSignalResponse:
+      type: object
+      properties:
+        activeSeconds:
+          type: integer
+          format: int32
+        gameActiveSeconds:
+          type: integer
+          format: int32
+      required:
+      - activeSeconds
+      - gameActiveSeconds
     MaterialVideoPlaybackRequest:
       type: object
       properties:
@@ -10677,6 +11058,22 @@ components:
           minLength: 0
       required:
       - action
+    HomeworkReviewRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+          - ACCEPT
+          - RETURN
+        note:
+          type:
+          - string
+          - "null"
+          maxLength: 1000
+          minLength: 0
+      required:
+      - action
     LessonWhiteboardSummaryResponse:
       type: object
       properties:
@@ -11191,9 +11588,205 @@ components:
           $ref: "#/components/schemas/LessonMaterialResponse"
         submission:
           $ref: "#/components/schemas/AssignmentSubmissionResponse"
+        evidence:
+          oneOf:
+          - $ref: "#/components/schemas/HomeworkEvidenceResponse"
+          - type: "null"
+        screening:
+          oneOf:
+          - $ref: "#/components/schemas/HomeworkScreeningResponse"
+          - type: "null"
+        reviewState:
+          type:
+          - string
+          - "null"
+          enum:
+          - AWAITING_REVIEW
+          - ACCEPT
+          - RETURN
+        reviewNote:
+          type:
+          - string
+          - "null"
       required:
       - material
       - submission
+    HomeworkReviewQueueItemResponse:
+      type: object
+      properties:
+        assignmentId:
+          type: string
+          format: uuid
+        assignmentTitle:
+          type: string
+        contentKind:
+          type: string
+          enum:
+          - MATERIAL
+          - VOCABULARY_PRACTICE
+        studentUserId:
+          type: string
+          format: uuid
+        studentSubject:
+          type: string
+        studentName:
+          type:
+          - string
+          - "null"
+        submissionId:
+          type:
+          - string
+          - "null"
+          format: uuid
+        submittedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        dueAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        effortState:
+          type: string
+          enum:
+          - UNKNOWN
+          - EMPTY
+          - HAS_WORK
+        evidence:
+          $ref: "#/components/schemas/HomeworkEvidenceResponse"
+        screening:
+          oneOf:
+          - $ref: "#/components/schemas/HomeworkScreeningResponse"
+          - type: "null"
+      required:
+      - assignmentId
+      - assignmentTitle
+      - contentKind
+      - effortState
+      - evidence
+      - studentSubject
+      - studentUserId
+    HomeworkReviewCountResponse:
+      type: object
+      properties:
+        count:
+          type: integer
+          format: int32
+      required:
+      - count
+    HomeworkStudentProgressResponse:
+      type: object
+      properties:
+        studentUserId:
+          type: string
+          format: uuid
+        studentSubject:
+          type: string
+        studentName:
+          type:
+          - string
+          - "null"
+        indicator:
+          type: string
+          enum:
+          - RED
+          - YELLOW
+          - GREEN
+          - INSUFFICIENT_DATA
+        score:
+          type:
+          - number
+          - "null"
+          description: Weighted outcome average in 0..1; null when there is not enough
+            data
+        assignedCount:
+          type: integer
+          format: int32
+        submittedCount:
+          type: integer
+          format: int32
+        notOpenedCount:
+          type: integer
+          format: int32
+        emptyCount:
+          type: integer
+          format: int32
+        awaitingReviewCount:
+          type: integer
+          format: int32
+      required:
+      - assignedCount
+      - awaitingReviewCount
+      - emptyCount
+      - indicator
+      - notOpenedCount
+      - studentSubject
+      - studentUserId
+      - submittedCount
+    HomeworkProgressItemResponse:
+      type: object
+      properties:
+        assignmentId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        contentKind:
+          type: string
+          enum:
+          - MATERIAL
+          - VOCABULARY_PRACTICE
+        assignedAt:
+          type: string
+          format: date-time
+        dueAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        outcome:
+          type: string
+          enum:
+          - PENDING
+          - NOT_OPENED
+          - OPENED_BRIEFLY
+          - SUBMITTED_EMPTY
+          - RETURNED
+          - WORKED_NOT_SUBMITTED
+          - SUBMITTED
+          - ACCEPTED
+        outcomeScore:
+          type:
+          - number
+          - "null"
+        weight:
+          type: number
+          description: Share of this homework in the indicator; zero when it is not
+            counted
+        evidence:
+          $ref: "#/components/schemas/HomeworkEvidenceResponse"
+      required:
+      - assignedAt
+      - assignmentId
+      - contentKind
+      - evidence
+      - outcome
+      - title
+      - weight
+    HomeworkStudentProgressDetailResponse:
+      type: object
+      properties:
+        student:
+          $ref: "#/components/schemas/HomeworkStudentProgressResponse"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomeworkProgressItemResponse"
+      required:
+      - items
+      - student
     UserDeletionOperationResponse:
       type: object
       properties:

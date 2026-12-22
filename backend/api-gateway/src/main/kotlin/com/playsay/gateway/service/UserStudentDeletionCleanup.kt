@@ -6,6 +6,7 @@ import com.playsay.gateway.repo.StudentProfileRepo
 import com.playsay.gateway.repo.TeacherProfileRepo
 import com.playsay.gateway.repo.schedule.LessonRepo
 import com.playsay.gateway.repo.schedule.LessonParticipantRepo
+import com.playsay.gateway.service.homework.HomeworkEvidenceCleanup
 import com.playsay.gateway.utils.MetaData
 import java.time.Clock
 import java.time.Instant
@@ -21,6 +22,7 @@ class UserStudentDeletionCleanup(
     private val delegationStudentRepo: TeacherDelegationStudentRepo,
     private val studentProfileRepo: StudentProfileRepo,
     private val teacherProfileRepo: TeacherProfileRepo,
+    private val homeworkEvidenceCleanup: HomeworkEvidenceCleanup,
     private val clock: Clock,
 ) {
     @Transactional
@@ -28,6 +30,7 @@ class UserStudentDeletionCleanup(
         val now = Instant.now(clock)
         // Remove only this student's scope; a delegation may also cover other students.
         delegationStudentRepo.deleteByStudentUserId(studentUserId)
+        homeworkEvidenceCleanup.purge(studentUserId)
         assignmentRecipientRepo.findByStudentUserIdAndArchivedAtIsNullOrderByUpdatedAtDesc(studentUserId)
             .forEach { recipient -> recipient.archivedAt = now; recipient.updatedAt = now }
         lessonParticipantRepo.findByStudentUserId(studentUserId).forEach { participant ->

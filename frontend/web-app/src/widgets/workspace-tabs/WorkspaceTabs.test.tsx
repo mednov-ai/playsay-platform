@@ -64,6 +64,43 @@ describe("WorkspaceTabs", () => {
   });
 });
 
+describe("WorkspaceTabs badges", () => {
+  beforeAll(async () => i18n.changeLanguage("ru"));
+  afterEach(cleanup);
+
+  it("shows work waiting in another section on the collapsed switcher and next to that section", () => {
+    render(
+      <AppProviders>
+        <WorkspaceTabs
+          activeTab="schedule"
+          badges={{ homework: { count: 4, label: "Работ на проверке: 4" } }}
+          onSelect={vi.fn()}
+          tabs={workspaceTabsForProfile(teacherProfile)}
+        />
+      </AppProviders>,
+    );
+
+    expect(screen.getByTestId("workspace-switcher-badge")).toHaveTextContent("4");
+    expect(screen.getByTestId("workspace-switcher-badge")).toHaveAccessibleName("Работ на проверке: 4");
+    fireEvent.click(screen.getByTestId("workspace-switcher-badge").closest("button")!);
+    expect(screen.getAllByLabelText("Работ на проверке: 4")).toHaveLength(2);
+  });
+
+  it("shows nothing when no work is waiting", () => {
+    render(
+      <AppProviders>
+        <WorkspaceTabs
+          activeTab="schedule"
+          badges={{ homework: { count: 0, label: "Работ на проверке: 0" } }}
+          onSelect={vi.fn()}
+          tabs={workspaceTabsForProfile(teacherProfile)}
+        />
+      </AppProviders>,
+    );
+    expect(screen.queryByTestId("workspace-switcher-badge")).not.toBeInTheDocument();
+  });
+});
+
 function renderSwitcher(onSelect = vi.fn()) {
   return render(
     <AppProviders>

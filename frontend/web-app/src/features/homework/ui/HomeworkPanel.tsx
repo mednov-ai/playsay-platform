@@ -1,5 +1,5 @@
 import { isLessonMaterial } from "../../materials/model/materialCategory";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { ArrowLeft, BookOpenCheck, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import {
@@ -16,13 +16,22 @@ import {
 } from "../../../shared/api/playsay";
 import { useAppTranslation } from "../../../shared/i18n";
 import { useHomeworkAssignments } from "../hooks/useHomeworkAssignments";
+import { useHomeworkAttemptSignals } from "../hooks/useHomeworkAttemptSignals";
+import { useHomeworkReviewCount } from "../hooks/useHomeworkReviewCount";
+import { homeworkLooksEmpty, homeworkMaterialTraits } from "../model/homeworkEffort";
 import { localDateTimeToIso, studentSearchText } from "../model/homeworkUtils";
 import { HomeworkAssignmentList } from "./HomeworkAssignmentList";
 import { HomeworkCreateForm } from "./HomeworkCreateForm";
+import { HomeworkEmptySubmitDialog } from "./HomeworkEmptySubmitDialog";
+import { HomeworkProgressSection } from "./HomeworkProgressSection";
+import { HomeworkReviewQueue } from "./HomeworkReviewQueue";
 import { StudentHomeworkDetailView } from "./StudentHomeworkDetailView";
 import { StudentVocabularyHomeworkView } from "./StudentVocabularyHomeworkView";
 import { TeacherHomeworkDetail } from "./TeacherHomeworkDetail";
 import { PersonalPracticeComposer } from "../../vocabulary/ui/PersonalPracticeComposer";
+
+type HomeworkSection = "assignments" | "review" | "progress";
+const homeworkSections: HomeworkSection[] = ["assignments", "review", "progress"];
 
 export function HomeworkPanel({
   disabled,
@@ -76,6 +85,44 @@ export function HomeworkPanel({
     submitStudentHomework,
     updateAnswer,
   } = useHomeworkAssignments({ canManage, profile });
+
+  const [section, setSection] = useState<HomeworkSection>("assignments");
+  const [sectionVersion, setSectionVersion] = useState(0);
+  const [confirmingEmptySubmit, setConfirmingEmptySubmit] = useState(false);
+  const reviewCount = useHomeworkReviewCount(canManage, profile?.subject);
+  const attempt = useHomeworkAttemptSignals(!canManage && studentDetail ? studentDetail.assignment.id : null);
+
+  function refreshSection() {
+    setSectionVersion((current) => current + 1);
+    void refreshAssignments();
+  }
+
+  function moveSectionFocus(event: KeyboardEvent<HTMLDivElement>) {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const count = homeworkSections.length;
+    const next = homeworkSections[(homeworkSections.indexOf(section) + step + count) % count];
+    setSection(next);
+    event.currentTarget.querySelector<HTMLButtonElement>(`[data-section="${next}"]`)?.focus();
+  }
+
+  function requestStudentSubmit() {
+    if (!studentDetail) return;
+    const looksEmpty = homeworkLooksEmpty({
+      activeSeconds: attempt.activeSeconds,
+      annotations,
+      answers,
+      document: studentDetail.material.document,
+      gameActiveSeconds: attempt.gameActiveSeconds,
+      thresholdSeconds: attempt.gameThresholdSeconds,
+    });
+    if (looksEmpty) {
+      setConfirmingEmptySubmit(true);
+    } else {
+      void submitStudentHomework();
+    }
+  }
 
   const assignableMaterials = materials.filter((material) => material.status !== "ARCHIVED");
   const lessonHomeworkOptions = scheduledLessons.filter((lesson) => Boolean(lesson.materialId));
@@ -259,10 +306,34 @@ export function HomeworkPanel({
               <h2 className="text-lg font-extrabold">{t("homework.title")}</h2>
             </div>
           ) : null}
-          <Button disabled={disabled || loading} onClick={() => void refreshAssignments()} type="button" variant="outline">
+          <Button disabled={disabled || loading} onClick={refreshSection} type="button" variant="outline">
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
             {t("common.actions.refresh")}
           </Button>
+        </div>
+      ) : null}
+
+      {canManage && profile ? (
+        <div aria-label={t("homework.sections.aria")} className="playsay-homework-sections" onKeyDown={moveSectionFocus} role="tablist">
+          {homeworkSections.map((item) => (
+            <button
+              aria-selected={section === item}
+              className="playsay-homework-section-tab"
+              data-section={item}
+              key={item}
+              onClick={() => setSection(item)}
+              role="tab"
+              tabIndex={section === item ? 0 : -1}
+              type="button"
+            >
+              {t(`homework.sections.${item}`)}
+              {item === "review" && reviewCount > 0 ? (
+                <span aria-label={t("homework.reviewBadge", { count: reviewCount })} className="playsay-homework-count-badge">
+                  {reviewCount}
+                </span>
+              ) : null}
+            </button>
+          ))}
         </div>
       ) : null}
 
@@ -270,8 +341,22 @@ export function HomeworkPanel({
         <div className="mt-4 rounded-2xl border border-border bg-muted/70 p-4 text-sm font-semibold text-muted-foreground">
           {t("homework.loginRequired")}
         </div>
+      ) : canManage && section === "review" ? (
+        <div className="mx-auto mt-4 max-w-4xl" aria-label={t(`homework.sections.${section}`)} role="tabpanel">
+          <HomeworkReviewQueue
+            key={sectionVersion}
+            onOpenAssignment={(assignmentId) => {
+              setSelectedAssignmentId(assignmentId);
+              setSection("assignments");
+            }}
+          />
+        </div>
+      ) : canManage && section === "progress" ? (
+        <div className="mx-auto mt-4 max-w-4xl" aria-label={t(`homework.sections.${section}`)} role="tabpanel">
+          <HomeworkProgressSection key={sectionVersion} />
+        </div>
       ) : canManage ? (
-        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(18rem,24rem)_1fr]">
+        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(18rem,24rem)_1fr]" aria-label={t(`homework.sections.${section}`)} role="tabpanel">
           <div className="grid gap-4">
             <HomeworkCreateForm
               assignableMaterials={assignableMaterials}
@@ -370,7 +455,7 @@ export function HomeworkPanel({
               onAnnotationsChange={setAnnotations}
               onBack={closeStudentAssignment}
               onRetryDraftSave={retryStudentDraftSave}
-              onSubmit={() => void submitStudentHomework()}
+              onSubmit={requestStudentSubmit}
               saving={saving}
               score={studentScore}
             />
@@ -396,6 +481,16 @@ export function HomeworkPanel({
           />
         </div>
       )}
+      {confirmingEmptySubmit && studentDetail ? (
+        <HomeworkEmptySubmitDialog
+          kind={homeworkMaterialTraits(studentDetail.material.document).kind}
+          onBack={() => setConfirmingEmptySubmit(false)}
+          onSubmitAnyway={() => {
+            setConfirmingEmptySubmit(false);
+            void submitStudentHomework();
+          }}
+        />
+      ) : null}
     </section>
   );
 }

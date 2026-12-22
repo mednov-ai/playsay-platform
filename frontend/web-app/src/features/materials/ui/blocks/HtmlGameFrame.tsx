@@ -47,6 +47,7 @@ type BridgeMessage =
   | { channel: string; operations: MaterialHtmlGamePatchOperation[]; sequence: number; type: "patch" }
   | { channel: string; runId?: string; sequence: number; type: "patchRejected" }
   | { channel: string; type: "escape" }
+  | { channel: string; type: "activity" }
   | { channel: string; type: "sdkReady" }
   | { channel: string; message: string; type: "runtimeError" }
   | { channel: string; type: "runtimeReady" }
@@ -357,6 +358,11 @@ function HtmlGameFrameComponent({
       const message = messageEvent.data;
       if (message.type === "escape") {
         onEscape?.();
+        return;
+      }
+      if (message.type === "activity") {
+        // Lets a surrounding screen (homework) know the learner is playing; lessons ignore it.
+        iframeRef.current?.dispatchEvent(new CustomEvent(HTML_GAME_ACTIVITY_EVENT, { bubbles: true, detail: { blockId } }));
         return;
       }
       if (sdkRuntime && message.type !== "sdkReady" && message.type !== "runtimeError") {
@@ -807,7 +813,8 @@ export function createSandboxedGameDocument(
   const escapeBridge = escapeToHost
     ? `<script data-playsay-game-bridge data-playsay-preview-escape>window.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.preventDefault(); window.parent.postMessage({ channel: ${JSON.stringify(channel)}, type: 'escape' }, '*'); } }, true);</script>`
     : "";
-  const headContent = `${csp}${escapeBridge}${sdkBridge}${diagnosticsBridge}${legacyBridge}`;
+  const activityBridge = `<script data-playsay-game-activity>${gameActivityBridgeSource(channel)}</script>`;
+  const headContent = `${csp}${activityBridge}${escapeBridge}${sdkBridge}${diagnosticsBridge}${legacyBridge}`;
   const withHead = /<head\b[^>]*>/i.test(html)
     ? html.replace(/<head\b[^>]*>/i, (head) => `${head}${headContent}`)
     : html.replace(/<html\b[^>]*>/i, (root) => `${root}<head>${headContent}</head>`);
@@ -815,6 +822,27 @@ export function createSandboxedGameDocument(
     return withHead;
   }
   return withHead.replace(/<script\b(?![^>]*data-playsay-game-bridge)([^>]*)>/gi, '<script type="application/playsay-disabled"$1>');
+}
+
+/** Bubbles from the game iframe when the player touches the game; detail carries the block id. */
+export const HTML_GAME_ACTIVITY_EVENT = "playsay:html-game-activity";
+
+/** Reports that the player is interacting, at most once every two seconds and without any game data. */
+function gameActivityBridgeSource(channel: string): string {
+  return `(() => {
+    const channel = ${JSON.stringify(channel)};
+    const post = window.parent.postMessage.bind(window.parent);
+    let last = 0;
+    const report = () => {
+      const now = Date.now();
+      if (now - last < 2000) return;
+      last = now;
+      post({ channel, type: 'activity' }, '*');
+    };
+    ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel'].forEach((name) => {
+      window.addEventListener(name, report, { capture: true, passive: true });
+    });
+  })();`;
 }
 
 export function supportsPredictiveHtmlGame(html: string): boolean {

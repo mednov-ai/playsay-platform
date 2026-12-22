@@ -49,6 +49,7 @@ import { useAppTranslation } from "../shared/i18n";
 import { LanguageSwitcher } from "../shared/i18n/ui/LanguageSwitcher";
 import { ThemeToggle } from "../shared/theme/ThemeToggle";
 import { useAppTheme } from "./AppProviders";
+import { useHomeworkReviewCount } from "../features/homework/hooks/useHomeworkReviewCount";
 import { profilePath } from "./routes";
 import { regionalEntryUrl } from "../shared/routing/regionalEntry";
 
@@ -287,6 +288,12 @@ export function AppShell(props: AppShellProps) {
     ));
   }, []);
 
+  const canReviewHomework = profile?.roles.some((role) => role === "TEACHER" || role === "ADMIN") ?? false;
+  const homeworkReviewCount = useHomeworkReviewCount(canReviewHomework, profile?.subject);
+  const workspaceBadges = {
+    homework: { count: homeworkReviewCount, label: t("homework.reviewBadge", { count: homeworkReviewCount }) },
+  };
+
   function selectWorkspaceTab(nextTab: WorkspaceTab) {
     if (nextTab === workspaceTab) {
       return;
@@ -478,7 +485,7 @@ export function AppShell(props: AppShellProps) {
           <div className="grid min-w-0 flex-1 gap-5">
             <Suspense fallback={<PanelFallback />}>
               {workspaceTabs.length > 1 && !materialAuthoringState.focused ? (
-                <WorkspaceTabs activeTab={workspaceTab} onSelect={selectWorkspaceTab} tabs={workspaceTabs} />
+                <WorkspaceTabs activeTab={workspaceTab} badges={workspaceBadges} onSelect={selectWorkspaceTab} tabs={workspaceTabs} />
               ) : null}
 
               {workspaceTab === "schedule" ? (
@@ -556,6 +563,7 @@ export function AppShell(props: AppShellProps) {
                   workspaceNavigation={workspaceTabs.length > 1 ? (
                     <WorkspaceTabs
                       activeTab={workspaceTab}
+                      badges={workspaceBadges}
                       onSelect={selectWorkspaceTab}
                       tabs={workspaceTabs}
                       variant="editor"

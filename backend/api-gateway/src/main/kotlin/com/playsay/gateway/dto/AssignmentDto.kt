@@ -136,6 +136,10 @@ data class AssignmentSummaryResponse(
     val myActiveDurationMs: Long? = null,
     val myMasteryRatio: BigDecimal? = null,
     val myReviewState: String? = null,
+    @field:Schema(nullable = true, description = "Teacher comment for returned homework, visible to the recipient")
+    val myReviewNote: String? = null,
+    @field:Schema(description = "Recipients whose submitted work waits for the teacher's decision", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    val awaitingReviewCount: Int = 0,
 )
 
 data class AssignmentRecipientProgressResponse(
@@ -173,6 +177,12 @@ data class AssignmentRecipientProgressResponse(
     val reviewState: String? = null,
     val reviewNote: String? = null,
     val reviewedAt: Instant? = null,
+    @field:Schema(nullable = true, allowableValues = ["UNKNOWN", "EMPTY", "HAS_WORK"])
+    val effortState: String? = null,
+    @field:Schema(nullable = true)
+    val evidence: HomeworkEvidenceResponse? = null,
+    @field:Schema(nullable = true, description = "Advisory automatic first check; never returned to students")
+    val screening: HomeworkScreeningResponse? = null,
 )
 
 data class TeacherAssignmentDetailResponse(
@@ -189,6 +199,14 @@ data class StudentAssignmentDetailResponse(
 data class TeacherAssignmentSubmissionDetailResponse(
     val material: LessonMaterialResponse,
     val submission: AssignmentSubmissionResponse,
+    @field:Schema(nullable = true)
+    val evidence: HomeworkEvidenceResponse? = null,
+    @field:Schema(nullable = true, description = "Advisory automatic first check")
+    val screening: HomeworkScreeningResponse? = null,
+    @field:Schema(nullable = true, allowableValues = ["AWAITING_REVIEW", "ACCEPT", "RETURN"])
+    val reviewState: String? = null,
+    @field:Schema(nullable = true)
+    val reviewNote: String? = null,
 )
 
 data class AssignmentSubmissionResponse(
@@ -206,6 +224,8 @@ data class AssignmentSubmissionResponse(
     val submittedAt: Instant?,
     val createdAt: Instant,
     val updatedAt: Instant,
+    @field:Schema(nullable = true, allowableValues = ["UNKNOWN", "EMPTY", "HAS_WORK"])
+    val effortState: String? = null,
 )
 
 data class StudentVocabularyAssignmentDetailResponse(

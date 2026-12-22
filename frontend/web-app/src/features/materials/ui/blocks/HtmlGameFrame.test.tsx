@@ -9,6 +9,7 @@ import type { MaterialHtmlGameSync, MaterialHtmlGameSdkSessionRegistration } fro
 import {
   HtmlGameFrame,
   createSandboxedGameDocument,
+  HTML_GAME_ACTIVITY_EVENT,
   supportsPredictiveHtmlGame,
 } from "./HtmlGameFrame";
 
@@ -51,6 +52,31 @@ describe("HTML game sandbox", () => {
     send(iframe.contentWindow, channel);
     expect(nextEscape).toHaveBeenCalledTimes(1);
     expect(onEscape).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])("announces player activity to the surrounding screen without touching the game (SDK=%s)", (sdk) => {
+    const html = sdk ? '<html><head><script type="application/playsay-game+json">{"protocol":"playsay-game-sync/v1","gameId":"preview","stateVersion":"1","reducerVersion":"1","buildHash":"test"}</script></head><body><script>PlaySayGameSync.defineGame({})</script></body></html>' : gameHtml;
+    const onClose = vi.fn();
+    const heard: unknown[] = [];
+    const listener = (event: Event) => heard.push((event as CustomEvent).detail);
+    document.addEventListener(HTML_GAME_ACTIVITY_EVENT, listener);
+    const view = render(<HtmlGameFrame blockId="homework-game" height={640} html={html} onClose={onClose} title="Game" />);
+    const iframe = view.container.querySelector("iframe")!;
+    const source = iframe.getAttribute("srcdoc")!;
+    expect(source).toContain("data-playsay-game-activity");
+    expect(source).toContain("type: 'activity'");
+    const channel = JSON.parse(source.match(/const channel = ("[^"]+");/)![1]) as string;
+    const send = (sourceWindow: MessageEventSource | null, value: string) => act(() => {
+      window.dispatchEvent(new MessageEvent("message", { data: { channel: value, type: "activity" }, source: sourceWindow }));
+    });
+
+    send(window, channel); send(iframe.contentWindow, "other-game");
+    expect(heard).toEqual([]);
+    send(iframe.contentWindow, channel);
+    expect(heard).toEqual([{ blockId: "homework-game" }]);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(view.container.querySelector("iframe")).toBe(iframe);
+    document.removeEventListener(HTML_GAME_ACTIVITY_EVENT, listener);
   });
 
   it("keeps lesson game close behavior unchanged when preview Escape is not configured", () => {

@@ -82,6 +82,23 @@ export function StudentHomeworkDetailView({
             </span>
           ) : null}
         </div>
+        {detail.submission.submittedAt && detail.assignment.myReviewState ? (
+          <div
+            aria-live="polite"
+            className="playsay-homework-student-review mb-3"
+            data-review-state={detail.assignment.myReviewState}
+          >
+            <strong>
+              {detail.assignment.myReviewState === "RETURN"
+                ? t("homework.studentReview.returned")
+                : detail.assignment.myReviewState === "ACCEPT"
+                  ? t("homework.studentReview.accepted")
+                  : t("homework.studentReview.awaiting")}
+            </strong>
+            {detail.assignment.myReviewNote ? <p>{detail.assignment.myReviewNote}</p> : null}
+            {detail.assignment.myReviewState === "RETURN" ? <p>{t("homework.studentReview.returnedHint")}</p> : null}
+          </div>
+        ) : null}
         {detail.assignment.instructions ? (
           <div className="mb-3 rounded-xl border border-border bg-muted/45 p-3 text-sm font-semibold text-muted-foreground">
             <span className="mb-1 block text-xs font-extrabold uppercase text-primary">{t("homework.detail.instructions")}</span>

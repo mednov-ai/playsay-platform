@@ -371,11 +371,17 @@ export function useHomeworkAssignments({
         content: homeworkSubmissionContent(studentDetail.material.id, answers, annotations),
         submitted: true,
       });
-      setStudentDetail({ ...studentDetail, submission: saved });
+      setStudentDetail({
+        ...studentDetail,
+        assignment: { ...studentDetail.assignment, myReviewNote: null, myReviewState: "AWAITING_REVIEW" },
+        submission: saved,
+      });
       setAssignments((current) => current.map((assignment) => (
         assignment.id === studentDetail.assignment.id
           ? {
               ...assignment,
+              myReviewNote: null,
+              myReviewState: "AWAITING_REVIEW",
               myScore: saved.score,
               mySubmissionState: "SUBMITTED",
               mySubmittedAt: saved.submittedAt,

@@ -325,12 +325,22 @@ class HomeworkEvidenceControllerTest @Autowired constructor(
         assertEquals("Finish task 3", returned.myReviewNote)
         assertEquals(0, returned.awaitingReviewCount, "a learner never sees the class-wide count")
 
+        val opened = assignmentController.getMyHomeworkAssignment(studentTwo, assignmentId).assignment
+        assertEquals("RETURN", opened.myReviewState, "the opened homework shows the decision too")
+        assertEquals("Finish task 3", opened.myReviewNote)
+        assertEquals("ACCEPT", assignmentController.getMyHomeworkAssignment(studentOne, assignmentId).assignment.myReviewState)
+
         fixture.submit(studentTwo, assignmentId, materialId, fixture.textMark("is playing"))
         val resubmitted = assignmentController.getHomeworkAssignment(teacher, assignmentId).recipients
             .single { it.studentSubject == "student-2" }
         assertEquals("AWAITING_REVIEW", resubmitted.reviewState)
         assertNull(resubmitted.reviewNote)
         assertEquals(1, homeworkController.getHomeworkReviewCount(teacher).count)
+        assertEquals(
+            0,
+            assignmentController.getMyHomeworkAssignment(studentOne, assignmentId).assignment.awaitingReviewCount,
+            "nor in the opened homework",
+        )
     }
 
     @Test

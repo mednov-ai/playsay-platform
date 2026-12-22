@@ -46,8 +46,8 @@ class HomeworkProgressCalculator(properties: HomeworkProperties) {
 
     fun outcome(facts: HomeworkOutcomeFacts, now: Instant): HomeworkOutcome = when {
         facts.reviewState == HomeworkReviewStates.ACCEPT -> HomeworkOutcome.ACCEPTED
-        facts.reviewState == HomeworkReviewStates.RETURN -> HomeworkOutcome.RETURNED
         facts.submitted && facts.effortState == HomeworkEffortStates.EMPTY -> HomeworkOutcome.SUBMITTED_EMPTY
+        facts.reviewState == HomeworkReviewStates.RETURN -> HomeworkOutcome.RETURNED
         facts.submitted -> HomeworkOutcome.SUBMITTED
         !deadlinePassed(facts, now) -> HomeworkOutcome.PENDING
         !facts.opened -> HomeworkOutcome.NOT_OPENED

@@ -40,7 +40,7 @@ class AssignmentSubmissionService(
         val submission = findHomeworkSubmission(assignment.id, userId)
             ?: createEmptyHomeworkSubmission(assignment, material.id, userId)
         return StudentAssignmentDetailResponse(
-            assignment = projectionService.summary(assignment),
+            assignment = projectionService.summary(assignment, userId),
             material = materialResponseMapper.toResponse(material),
             submission = projectionService.submission(submission, assignment),
         )

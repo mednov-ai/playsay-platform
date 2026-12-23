@@ -129,7 +129,7 @@ class AssignmentCreationService(
         val materialId = scheduleRow.materialId
             ?: throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.MATERIAL_NOT_FOUND)
         val material = materialResolver.require(materialId)
-        val participantRows = lessonParticipantRepo.findParticipantRowsByLessonIds(listOf(lessonId))
+        val participantRows = lessonParticipantRepo.findRosterRowsByLessonIds(listOf(lessonId))
         val recipients = recipientService.resolveLessonParticipants(participantRows, request.studentSubjects)
         recipientService.requireAccess(currentUserId, recipients, isAdmin)
         val now = Instant.now()

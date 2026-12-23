@@ -7,6 +7,7 @@ import com.playsay.gateway.dto.CreateCollaborationDocumentRequest
 import com.playsay.gateway.dto.CreateParallelCollaborationDocumentRequest
 import com.playsay.gateway.entity.AppUserEntity
 import com.playsay.gateway.entity.CollaborationDocumentEntity
+import com.playsay.gateway.entity.LessonEntity
 import com.playsay.gateway.entity.LessonParticipantEntity
 import com.playsay.gateway.error.ProjectResponseException
 import com.playsay.gateway.repo.AppUserRepo
@@ -182,7 +183,7 @@ class CollaborationDocumentService(
         val lesson = lessonRepo.findById(document.lessonId).orElse(null)
             ?: throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.SCHEDULED_LESSON_NOT_FOUND)
         val roster = lessonParticipantRepo.findByLessonId(lesson.id)
-        val manager = canManageCurrentMaterial(user, lesson.teacherUserId, roster)
+        val manager = canManageCurrentMaterial(user, lesson)
         if (lessonAccess.isKicked(lesson.id, subject)) {
             throw ProjectResponseException.localized(HttpStatus.FORBIDDEN, MetaData.ErrorCodes.COLLABORATION_ACCESS_DENIED)
         }
@@ -210,10 +211,10 @@ class CollaborationDocumentService(
         return user
     }
 
-    private fun canManageCurrentMaterial(user: AppUserEntity, teacherUserId: UUID?, roster: List<LessonParticipantEntity>): Boolean {
+    private fun canManageCurrentMaterial(user: AppUserEntity, lesson: LessonEntity): Boolean {
         val roles = user.roles.toApplicationRoles()
-        return "ADMIN" in roles || ("TEACHER" in roles && (teacherUserId == user.id ||
-            (roster.isNotEmpty() && studentAccessPolicy.canAccessEveryStudent(user.id, roster.map { it.studentUserId }))))
+        return "ADMIN" in roles || ("TEACHER" in roles && (lesson.teacherUserId == user.id ||
+            studentAccessPolicy.canAccessEveryStudent(user.id, lessonParticipantRepo.findRosterByLessonId(lesson.id).map { it.studentUserId })))
     }
 
     private fun canAccessCurrentMaterial(

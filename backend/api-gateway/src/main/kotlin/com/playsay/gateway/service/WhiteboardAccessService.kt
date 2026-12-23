@@ -38,7 +38,7 @@ class WhiteboardAccessService(
         if ("ADMIN" in roles && authentication.authorities.any { it.authority == MetaData.Authorities.ADMIN }) return true
         if ("TEACHER" !in roles || authentication.authorities.none { it.authority == MetaData.Authorities.TEACHER }) return false
         return lesson.teacherUserId == user.id ||
-            (participants.findByLessonId(lessonId).isNotEmpty() && authorization.canManageLesson(authentication, lessonId))
+            (participants.findRosterByLessonId(lessonId).isNotEmpty() && authorization.canManageLesson(authentication, lessonId))
     }
 
     @Transactional(readOnly = true, noRollbackFor = [ProjectResponseException::class])
@@ -103,7 +103,7 @@ class WhiteboardAccessService(
         val roles = user.roles.toApplicationRoles()
         val roster = participants.findByLessonId(lesson.id)
         val manager = "ADMIN" in roles || ("TEACHER" in roles && (lesson.teacherUserId == user.id ||
-            (roster.isNotEmpty() && studentAccessPolicy.canAccessEveryStudent(user.id, roster.map { it.studentUserId }))))
+            studentAccessPolicy.canAccessEveryStudent(user.id, participants.findRosterByLessonId(lesson.id).map { it.studentUserId })))
         if (!manager && (admission.isKicked(lesson.id, subject) || roster.none { it.studentUserId == user.id } ||
             (board.studentUserId != null && board.studentUserId != user.id))) denied()
         return manager

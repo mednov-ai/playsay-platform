@@ -274,6 +274,14 @@ internal object RecordingScheduledLessonRegistrationGateway : RegistrationGatewa
         deletedLessonGuests += subject
     }
 
+    override fun provisionLessonGuest(request: LessonGuestProvisionRequest) =
+        LessonGuestProvisionResponse("guest-${request.attemptId}")
+
+    override fun revokeLessonGuest(subject: String) = Unit
+
+    override fun createLessonAuthAssertion(request: LessonAuthAssertionRequest) =
+        LessonAuthAssertionResponse("assertion-handle", Instant.now().plusSeconds(60))
+
     fun reset() {
         deletedLessonGuests.clear()
         failLessonGuestDelete = false

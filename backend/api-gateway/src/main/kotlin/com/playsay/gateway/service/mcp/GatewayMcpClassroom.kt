@@ -40,7 +40,7 @@ internal class GatewayMcpClassroom(
     override fun requireLesson(owner: UUID, id: UUID, allParticipants: Boolean) {
         ownedLesson(owner, id)
         if (allParticipants) {
-            val ids = participants.findByLessonId(id).map { it.studentUserId }
+            val ids = participants.findRosterByLessonId(id).map { it.studentUserId }
             if (!policy.canAccessEveryStudent(owner, ids)) problem("NOT_FOUND")
         }
     }
@@ -54,7 +54,7 @@ internal class GatewayMcpClassroom(
     override fun details(owner: UUID, id: UUID) = visibleLesson(owner, ownedLesson(owner, id))
 
     private fun visibleLesson(owner: UUID, lesson: LessonEntity): McpLesson {
-        val visible = participants.findByLessonId(lesson.id)
+        val visible = participants.findRosterByLessonId(lesson.id)
             .filter { policy.canAccessEveryStudent(owner, listOf(it.studentUserId)) }
             .map { McpParticipant(it.studentUserId, it.materialId) }
         val assignment = if (lesson.inheritTemplateMaterial) lesson.lessonTemplate?.materialId else lesson.materialId

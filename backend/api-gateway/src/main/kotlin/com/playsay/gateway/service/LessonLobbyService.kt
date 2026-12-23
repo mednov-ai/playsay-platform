@@ -204,13 +204,13 @@ class LessonLobbyService(
         attemptSecret: String,
     ): LessonAccessAttemptResponse {
         val now = Instant.now(clock)
-        val attempt = requireAttempt(lessonId, attemptId, attemptSecret, now)
+        val attempt = attemptGuard.requireKnown(lessonId, attemptId, attemptSecret)
+        if (attempt.state == "LOBBY_PENDING" && attempt.requestKind == LessonGuestRequestKinds.GUEST) {
+            return guestAccess.pollPending(attempt)
+        }
+        attemptGuard.requireActive(attempt, now)
         return when (attempt.state) {
-            "LOBBY_PENDING" -> if (attempt.requestKind == LessonGuestRequestKinds.GUEST) {
-                guestAccess.pollPending(attempt)
-            } else {
-                response(attempt, "WAITING_FOR_TEACHER")
-            }
+            "LOBBY_PENDING" -> response(attempt, "WAITING_FOR_TEACHER")
             LessonGuestAccessService.GUEST_ADMITTED -> handoffService.issue(attempt)
             "PENDING_REENTRY" -> {
                 val subject = attempt.targetSubject

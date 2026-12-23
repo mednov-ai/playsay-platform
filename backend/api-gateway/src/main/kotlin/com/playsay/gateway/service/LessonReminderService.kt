@@ -221,7 +221,7 @@ class LessonReminderScheduler(
         }
 
         val scheduleRow = lessonRepo.findScheduleRowById(reminder.lessonId)
-        val participants = lessonParticipantRepo.findParticipantRowsByLessonIds(listOf(reminder.lessonId))
+        val participants = lessonParticipantRepo.findRosterRowsByLessonIds(listOf(reminder.lessonId))
         val templateKey = when (reminder.reminderType) {
             MetaData.LessonReminderTypes.LESSON_RESCHEDULED -> "lesson-rescheduled"
             else -> "lesson-reminder-30m"

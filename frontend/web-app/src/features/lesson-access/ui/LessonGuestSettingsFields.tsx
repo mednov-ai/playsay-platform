@@ -6,14 +6,18 @@ export const maxLessonGuests = 20;
 
 /**
  * Guest entry controls shared by lesson creation and the lesson access panel. Automatic entry is
- * only available while guest entry is on; an individual lesson has exactly one guest seat.
+ * only available while guest entry is on and never beside the student of an individual lesson,
+ * which has exactly one guest seat.
  */
 export function LessonGuestSettingsFields({
+  besideStudent = false,
   disabled,
   lessonType,
   onChange,
   value,
 }: {
+  /** The individual lesson already has its student. */
+  besideStudent?: boolean;
   disabled?: boolean;
   lessonType: string;
   onChange: (value: LessonGuestSettings) => void;
@@ -22,6 +26,7 @@ export function LessonGuestSettingsFields({
   const { t } = useAppTranslation();
   const id = useId();
   const individual = lessonType === "INDIVIDUAL";
+  const autoAdmitUnavailable = individual && besideStudent;
 
   function setEnabled(enabled: boolean) {
     onChange(enabled
@@ -41,13 +46,15 @@ export function LessonGuestSettingsFields({
           aria-describedby={`${id}-auto-hint`}
           checked={value.enabled && value.autoAdmit}
           className="mt-1 h-4 w-4"
-          disabled={!value.enabled}
+          disabled={!value.enabled || autoAdmitUnavailable}
           onChange={(event) => onChange({ ...value, autoAdmit: event.target.checked })}
           type="checkbox"
         />
         <span>{t("schedule.guestAccess.autoAdmit")}</span>
       </label>
-      <p className="text-xs text-muted-foreground" id={`${id}-auto-hint`}>{t("schedule.guestAccess.autoAdmitHint")}</p>
+      <p className="text-xs text-muted-foreground" id={`${id}-auto-hint`}>
+        {t(autoAdmitUnavailable ? "schedule.guestAccess.autoAdmitIndividualHint" : "schedule.guestAccess.autoAdmitHint")}
+      </p>
       {value.enabled && !individual ? (
         <label className="grid gap-1 text-sm font-semibold" htmlFor={`${id}-max`}>
           {t("schedule.guestAccess.maxGuests")}

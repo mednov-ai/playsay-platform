@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.playsay.gateway.dto.LessonTranslationSessionResponse
 import com.playsay.gateway.error.ProjectResponseException
 import com.playsay.gateway.repo.AppUserRepo
-import com.playsay.gateway.repo.schedule.LessonParticipantRepo
 import com.playsay.gateway.repo.schedule.LessonRepo
 import com.playsay.gateway.repo.StudentProfileRepo
 import com.playsay.gateway.utils.MetaData
@@ -109,7 +108,6 @@ class OpenAiLessonTranslationCredentialProvider(
 @Component
 class LessonTranslationService(
     private val lessonRepo: LessonRepo,
-    private val participantRepo: LessonParticipantRepo,
     private val studentProfileRepo: StudentProfileRepo,
     private val userRepo: AppUserRepo,
     private val credentials: LessonTranslationCredentialProvider,
@@ -130,11 +128,8 @@ class LessonTranslationService(
             conflict(MetaData.ErrorCodes.LESSON_TRANSLATION_NOT_INDIVIDUAL)
         }
 
-        val participants = participantRepo.findParticipantRowsByLessonIds(listOf(lessonId))
-        if (participants.size != 1) {
-            conflict(MetaData.ErrorCodes.LESSON_TRANSLATION_PARTICIPANTS_INVALID)
-        }
-        val participant = participants.single()
+        val participant = lessonAccess.soleRosterStudent(lessonId)
+            ?: conflict(MetaData.ErrorCodes.LESSON_TRANSLATION_PARTICIPANTS_INVALID)
         val teacher = lesson.teacherUserId?.let(userRepo::findById)?.orElse(null)
             ?: conflict(MetaData.ErrorCodes.LESSON_TRANSLATION_PARTICIPANTS_INVALID)
         val student = userRepo.findById(participant.userId).orElse(null)

@@ -4346,3 +4346,41 @@ body.playsay-classroom-external-activity-focus .playsay-classroom-shell[data-pre
 .dark .playsay-homework-dialog-icon {
   color: #fdb022;
 }
+
+/*
+ * Entry requests for the lesson manager. Inside the shell, so fullscreen mode keeps them visible; the
+ * shell gives up the strip's measured height instead of letting it cover the lesson controls.
+ */
+.playsay-classroom-shell:has(> .playsay-lobby-notice) {
+  padding-top: var(--playsay-lobby-notice-height, 3.5rem);
+}
+.playsay-classroom-shell[data-presentation-mode="external-activity-focus"]:has(> .playsay-lobby-notice) .playsay-video-rail {
+  top: var(--playsay-lobby-notice-height, 3.5rem);
+  height: auto;
+}
+.playsay-lobby-notice {
+  position: absolute;
+  z-index: 45;
+  inset: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  max-height: min(14rem, 40%);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: hsl(var(--foreground));
+  background: hsl(var(--background));
+  border-bottom: 1px solid hsl(var(--border));
+}
+.playsay-lobby-notice-toggle { display: flex; flex: 0 0 auto; align-items: center; gap: 0.5rem; min-height: 3.25rem; padding: 0.375rem 0.875rem; font-size: 0.875rem; font-weight: 700; text-align: left; }
+.playsay-lobby-notice-toggle:focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: -3px; border-radius: 0.75rem; }
+.playsay-lobby-notice-error { flex: 1 0 100%; order: 3; padding: 0 0.875rem 0.5rem; font-size: 0.8125rem; font-weight: 600; color: hsl(var(--destructive)); }
+.playsay-lobby-notice ul { flex: 1 1 20rem; min-width: 0; }
+.playsay-lobby-notice li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; min-height: 3.25rem; padding: 0.25rem 0.875rem; }
+.playsay-lobby-notice li + li { border-top: 1px solid hsl(var(--border)); }
+.playsay-lobby-notice li p { display: flex; flex: 1 1 8rem; flex-wrap: wrap; align-items: center; gap: 0.125rem 0.5rem; min-width: 0; overflow-wrap: anywhere; font-size: 0.9375rem; line-height: 1.25; }
+.playsay-lobby-notice li p span { padding: 0.0625rem 0.5rem; border-radius: 999px; background: hsl(var(--muted)); color: hsl(var(--muted-foreground)); font-size: 0.75rem; font-weight: 700; }
+.playsay-lobby-notice li select { flex: 0 1 14rem; min-width: 0; }
+.playsay-lobby-notice li div { display: flex; gap: 0.5rem; }
+@media (max-width: 640px) { .playsay-lobby-notice-toggle { min-height: 2.75rem; } }
+@media (max-height: 480px) { .playsay-lobby-notice { max-height: 5.5rem; } }

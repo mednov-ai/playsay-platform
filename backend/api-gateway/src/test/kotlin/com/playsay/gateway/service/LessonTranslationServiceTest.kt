@@ -5,7 +5,6 @@ import com.playsay.gateway.entity.LessonEntity
 import com.playsay.gateway.entity.StudentProfileEntity
 import com.playsay.gateway.error.ProjectResponseException
 import com.playsay.gateway.repo.AppUserRepo
-import com.playsay.gateway.repo.schedule.LessonParticipantRepo
 import com.playsay.gateway.repo.LessonParticipantRow
 import com.playsay.gateway.repo.schedule.LessonRepo
 import com.playsay.gateway.repo.StudentProfileRepo
@@ -29,12 +28,11 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 
 class LessonTranslationServiceTest {
     private val lessonRepo = mock(LessonRepo::class.java)
-    private val participantRepo = mock(LessonParticipantRepo::class.java)
     private val studentProfileRepo = mock(StudentProfileRepo::class.java)
     private val userRepo = mock(AppUserRepo::class.java)
     private val credentials = mock(LessonTranslationCredentialProvider::class.java)
     private val lessonAccess = mock(LessonAccessDecision::class.java)
-    private val service = LessonTranslationService(lessonRepo, participantRepo, studentProfileRepo, userRepo, credentials, lessonAccess)
+    private val service = LessonTranslationService(lessonRepo, studentProfileRepo, userRepo, credentials, lessonAccess)
 
     @Test
     fun `teacher receives English translation credential for the student track`() {
@@ -139,7 +137,7 @@ class LessonTranslationServiceTest {
             materialTitle = null,
         )
         `when`(lessonRepo.findById(lesson.id)).thenReturn(Optional.of(lesson))
-        `when`(participantRepo.findParticipantRowsByLessonIds(listOf(lesson.id))).thenReturn(listOf(row))
+        `when`(lessonAccess.soleRosterStudent(lesson.id)).thenReturn(row)
         `when`(userRepo.findById(teacher.id)).thenReturn(Optional.of(teacher))
         `when`(userRepo.findById(student.id)).thenReturn(Optional.of(student))
         `when`(studentProfileRepo.findByUserId(student.id)).thenReturn(

@@ -14,6 +14,25 @@ interface LessonParticipantRepo : JpaRepository<LessonParticipantEntity, UUID> {
 
     fun findByLessonId(lessonId: UUID): List<LessonParticipantEntity>
 
+    /**
+     * Assigned students. Unlike [findByLessonId], leaves out admitted guests, whose participant rows
+     * exist only so that classroom queries can resolve them.
+     */
+    @Query(
+        """
+        select lp
+          from LessonParticipantEntity lp
+         where lp.lessonId = :lessonId
+           and not exists (
+               select 1
+                 from AppUserEntity guest
+                where guest.id = lp.studentUserId
+                  and guest.accountKind = 'LESSON_GUEST'
+           )
+        """,
+    )
+    fun findRosterByLessonId(lessonId: UUID): List<LessonParticipantEntity>
+
     fun findByStudentUserId(studentUserId: UUID): List<LessonParticipantEntity>
 
     @Query(
@@ -47,6 +66,29 @@ interface LessonParticipantRepo : JpaRepository<LessonParticipantEntity, UUID> {
         """,
     )
     fun findParticipantRowsByLessonIds(lessonIds: Collection<UUID>): List<LessonParticipantRow>
+
+    /** Assigned students only; see [findRosterByLessonId]. */
+    @Query(
+        """
+        select new com.playsay.gateway.repo.LessonParticipantRow(
+            lp.lessonId,
+            lp.studentUserId,
+            student.keycloakSubject,
+            student.username,
+            student.displayName,
+            lp.attendanceStatus,
+            lp.materialId,
+            lm.title
+        )
+          from LessonParticipantEntity lp
+          join AppUserEntity student on student.id = lp.studentUserId
+          left join LessonMaterialEntity lm on lm.id = lp.materialId
+         where lp.lessonId in :lessonIds
+           and student.accountKind <> 'LESSON_GUEST'
+         order by coalesce(student.displayName, student.username, student.keycloakSubject)
+        """,
+    )
+    fun findRosterRowsByLessonIds(lessonIds: Collection<UUID>): List<LessonParticipantRow>
 
     @Query(
         """

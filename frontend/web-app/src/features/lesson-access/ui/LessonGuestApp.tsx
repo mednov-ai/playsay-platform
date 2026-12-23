@@ -20,6 +20,7 @@ const LiveLessonExperience = lazy(() => import("../../classroom/ui/LiveLessonExp
 type GuestState = "signing-in" | "loading" | "waiting" | "pre-join" | "in-room" | "left" | "ended" | "error";
 
 const WAITING_POLL_MS = 5000;
+const ROOM_POLL_MS = 5000;
 
 /** Like enrolled students, a guest gets a room only after the teacher starts the lesson. */
 function guestStateFor(lesson: ScheduledLesson): GuestState {
@@ -97,6 +98,33 @@ export function LessonGuestApp({ route }: { route: LessonGuestRoute }) {
     }, WAITING_POLL_MS);
     return () => window.clearInterval(timer);
   }, [lessonId, state]);
+
+  const roomLessonId = state === "in-room" ? session?.lessonId : undefined;
+  useEffect(() => {
+    if (!roomLessonId) return;
+    let active = true;
+    const finish = () => {
+      setSession(null);
+      setState("ended");
+    };
+    // A guest has no school realtime channel, so the room checks its own access and the shared board.
+    const timer = window.setInterval(() => {
+      window.dispatchEvent(new CustomEvent("honey-whiteboard-changed", { detail: roomLessonId }));
+      void fetchScheduledLesson(roomLessonId)
+        .then((loaded) => {
+          if (active && guestStateFor(loaded) === "ended") finish();
+        })
+        .catch((caught) => {
+          if (!active || !(isApiStatus(caught, 404) || isApiStatus(caught, 403))) return;
+          markRemoved(roomLessonId);
+          finish();
+        });
+    }, ROOM_POLL_MS);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [roomLessonId]);
 
   async function join(choices: ClassroomMediaChoices) {
     if (!lesson) return;

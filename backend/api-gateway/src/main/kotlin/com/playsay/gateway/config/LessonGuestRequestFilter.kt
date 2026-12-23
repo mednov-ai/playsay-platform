@@ -72,9 +72,16 @@ object LessonGuestPathPolicy {
         "POST" to Regex("^/schedule/lessons/([^/]+)/collaboration-documents/[^/]+/token$"),
     )
 
+    /**
+     * Read-only files of a material. The path has no lesson, so
+     * [com.playsay.gateway.service.MaterialReadAccessPolicy] limits a guest to the material of the token's lesson.
+     */
+    private val materialFiles = Regex("^/materials/[^/]+/assets(/[^/]+/content)?$")
+
     fun allows(method: String, path: String, tokenLessonId: UUID?): Boolean {
         if (tokenLessonId == null) return false
         val normalized = path.removePrefix("/api").trimEnd('/').ifEmpty { "/" }
+        if (method.equals("GET", ignoreCase = true) && materialFiles.matches(normalized)) return true
         return lessonScoped.any { (allowedMethod, pattern) ->
             allowedMethod.equals(method, ignoreCase = true) &&
                 pattern.matchEntire(normalized)?.groupValues?.get(1) == tokenLessonId.toString()

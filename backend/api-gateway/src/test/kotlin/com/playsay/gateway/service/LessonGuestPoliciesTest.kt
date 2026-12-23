@@ -37,6 +37,18 @@ class LessonGuestPoliciesTest {
     }
 
     @Test
+    fun `guest tokens read material files but never change them`() {
+        val files = "/api/materials/$otherLesson/assets"
+        assertTrue(LessonGuestPathPolicy.allows("GET", files, lessonId))
+        assertTrue(LessonGuestPathPolicy.allows("GET", "$files/$lessonId/content", lessonId))
+        assertFalse(LessonGuestPathPolicy.allows("GET", files, null))
+        assertFalse(LessonGuestPathPolicy.allows("POST", "$files/images", lessonId))
+        assertFalse(LessonGuestPathPolicy.allows("PATCH", "$files/$lessonId", lessonId))
+        assertFalse(LessonGuestPathPolicy.allows("GET", "$files/$lessonId/html-game-enrichment", lessonId))
+        assertFalse(LessonGuestPathPolicy.allows("GET", "/materials/$otherLesson", lessonId))
+    }
+
+    @Test
     fun `guest settings enforce limits, auto-admit dependency and the individual lesson rule`() {
         val group = LessonGuestSettingsPolicy.validate(LessonGuestSettingsRequest(true, true, 3), MetaData.LessonTypes.GROUP, 2)
         assertEquals(3, group.maxGuests)

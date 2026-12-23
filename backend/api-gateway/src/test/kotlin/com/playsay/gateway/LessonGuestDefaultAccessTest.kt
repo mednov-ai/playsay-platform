@@ -24,7 +24,9 @@ import com.playsay.gateway.mcp.port.McpClassroom
 import com.playsay.gateway.repo.AssignmentRepo
 import com.playsay.gateway.service.LessonAccessDecision
 import com.playsay.gateway.service.LessonGuestSeatStates
+import com.playsay.gateway.service.MaterialReadAccessPolicy
 import com.playsay.gateway.service.ScheduledLessonAuthorizationService
+import com.playsay.gateway.service.game.LessonGameAccessService
 import com.playsay.gateway.utils.MetaData
 import java.time.Clock
 import java.time.Duration
@@ -48,7 +50,11 @@ import org.springframework.context.annotation.Import
 import org.springframework.context.annotation.Primary
 import org.springframework.http.HttpStatus
 import org.springframework.mock.web.MockHttpServletRequest
+import org.springframework.security.core.authority.SimpleGrantedAuthority
+import org.springframework.security.oauth2.jwt.Jwt
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 import org.springframework.test.context.TestPropertySource
+import org.springframework.web.server.ResponseStatusException
 
 /** The whole guest path of a lesson whose teacher never touched guest settings. */
 @TestPropertySource(
@@ -65,6 +71,8 @@ class LessonGuestDefaultAccessTest : ScheduledLessonControllerTestFixture() {
     @Autowired private lateinit var roomController: LiveKitRoomController
     @Autowired private lateinit var lessonAccess: LessonAccessDecision
     @Autowired private lateinit var lessonAuthorization: ScheduledLessonAuthorizationService
+    @Autowired private lateinit var gameAccess: LessonGameAccessService
+    @Autowired private lateinit var materialAccess: MaterialReadAccessPolicy
     @Autowired private lateinit var assignmentController: AssignmentController
     @Autowired private lateinit var mcpClassroom: McpClassroom
     @Autowired private lateinit var assignmentRepo: AssignmentRepo
@@ -323,6 +331,44 @@ class LessonGuestDefaultAccessTest : ScheduledLessonControllerTestFixture() {
         val student = appUserRepo.findByKeycloakSubject("student-1")!!.id
         assertEquals(listOf(student), mcpClassroom.details(owner, lesson.id).participants.map { it.studentId })
     }
+
+    @Test
+    fun `an admitted guest follows the shared game and board state until the teacher removes the guest`() {
+        val lesson = lesson()
+        scheduleController.start(teacher, lesson.id)
+        val guest = guestToken(lesson, admittedGuest(lesson))
+
+        gameAccess.requireAccess(guest, lesson.id)
+
+        assertFailsWith<ResponseStatusException> { gameAccess.requireAccess(guest, lesson.id, manager = true) }
+        admissionController.kick(teacher, lesson.id, requireNotNull(guest.token.subject), null)
+        assertFailsWith<ResponseStatusException> { gameAccess.requireAccess(guest, lesson.id) }
+    }
+
+    @Test
+    fun `an admitted guest reads only the material of the lesson and loses it when removed`() {
+        val material = materialCrudController.create(teacher, LessonMaterialRequest(title = "Lesson", status = "PUBLISHED")).body!!
+        val other = materialCrudController.create(teacher, LessonMaterialRequest(title = "Other", status = "PUBLISHED")).body!!
+        val lesson = lesson(material = material.id)
+        scheduleController.start(teacher, lesson.id)
+        val guest = guestToken(lesson, admittedGuest(lesson))
+
+        assertEquals(material.id, materialAccess.requireReadable(guest, material.id).id)
+
+        assertFailsWith<ProjectResponseException> { materialAccess.requireReadable(guest, other.id) }
+        admissionController.kick(teacher, lesson.id, requireNotNull(guest.token.subject), null)
+        assertFailsWith<ProjectResponseException> { materialAccess.requireReadable(guest, material.id) }
+    }
+
+    private fun guestToken(lesson: ScheduledLessonResponse, start: LessonAccessAttemptResponse) = JwtAuthenticationToken(
+        Jwt.withTokenValue("guest-token")
+            .header("alg", "none")
+            .subject("guest-${start.attemptId}")
+            .claim("playsay_account_kind", "lesson_guest")
+            .claim("playsay_lesson_id", lesson.id.toString())
+            .build(),
+        listOf(SimpleGrantedAuthority(MetaData.Authorities.LESSON_GUEST)),
+    )
 
     private fun delegate(from: String, to: String, student: String) {
         val primaryId = appUserRepo.findByKeycloakSubject(from)!!.id

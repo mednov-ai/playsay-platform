@@ -5,6 +5,13 @@ plugins {
 // CVE-2026-118028: Spring Boot 4.1.2 still manages the affected Tomcat 11.0.27.
 extra["tomcat.version"] = "11.0.30"
 
+// CVE-2026-59414: Spring Boot 4.1.2 still ships the affected spring-boot-security.
+dependencyManagement {
+    dependencies {
+        dependency("org.springframework.boot:spring-boot-security:4.1.3")
+    }
+}
+
 dependencies {
     implementation(project(":api-gateway:mcp-server"))
     implementation(project(":integration-support"))

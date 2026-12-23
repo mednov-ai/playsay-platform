@@ -27,6 +27,7 @@ import { useAppTranslation } from "../../shared/i18n";
 import type { SessionStatus } from "../../features/profile/ui/ProfileAccountPanel";
 import type { SessionErrorHandler } from "./types";
 import { publishHomeworkAssignmentChange } from "../../features/homework/model/homeworkRealtime";
+import { LESSON_LOBBY_CHANGED_EVENT } from "../../features/lesson-access/model/lobbyEvent";
 import { realtimeReconnectDelayMs } from "../../features/classroom/model/realtimeLifecycle";
 
 const DICE_RESPONSE_TIMEOUT_MS = 10_000;
@@ -355,6 +356,11 @@ export function useLessonRealtime({
 
     if (message.type === "lesson.whiteboard.changed" && message.lessonId) {
       window.dispatchEvent(new CustomEvent("honey-whiteboard-changed", { detail: message.lessonId }));
+      return;
+    }
+
+    if (message.type === "lesson.lobby.changed" && message.lessonId) {
+      window.dispatchEvent(new CustomEvent(LESSON_LOBBY_CHANGED_EVENT, { detail: message.lessonId }));
       return;
     }
 

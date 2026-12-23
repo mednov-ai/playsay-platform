@@ -4,6 +4,7 @@
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../../../shared/api/errors";
 import { LessonAccessPage } from "./LessonAccessPage";
 
 const apiMocks = vi.hoisted(() => ({
@@ -13,6 +14,8 @@ const apiMocks = vi.hoisted(() => ({
   resumeRememberedLessonAccess: vi.fn(),
   requestLessonEmailCode: vi.fn(),
   requestLessonLobby: vi.fn(),
+  requestLessonGuest: vi.fn(),
+  getLessonAccessStatus: vi.fn(),
   tokens: null as { accessToken: string; idToken: string } | null,
 }));
 
@@ -24,6 +27,8 @@ vi.mock("../../../shared/api/lessonAccess", async (importOriginal) => ({
   resumeRememberedLessonAccess: apiMocks.resumeRememberedLessonAccess,
   requestLessonEmailCode: apiMocks.requestLessonEmailCode,
   requestLessonLobby: apiMocks.requestLessonLobby,
+  requestLessonGuest: apiMocks.requestLessonGuest,
+  getLessonAccessStatus: apiMocks.getLessonAccessStatus,
 }));
 vi.mock("../../../shared/auth/oidc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../shared/auth/oidc")>()),
@@ -76,7 +81,7 @@ describe("LessonAccessPage compact entry", () => {
     expect(window.location.pathname).toBe("/l");
     await waitFor(() => expect(apiMocks.startLessonCodeAccess).toHaveBeenCalledWith("7K3QD-9XM2P"));
     expect(apiMocks.startLessonCodeAccess).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(document.body.textContent).toContain("registration.lessonAccess.joinAsGuest"));
+    await waitFor(() => expect(screen.getByLabelText("registration.lessonAccess.guestNameLabel")).toBeInTheDocument());
   });
 
   it("captures and clears the alias fragment before resolving without a lesson id in the URL", async () => {
@@ -166,6 +171,138 @@ describe("LessonAccessPage compact entry", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "registration.lessonAccess.askTeacher" }));
     await waitFor(() => expect(apiMocks.requestLessonLobby).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("LessonAccessPage guest entry", () => {
+  const started = { attemptId: "attempt-1", attemptSecret: "browser-secret", lessonId: "lesson-1", status: "CONFIRMATION_REQUIRED", guestAccess: true };
+
+  beforeEach(() => {
+    window.history.replaceState({}, "", "/l/7K3QD-9XM2P");
+    window.sessionStorage.clear();
+    window.localStorage.clear();
+    window.sessionStorage.setItem("honey.lesson-access.silent:compact", "done");
+    apiMocks.startLessonCodeAccess.mockResolvedValue(started);
+    apiMocks.requestLessonGuest.mockResolvedValue({ attemptId: "attempt-1", status: "WAITING_FOR_TEACHER" });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    cleanup();
+    apiMocks.tokens = null;
+    vi.resetAllMocks();
+  });
+
+  async function flush(ms = 0) {
+    await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  }
+
+  async function askToJoin() {
+    vi.useFakeTimers();
+    render(<LessonAccessPage code="7K3QD-9XM2P" />);
+    await flush();
+    fireEvent.change(screen.getByLabelText("registration.lessonAccess.guestNameLabel"), { target: { value: " Маша " } });
+    fireEvent.click(screen.getByRole("button", { name: "registration.lessonAccess.guestSubmit" }));
+    await flush();
+  }
+
+  it("asks only for a name first and keeps the account ways in as secondary actions", async () => {
+    render(<LessonAccessPage code="7K3QD-9XM2P" />);
+
+    expect(await screen.findByLabelText("registration.lessonAccess.guestNameLabel")).toBeInTheDocument();
+    expect(screen.queryByLabelText("registration.lessonAccess.emailLabel")).not.toBeInTheDocument();
+    expect(screen.queryByText("registration.lessonAccess.linkAccepted")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "registration.lessonAccess.useEmail" }));
+    expect(screen.getByLabelText("registration.lessonAccess.emailLabel")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "registration.lessonAccess.joinAsGuest" }));
+    fireEvent.click(screen.getByRole("button", { name: "registration.lessonAccess.noEmail" }));
+    expect(screen.getByLabelText("registration.lessonAccess.lobbyLabel")).toBeInTheDocument();
+  });
+
+  it("does not offer guest entry when the teacher closed it", async () => {
+    apiMocks.startLessonCodeAccess.mockResolvedValue({ ...started, guestAccess: false });
+    render(<LessonAccessPage code="7K3QD-9XM2P" />);
+
+    expect(await screen.findByLabelText("registration.lessonAccess.emailLabel")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "registration.lessonAccess.joinAsGuest" })).not.toBeInTheDocument();
+  });
+
+  it("starts with the account ways in for a browser with an active session", async () => {
+    apiMocks.tokens = activeTokens("different@example.test");
+    apiMocks.resumeRememberedLessonAccess.mockRejectedValue(new ApiError(404, "LESSON_ATTEMPT_INVALID", "unknown"));
+    render(<LessonAccessPage code="7K3QD-9XM2P" />);
+
+    expect(await screen.findByLabelText("registration.lessonAccess.emailLabel")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "registration.lessonAccess.joinAsGuest" })).toBeEnabled();
+  });
+
+  it("says that the lesson is closed instead of blaming the code", async () => {
+    apiMocks.startLessonCodeAccess.mockRejectedValue(new ApiError(410, "LESSON_ACCESS_CLOSED", "closed"));
+    render(<LessonAccessPage code="7K3QD-9XM2P" />);
+
+    expect(await screen.findByText("registration.lessonAccess.closed")).toBeInTheDocument();
+    expect(screen.queryByText("registration.lessonAccess.codeRejected")).not.toBeInTheDocument();
+  });
+
+  it("keeps the code after a connection failure and lets the visitor try again", async () => {
+    apiMocks.startLessonCodeAccess.mockRejectedValueOnce(new ApiError(0, "NETWORK_ERROR", "offline"));
+    render(<LessonAccessPage code="7K3QD-9XM2P" />);
+
+    expect(await screen.findByText("registration.lessonAccess.offline")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "registration.lessonAccess.tryAgain" }));
+
+    expect(await screen.findByLabelText("registration.lessonAccess.guestNameLabel")).toBeInTheDocument();
+    expect(apiMocks.startLessonCodeAccess).toHaveBeenLastCalledWith("7K3QD-9XM2P");
+  });
+
+  it("keeps waiting through temporary failures and shows the later decision", async () => {
+    await askToJoin();
+    expect(apiMocks.requestLessonGuest).toHaveBeenCalledWith("lesson-1", "attempt-1", "browser-secret", "Маша", null);
+    apiMocks.getLessonAccessStatus
+      .mockRejectedValueOnce(new ApiError(0, "NETWORK_ERROR", "offline"))
+      .mockRejectedValueOnce(new ApiError(503, "HTTP_ERROR", "unavailable"))
+      .mockResolvedValueOnce({ attemptId: "attempt-1", status: "WAITING_FOR_TEACHER" })
+      .mockResolvedValueOnce({ attemptId: "attempt-1", status: "DENIED" });
+
+    await flush(3000);
+    expect(screen.getByText("registration.lessonAccess.reconnecting")).toBeInTheDocument();
+    await flush(3000);
+    expect(screen.getByText("registration.lessonAccess.waiting")).toBeInTheDocument();
+    await flush(3000);
+    expect(screen.queryByText("registration.lessonAccess.reconnecting")).not.toBeInTheDocument();
+    await flush(3000);
+    expect(screen.getByText("registration.lessonAccess.denied")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a closed lesson", () => Promise.resolve({ attemptId: "attempt-1", status: "CLOSED" }), "closed"],
+    ["a request that is no longer valid", () => Promise.reject(new ApiError(404, "LESSON_ATTEMPT_INVALID", "unknown")), "expired"],
+    ["a refused poll", () => Promise.reject(new ApiError(403, "FORBIDDEN", "forbidden")), "error"],
+  ])("tells the waiting guest about %s", async (_case, outcome, key) => {
+    await askToJoin();
+    apiMocks.getLessonAccessStatus.mockImplementation(outcome);
+
+    await flush(3000);
+
+    expect(screen.getByText(`registration.lessonAccess.${key}`)).toBeInTheDocument();
+    await flush(9000);
+    expect(apiMocks.getLessonAccessStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks what happened to a request whose answer was lost", async () => {
+    apiMocks.requestLessonGuest.mockRejectedValue(new ApiError(0, "NETWORK_ERROR", "offline"));
+    apiMocks.getLessonAccessStatus.mockResolvedValue({ attemptId: "attempt-1", status: "WAITING_FOR_TEACHER" });
+    await askToJoin();
+
+    expect(screen.getByText("registration.lessonAccess.waiting")).toBeInTheDocument();
+  });
+
+  it("explains a refused request on the form", async () => {
+    apiMocks.requestLessonGuest.mockRejectedValue(new ApiError(429, "LESSON_GUEST_UNAVAILABLE", "Guest entry is unavailable"));
+    await askToJoin();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Guest entry is unavailable");
+    expect(screen.getByLabelText("registration.lessonAccess.guestNameLabel")).toHaveValue(" Маша ");
   });
 });
 

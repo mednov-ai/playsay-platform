@@ -8,7 +8,6 @@ import com.playsay.gateway.repo.*
 import com.playsay.gateway.repo.schedule.*
 import com.playsay.gateway.utils.MetaData
 import com.playsay.gateway.utils.isLessonGuest
-import com.playsay.gateway.dto.LessonGuestSettingsRequest
 import com.playsay.gateway.utils.requireSubject
 import java.time.Instant
 import java.util.UUID
@@ -72,7 +71,7 @@ class ScheduledLessonStore(
         values.participantAssignments.forEach { assignment -> validateMaterialId(authentication, assignment.materialId) }
         val participants = participants(values.participantSubjects)
         val materialAssignments = participantMaterialAssignments(values, participants)
-        val guestSettings = LessonGuestSettingsPolicy.validate(request.guestAccess ?: LessonGuestSettingsRequest(false), values.type, participants.size)
+        request.guestAccess?.let { guests -> LessonGuestSettingsPolicy.validate(guests, values.type, participants.size) }
         val now = clock.instant()
         val occurrences = values.occurrences()
         val recurrenceSeriesId = values.recurrence?.let { UUID.randomUUID() }
@@ -111,7 +110,7 @@ class ScheduledLessonStore(
                     livekitRoomName = "lesson-$id",
                     createdAt = now,
                     updatedAt = now,
-                ).also { lesson -> LessonGuestSettingsPolicy.apply(lesson, guestSettings) },
+                ).also { lesson -> LessonGuestSettingsPolicy.update(lesson, request.guestAccess, participants.size) },
             )
             replaceParticipants(id, participants, materialAssignments)
             lessonReminderService.rebuildPendingReminders(

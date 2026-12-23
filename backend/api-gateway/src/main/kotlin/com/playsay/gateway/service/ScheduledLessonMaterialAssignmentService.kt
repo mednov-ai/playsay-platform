@@ -77,7 +77,7 @@ class ScheduledLessonMaterialAssignmentService(
 
     private fun publishUpdated(lessonId: UUID): ScheduledLessonResponse {
         val lesson = lessonRepo.findScheduleRowById(lessonId) ?: throw notFound()
-        val participants = lessonParticipantRepo.findParticipantRowsByLessonIds(listOf(lessonId))
+        val participants = lessonParticipantRepo.findRosterRowsByLessonIds(listOf(lessonId))
         val updated = lesson.toResponse(participants)
         eventPublisher.publishEvent(LessonChangedEvent(updated))
         return updated

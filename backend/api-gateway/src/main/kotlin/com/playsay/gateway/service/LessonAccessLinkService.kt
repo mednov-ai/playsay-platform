@@ -159,7 +159,7 @@ class LessonAccessLinkService(
             lessonId = lessonId,
             opensAt = opensAt.takeIf { waiting },
             retryAfterSeconds = opensAt?.epochSecond?.minus(now.epochSecond)?.coerceAtLeast(1)?.takeIf { waiting },
-            guestAccess = lesson.guestAccessEnabled,
+            guestAccess = lesson.guestEntryOpen(),
         )
     }
 

@@ -22,7 +22,7 @@ class ScheduledLessonAuthorizationService(
         val actorId = userProfileStore.currentUserId(authentication)
         val lesson = lessonRepo.findById(lessonId).orElse(null) ?: return false
         if (lesson.teacherUserId == actorId) return true
-        val studentIds = lessonParticipantRepo.findByLessonId(lessonId).map { it.studentUserId }
+        val studentIds = lessonParticipantRepo.findRosterByLessonId(lessonId).map { it.studentUserId }
         return studentAccessPolicy.canAccessEveryStudent(actorId, studentIds)
     }
 

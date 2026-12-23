@@ -24,7 +24,7 @@ import type {
 import { useAppTranslation } from "../../../shared/i18n";
 import { FormField } from "../../../shared/ui/FormField";
 import type { LessonGuestSettings } from "../../../shared/api/lessonAccess";
-import { LessonGuestSettingsFields } from "../../lesson-access/ui/LessonGuestSettingsFields";
+import { LessonGuestSettingsFields, maxLessonGuests } from "../../lesson-access/ui/LessonGuestSettingsFields";
 import { ScheduleStudentPickerDialog } from "./ScheduleCreateForm";
 
 const MaterialPlayPreviewDialog = lazy(() => (
@@ -67,11 +67,12 @@ export function LessonAssignmentWizard({
   const [previewMaterial, setPreviewMaterial] = useState<LessonMaterial | null>(null);
   const [createdLesson, setCreatedLesson] = useState<ScheduledLesson | null>(null);
   const [includeLessonMaterials, setIncludeLessonMaterials] = useState(false);
-  const [guestAccess, setGuestAccess] = useState<LessonGuestSettings>(noGuestAccess);
+  const [guestChoice, setGuestChoice] = useState<LessonGuestSettings | null>(null);
   const activeMaterials = materials.filter(material => material.status !== "ARCHIVED" && (includeLessonMaterials || !isLessonMaterial(material) || material.id === form.materialId));
   const selectedSubjects = selectedParticipantSubjects(form.participantSubjects);
   const selectedStudents = selectedSubjects.map((subject) => studentUsers.find((student) => student.subject === subject));
   const selectedMaterial = activeMaterials.find((material) => material.id === form.materialId) ?? null;
+  const guestAccess = guestChoice ?? defaultGuestAccess(selectedSubjects.length);
   const lessonType = wizardLessonType(selectedSubjects.length, guestAccess, form.type);
   const canContinue = step === 0
     ? selectedSubjects.length > 0 || guestAccess.enabled
@@ -85,7 +86,7 @@ export function LessonAssignmentWizard({
       setForm(defaultScheduleForm(""));
       setCreatedLesson(null);
       setPreviewMaterial(null);
-      setGuestAccess(noGuestAccess);
+      setGuestChoice(null);
     }
   }, [open]);
 
@@ -166,7 +167,7 @@ export function LessonAssignmentWizard({
       participantSubjects: selectedSubjects,
       participantAssignments,
       recurrence: scheduleRecurrenceInput(form),
-      guestAccess: guestAccess.enabled ? guestAccess : null,
+      guestAccess: guestChoice,
     });
     if (created) {
       setCreatedLesson(created);
@@ -240,7 +241,7 @@ export function LessonAssignmentWizard({
                     <strong>{selectedSubjects.length ? t("schedule.form.selectedStudents", { count: selectedSubjects.length }) : t("schedule.wizard.chooseStudentsHint")}</strong>
                   </button>
                   <div className="playsay-schedule-wizard-guests">
-                    <LessonGuestSettingsFields disabled={disabled} lessonType="GROUP" onChange={setGuestAccess} value={guestAccess} />
+                    <LessonGuestSettingsFields disabled={disabled} lessonType="GROUP" onChange={setGuestChoice} value={guestAccess} />
                   </div>
                 </section>
               ) : null}
@@ -416,12 +417,18 @@ export function LessonAssignmentWizard({
   );
 }
 
-const noGuestAccess: LessonGuestSettings = { enabled: false, autoAdmit: false, maxGuests: 0 };
+/** What the server applies when the teacher leaves guest entry alone: guests ask, the teacher decides. */
+function defaultGuestAccess(studentCount: number): LessonGuestSettings {
+  return { enabled: true, autoAdmit: false, maxGuests: studentCount > 1 ? maxLessonGuests : 1 };
+}
 
-/** A lesson is individual only when exactly one person can take part: one student or one guest seat. */
+/**
+ * An individual lesson has one student or one guest seat; one more guest may join its student with the
+ * teacher's approval. Automatic entry beside a student or several guests make it a group lesson.
+ */
 function wizardLessonType(studentCount: number, guests: LessonGuestSettings, fallback: string): ScheduledLessonInput["type"] {
-  const seats = studentCount + (guests.enabled ? guests.maxGuests : 0);
-  if (seats > 1) return "GROUP";
+  if (studentCount > 1 || (guests.enabled && guests.maxGuests > 1)) return "GROUP";
+  if (studentCount === 1 && guests.enabled && guests.autoAdmit) return "GROUP";
   return (guests.enabled ? "INDIVIDUAL" : fallback) as ScheduledLessonInput["type"];
 }
 

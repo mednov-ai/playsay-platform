@@ -7,6 +7,7 @@ import com.playsay.gateway.service.LessonAccessDecision
 import com.playsay.gateway.service.ScheduledLessonAuthorizationService
 import com.playsay.gateway.service.ScheduledLessonStore
 import com.playsay.gateway.service.isLessonInsideAccessWindow
+import com.playsay.gateway.utils.requireSubject
 import java.time.Instant
 import java.util.UUID
 import org.springframework.http.HttpStatus
@@ -29,7 +30,7 @@ class LessonGameAccessService(
         val lesson = lessons.get(auth, lessonId)
         if (admissions.isKicked(lessonId, auth) || !lesson.accessAllowed || lesson.status != "IN_PROGRESS" || lesson.workMode != "SHARED") gameError(HttpStatus.FORBIDDEN, "GAME_LESSON_ACCESS_DENIED")
         if (manager && !authorization.canManageLesson(auth, lessonId)) gameError(HttpStatus.FORBIDDEN, "GAME_LESSON_ACCESS_DENIED")
-        if (!authorization.canManageLesson(auth, lessonId) && lesson.participants.none { it.subject == auth.token.subject }) gameError(HttpStatus.FORBIDDEN, "GAME_LESSON_ACCESS_DENIED")
+        if (!authorization.canManageLesson(auth, lessonId) && !admissions.isParticipant(lessonId, auth.token.requireSubject())) gameError(HttpStatus.FORBIDDEN, "GAME_LESSON_ACCESS_DENIED")
     }
 
     fun launch(lessonId: UUID, launchId: UUID): LessonGameLaunchResponse = repository.launches.launch(lessonId, launchId).firstOrNull() ?: gameError(HttpStatus.NOT_FOUND, "GAME_LAUNCH_NOT_FOUND")

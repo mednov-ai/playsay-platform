@@ -83,4 +83,52 @@ describe("LessonGuestApp", () => {
 
     expect(await screen.findByText("registration.lessonAccess.guestEnded")).toBeInTheDocument();
   });
+
+  async function enterRoom() {
+    mocks.fetchScheduledLesson.mockResolvedValue(lesson("IN_PROGRESS"));
+    mocks.enterScheduledLessonRoom.mockResolvedValue({ roomName: "room", token: "token" });
+    render(<LessonGuestApp route={{ kind: "classroom", lessonId: "lesson-1" }} />);
+    fireEvent.click(await screen.findByText("prejoin-join"));
+    expect(await screen.findByText("in-room")).toBeInTheDocument();
+  }
+
+  const poll = () => act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+
+  it("tells a guest removed during the lesson and marks the next request", async () => {
+    window.sessionStorage.setItem("honey.lesson-guest.attempt:lesson-1", "attempt-1");
+    await enterRoom();
+    mocks.fetchScheduledLesson.mockRejectedValue(new ApiError(404, "SCHEDULED_LESSON_NOT_FOUND", "not found"));
+
+    await poll();
+
+    expect(screen.getByText("registration.lessonAccess.guestEnded")).toBeInTheDocument();
+    expect(screen.queryByText("in-room")).not.toBeInTheDocument();
+    expect(window.localStorage.getItem("honey.lesson-guest.kicked:lesson-1")).toBe("attempt-1");
+  });
+
+  it("ends the room for a guest without marking a removal when the lesson is completed", async () => {
+    window.localStorage.clear();
+    await enterRoom();
+    mocks.fetchScheduledLesson.mockResolvedValue(lesson("COMPLETED"));
+
+    await poll();
+
+    expect(screen.getByText("registration.lessonAccess.guestEnded")).toBeInTheDocument();
+    expect(window.localStorage.getItem("honey.lesson-guest.kicked:lesson-1")).toBeNull();
+  });
+
+  it("keeps the guest in the room through a failed check and refreshes the shared board", async () => {
+    const boardChanged = vi.fn();
+    window.addEventListener("honey-whiteboard-changed", boardChanged);
+    await enterRoom();
+    mocks.fetchScheduledLesson.mockRejectedValueOnce(new ApiError(503, "UNAVAILABLE", "unavailable"));
+
+    await poll();
+    expect(screen.getByText("in-room")).toBeInTheDocument();
+    await poll();
+
+    expect(screen.getByText("in-room")).toBeInTheDocument();
+    expect((boardChanged.mock.calls[0][0] as CustomEvent<string>).detail).toBe("lesson-1");
+    window.removeEventListener("honey-whiteboard-changed", boardChanged);
+  });
 });

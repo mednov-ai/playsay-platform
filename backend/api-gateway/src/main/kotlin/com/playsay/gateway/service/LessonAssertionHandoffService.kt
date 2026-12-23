@@ -82,7 +82,7 @@ class LessonAssertionHandoffService(
         val seat = guestSeatRepo.findByAttemptId(attempt.id)
         val lesson = lessonRepo.findById(attempt.lessonId).orElse(null)
         if (seat == null || seat.guestSubject != subject || seat.state != LessonGuestSeatStates.ADMITTED ||
-            lesson == null || !lesson.guestAccessEnabled || lesson.status in closedStatuses || guestIssuer.isBlank()
+            lesson == null || !lesson.guestEntryOpen() || lesson.status in closedStatuses || guestIssuer.isBlank()
         ) {
             return response(attempt, "CLOSED")
         }

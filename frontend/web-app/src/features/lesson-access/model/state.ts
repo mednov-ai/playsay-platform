@@ -1,3 +1,5 @@
+import { ApiError, isApiStatus } from "../../../shared/api/errors";
+
 export type LessonEntryStep =
   | "starting"
   | "enter-code"
@@ -6,6 +8,8 @@ export type LessonEntryStep =
   | "waiting"
   | "denied"
   | "closed"
+  | "expired"
+  | "offline"
   | "error";
 
 export function stepForStatus(status: string): LessonEntryStep {
@@ -18,6 +22,24 @@ export function stepForStatus(status: string): LessonEntryStep {
     case "CLOSED": return "closed";
     default: return "error";
   }
+}
+
+/** The server could not be reached or is briefly unavailable, so its answer is still unknown. */
+export function isTemporaryFailure(caught: unknown): boolean {
+  return caught instanceof ApiError && (caught.status === 0 || caught.status === 429 || caught.status >= 500);
+}
+
+/** The step a failed link or code leads to; null when the link itself was not accepted. */
+export function stepForStartFailure(caught: unknown): LessonEntryStep | null {
+  if (isApiStatus(caught, 410)) return "closed";
+  return isTemporaryFailure(caught) ? "offline" : null;
+}
+
+/** Why a waiting page must stop; null while it should keep waiting. */
+export function stepForPollFailure(caught: unknown): LessonEntryStep | null {
+  if (isTemporaryFailure(caught)) return null;
+  if (isApiStatus(caught, 410)) return "closed";
+  return isApiStatus(caught, 404) ? "expired" : "error";
 }
 
 export function accountLabelFromIdToken(idToken: string | undefined): string | null {

@@ -119,7 +119,7 @@ class CatalogPresentationService(
     fun recordStart(actor: JwtAuthenticationToken, lesson: LessonEntity, now: Instant) {
         val teacher = users.currentUserId(actor)
         if (lesson.workMode == MetaData.LessonWorkModes.PARALLEL) {
-            for (participant in participants.findParticipantRowsByLessonIds(listOf(lesson.id))) {
+            for (participant in participants.findRosterRowsByLessonIds(listOf(lesson.id))) {
                 val material = lessons.findScheduledMaterialLookupForStudent(lesson.id, participant.subject)?.materialId ?: continue
                 recordActive(teacher, lesson.id, material, participant.userId, now)
             }
@@ -146,7 +146,7 @@ class CatalogPresentationService(
 
     private fun current(id: UUID): ScheduledLessonResponse {
         val row = lessons.findScheduleRowById(id) ?: throw unavailable()
-        return row.toResponse(participants.findParticipantRowsByLessonIds(listOf(id)))
+        return row.toResponse(participants.findRosterRowsByLessonIds(listOf(id)))
     }
 
     private fun conflict() = ProjectResponseException.localized(HttpStatus.CONFLICT, MetaData.ErrorCodes.MATERIAL_DOCUMENT_INVALID)

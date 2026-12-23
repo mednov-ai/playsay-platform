@@ -7,13 +7,14 @@ import {
   approveLessonLobby,
   changeLessonAdmission,
   denyLessonLobby,
-  fetchLessonAdmissions,
   revokeLessonAccessLink,
   rotateLessonAccessLink,
   updateLessonGuestSettings,
   type LessonAdmissionOverview,
   type LessonGuestSettings,
 } from "../../../shared/api/lessonAccess";
+import { ApiError } from "../../../shared/api/errors";
+import { useLessonAdmissions } from "../hooks/useLessonAdmissions";
 import { LessonGuestSettingsFields } from "./LessonGuestSettingsFields";
 import { fetchLessonAccessLink } from "../../../shared/api/schedule";
 import { useAppTranslation } from "../../../shared/i18n";
@@ -22,7 +23,7 @@ import type { LessonAccessOrigin } from "../../../shared/api/types";
 
 export function LessonAdmissionPanel({ lesson }: { lesson: ScheduledLesson }) {
   const { t } = useAppTranslation();
-  const [overview, setOverview] = useState<LessonAdmissionOverview | null>(null);
+  const { overview, refresh: loadAdmissions } = useLessonAdmissions(lesson.id, announceAutomaticGuests);
   const [selection, setSelection] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -39,25 +40,21 @@ export function LessonAdmissionPanel({ lesson }: { lesson: ScheduledLesson }) {
     }
   }
 
-  async function refresh(silent = false) {
-    if (!silent) setBusy(true);
+  async function refresh() {
+    setBusy(true);
     try {
-      const next = await fetchLessonAdmissions(lesson.id);
-      announceAutomaticGuests(next);
-      setOverview(next);
-      if (!silent) setMessage(null);
+      await loadAdmissions();
+      setMessage(null);
     } catch {
-      if (!silent) setMessage(t("schedule.lessonAccessPanel.error"));
+      setMessage(t("schedule.lessonAccessPanel.error"));
     } finally {
-      if (!silent) setBusy(false);
+      setBusy(false);
     }
   }
 
   useEffect(() => {
     void refresh();
     void loadLessonCode();
-    const timer = window.setInterval(() => void refresh(true), 5000);
-    return () => window.clearInterval(timer);
   }, [lesson.id]);
 
   async function act(action: () => Promise<unknown>, successKey: string) {
@@ -67,12 +64,19 @@ export function LessonAdmissionPanel({ lesson }: { lesson: ScheduledLesson }) {
       setMessage(result?.status === "KICKED_PARTIAL_CLEANUP"
         ? t("schedule.lessonAccessPanel.partialKick")
         : t(successKey));
-      await refresh(true);
-    } catch {
-      setMessage(t("schedule.lessonAccessPanel.error"));
+    } catch (caught) {
+      setMessage(errorText(caught));
     } finally {
+      await loadAdmissions().catch(() => undefined);
       setBusy(false);
     }
+  }
+
+  function errorText(caught: unknown): string {
+    if (!(caught instanceof ApiError)) return t("schedule.lessonAccessPanel.error");
+    return caught.errorCode === "LESSON_GUEST_SETTINGS_INVALID" && lesson.type === "INDIVIDUAL"
+      ? t("schedule.lessonAccessPanel.guestSettingsRejected")
+      : caught.message;
   }
 
   function announceAutomaticGuests(next: LessonAdmissionOverview) {
@@ -95,7 +99,8 @@ export function LessonAdmissionPanel({ lesson }: { lesson: ScheduledLesson }) {
     }, "schedule.lessonAccessPanel.guestSettingsSaved");
   }
 
-  const guestSettings = guestDraft ?? overview?.guestSettings ?? null;
+  const savedGuestSettings = overview?.guestSettings ?? null;
+  const guestSettings = guestDraft ?? savedGuestSettings;
   const activeGuests = (overview?.guests ?? []).filter((seat) => seat.state === "ADMITTED");
 
   async function copyCode() {
@@ -151,9 +156,19 @@ export function LessonAdmissionPanel({ lesson }: { lesson: ScheduledLesson }) {
         }, "schedule.lessonAccessPanel.revoked")} type="button" variant="outline"><Ban className="h-4 w-4" />{t("schedule.lessonAccessPanel.revoke")}</Button>
       </div>
 
+      {savedGuestSettings ? (
+        <p className="mt-3 text-sm">
+          <span className="font-semibold">{t("schedule.guestAccess.title")}: </span>
+          <span>{savedGuestSettings.enabled
+            ? t(savedGuestSettings.autoAdmit ? "schedule.guestAccess.summaryAuto" : "schedule.guestAccess.summaryApproval", { count: savedGuestSettings.maxGuests })
+            : t("schedule.guestAccess.summaryOff")}</span>
+        </p>
+      ) : null}
+
       {guestSettings ? (
         <div className="mt-4 grid gap-3 rounded-xl border border-border p-3">
           <LessonGuestSettingsFields
+            besideStudent={lesson.participants.length > 0}
             disabled={busy}
             lessonType={lesson.type}
             onChange={setGuestDraft}

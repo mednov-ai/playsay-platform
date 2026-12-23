@@ -3,6 +3,7 @@ package com.playsay.gateway.service
 import com.playsay.gateway.entity.LessonGuestSeatEntity
 import com.playsay.gateway.repo.LessonAdmissionRepo
 import com.playsay.gateway.repo.LessonGuestSeatRepo
+import com.playsay.gateway.repo.LessonParticipantRow
 import com.playsay.gateway.repo.schedule.LessonRepo
 import com.playsay.gateway.repo.schedule.LessonParticipantRepo
 import com.playsay.gateway.utils.MetaData
@@ -74,10 +75,20 @@ class LessonAccessDecision(
     fun admittedGuestSeat(lessonId: UUID, subject: String): LessonGuestSeatEntity? =
         guestSeatRepo.findFirstByGuestSubject(subject)?.takeIf { seat -> seat.isActiveFor(lessonId) }
 
+    /**
+     * The one student a translated individual lesson is held with. Rows of kicked or released guests do
+     * not count; while a guest is admitted there is no such student, because speech would reach a third person.
+     */
+    @Transactional(readOnly = true)
+    fun soleRosterStudent(lessonId: UUID): LessonParticipantRow? {
+        if (guestSeatRepo.findByLessonIdOrderBySeatNoAsc(lessonId).any { seat -> seat.isActiveFor(lessonId) }) return null
+        return participantRepo.findRosterRowsByLessonIds(listOf(lessonId)).singleOrNull()
+    }
+
     private fun LessonGuestSeatEntity.isActiveFor(lessonId: UUID): Boolean =
         this.lessonId == lessonId &&
             state == LessonGuestSeatStates.ADMITTED &&
-            lessonRepo.findById(lessonId).orElse(null)?.guestAccessEnabled == true
+            lessonRepo.findById(lessonId).orElse(null)?.guestEntryOpen() == true
 
     private fun isRosterStudent(lessonId: UUID, subject: String): Boolean =
         guestSeatRepo.findFirstByGuestSubject(subject) == null &&

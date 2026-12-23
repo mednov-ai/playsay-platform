@@ -66,6 +66,8 @@ class LessonEntity(
     var guestAutoAdmit: Boolean = false,
     @Column(name = "guest_max_count", nullable = false)
     var guestMaxCount: Int = 0,
+    @Column(name = "guest_requests_closed", nullable = false)
+    var guestRequestsClosed: Boolean = false,
     @Column(name = "created_at", nullable = false)
     var createdAt: Instant = Instant.EPOCH,
     @Column(name = "updated_at", nullable = false)

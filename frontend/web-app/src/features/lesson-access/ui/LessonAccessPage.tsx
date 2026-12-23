@@ -20,13 +20,22 @@ import { LanguageSwitcher } from "../../../shared/i18n/ui/LanguageSwitcher";
 import { ThemeToggle } from "../../../shared/theme/ThemeToggle";
 import { BrandMark } from "../../../shared/ui/BrandMark";
 import { FormField } from "../../../shared/ui/FormField";
-import { accountLabelFromIdToken, lessonTokenFromHash, stepForStatus, type LessonEntryStep } from "../model/state";
-import { isApiStatus } from "../../../shared/api/errors";
+import {
+  accountLabelFromIdToken,
+  isTemporaryFailure,
+  lessonTokenFromHash,
+  stepForPollFailure,
+  stepForStartFailure,
+  stepForStatus,
+  type LessonEntryStep,
+} from "../model/state";
+import { ApiError, isApiStatus } from "../../../shared/api/errors";
 import { isValidGuestName, kickedGuestAttempt, normalizeGuestName, rememberGuestAttempt } from "../model/guest";
 
 const codeStorageKey = "honey.lesson-access.code";
 
 type AttemptBinding = { id: string; secret: string };
+type EntryWay = "guest" | "email" | "lobby";
 
 export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: string; code?: string }) {
   const { t, i18n } = useAppTranslation();
@@ -40,10 +49,11 @@ export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: stri
   const [displayLabel, setDisplayLabel] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [showLobby, setShowLobby] = useState(false);
-  const [showGuest, setShowGuest] = useState(false);
+  const [way, setWay] = useState<EntryWay>("email");
   const [guestOffered, setGuestOffered] = useState(false);
   const [guestName, setGuestName] = useState("");
+  const [guestError, setGuestError] = useState<string | null>(null);
+  const [reconnecting, setReconnecting] = useState(false);
   const [typedCode, setTypedCode] = useState("");
   const [codeRejected, setCodeRejected] = useState(false);
   const [linkAccepted, setLinkAccepted] = useState(false);
@@ -93,6 +103,9 @@ export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: stri
         setLinkAccepted(true);
         setCodeRejected(false);
         setGuestOffered(Boolean(result.guestAccess));
+        // Without a session the visitor most likely has no account, so a name comes first.
+        setWay(result.guestAccess && !readTokens() ? "guest" : "email");
+        setGuestError(null);
         setActiveAccountMismatch(false);
         const binding = { id: result.attemptId, secret: result.attemptSecret };
         setAttempt(binding);
@@ -111,7 +124,12 @@ export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: stri
         }
         acceptResult(result, setStep);
       })
-      .catch(() => {
+      .catch((caught) => {
+        const failure = stepForStartFailure(caught);
+        if (failure) {
+          setStep(failure);
+          return;
+        }
         if (storedCode) {
           window.sessionStorage.removeItem(codeStorageKey);
           setCodeRejected(true);
@@ -142,12 +160,29 @@ export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: stri
 
   useEffect(() => {
     if (step !== "waiting" || !attempt || !resolvedLessonId) return;
+    let active = true;
+    let inFlight = false;
     const timer = window.setInterval(() => {
+      if (inFlight) return;
+      inFlight = true;
       void getLessonAccessStatus(resolvedLessonId, attempt.id, attempt.secret)
-        .then((result) => acceptResult(result, setStep))
-        .catch(() => setStep("error"));
+        .then((result) => {
+          if (!active) return;
+          setReconnecting(false);
+          acceptResult(result, setStep);
+        })
+        .catch((caught) => {
+          if (!active) return;
+          const failure = stepForPollFailure(caught);
+          setReconnecting(failure === null);
+          if (failure) setStep(failure);
+        })
+        .finally(() => { inFlight = false; });
     }, 3000);
-    return () => window.clearInterval(timer);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
   }, [attempt, resolvedLessonId, step]);
 
   async function submitEmail(event: FormEvent) {
@@ -207,6 +242,7 @@ export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: stri
     event.preventDefault();
     if (!attempt || !resolvedLessonId || !isValidGuestName(guestName)) return;
     setBusy(true);
+    setGuestError(null);
     try {
       rememberGuestAttempt(resolvedLessonId, attempt.id);
       const result = await requestLessonGuest(
@@ -219,11 +255,26 @@ export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: stri
       window.sessionStorage.removeItem(pendingTokenKey);
       window.sessionStorage.removeItem(codeStorageKey);
       acceptResult(result, setStep);
-    } catch {
-      setStep("error");
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 429) {
+        setGuestError(caught.message);
+      } else if (isTemporaryFailure(caught)) {
+        // The request may have been stored although its answer was lost: the status poll finds out,
+        // and brings the form back if it was not.
+        setReconnecting(true);
+        setStep("waiting");
+      } else {
+        setStep(isApiStatus(caught, 410) ? "closed" : "error");
+      }
     } finally {
       setBusy(false);
     }
+  }
+
+  function retryStart() {
+    window.sessionStorage.setItem(silentAttemptKey, "done");
+    setStep("starting");
+    setResolutionRevision((revision) => revision + 1);
   }
 
   function useAnotherAccount() {
@@ -251,7 +302,9 @@ export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: stri
               </span>
               <div>
                 <h1 className="text-2xl font-extrabold">{t("registration.lessonAccess.title")}</h1>
-                <p className="text-sm font-semibold text-muted-foreground">{t("registration.lessonAccess.subtitle")}</p>
+                <p className="text-sm font-semibold text-muted-foreground">
+                  {t(step === "choose" && way === "guest" ? "registration.lessonAccess.guestSubtitle" : "registration.lessonAccess.subtitle")}
+                </p>
               </div>
             </div>
 
@@ -264,7 +317,7 @@ export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: stri
               </div>
             ) : null}
 
-            {step === "choose" && linkAccepted ? (
+            {step === "choose" && way !== "guest" && linkAccepted ? (
               <Status text={t("registration.lessonAccess.linkAccepted")} />
             ) : null}
             {step === "choose" && activeAccountMismatch ? (
@@ -273,8 +326,16 @@ export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: stri
 
             {step === "starting" ? <Status icon={<Loader2 className="h-4 w-4 animate-spin" />} text={t("registration.lessonAccess.starting")} /> : null}
             {step === "waiting" ? <Status icon={<Clock3 className="h-4 w-4" />} text={t("registration.lessonAccess.waiting")} /> : null}
+            {step === "waiting" && reconnecting ? <Status icon={<Loader2 className="h-4 w-4 animate-spin" />} text={t("registration.lessonAccess.reconnecting")} /> : null}
             {step === "denied" ? <Status text={t("registration.lessonAccess.denied")} /> : null}
             {step === "closed" ? <Status text={t("registration.lessonAccess.closed")} /> : null}
+            {step === "expired" ? <Status text={t("registration.lessonAccess.expired")} /> : null}
+            {step === "offline" ? (
+              <>
+                <Status text={t("registration.lessonAccess.offline")} />
+                <Button onClick={retryStart} type="button">{t("registration.lessonAccess.tryAgain")}</Button>
+              </>
+            ) : null}
             {step === "error" ? <Status text={t("registration.lessonAccess.error")} /> : null}
 
             {step === "enter-code" ? (
@@ -298,42 +359,51 @@ export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: stri
               </form>
             ) : null}
 
-            {step === "choose" && showGuest ? (
+            {step === "choose" && way === "guest" ? (
               <form className="grid gap-4" onSubmit={submitGuest}>
                 <FormField label={t("registration.lessonAccess.guestNameLabel")}>
                   <input className={inputClass} autoComplete="nickname" maxLength={60} required value={guestName} onChange={(event) => setGuestName(event.target.value)} />
                 </FormField>
                 <p className="text-sm text-muted-foreground">{t("registration.lessonAccess.guestPrivacy")}</p>
                 <Button disabled={busy || !isValidGuestName(guestName)} type="submit"><UserRound className="h-4 w-4" />{t("registration.lessonAccess.guestSubmit")}</Button>
-                <Button disabled={busy} onClick={() => setShowGuest(false)} type="button" variant="outline">{t("registration.lessonAccess.useEmail")}</Button>
+                {guestError ? <p className="text-sm font-semibold text-destructive" role="alert">{guestError}</p> : null}
+                <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
+                  <p className="w-full text-sm text-muted-foreground">{t("registration.lessonAccess.haveAccount")}</p>
+                  <Button disabled={busy} onClick={() => setWay("email")} type="button" variant="outline">
+                    <Mail className="h-4 w-4" />{t("registration.lessonAccess.useEmail")}
+                  </Button>
+                  <Button disabled={busy} onClick={() => setWay("lobby")} type="button" variant="outline">
+                    <Users className="h-4 w-4" />{t("registration.lessonAccess.noEmail")}
+                  </Button>
+                </div>
               </form>
             ) : null}
 
-            {step === "choose" && !showLobby && !showGuest ? (
+            {step === "choose" && way === "email" ? (
               <form className="grid gap-4" onSubmit={submitEmail}>
                 <FormField label={t("registration.lessonAccess.emailLabel")}>
                   <input className={inputClass} autoComplete="email" required type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
                 </FormField>
                 <Button disabled={busy} type="submit"><Mail className="h-4 w-4" />{t("registration.lessonAccess.sendCode")}</Button>
-                <Button disabled={busy} onClick={() => setShowLobby(true)} type="button" variant="outline">
+                <Button disabled={busy} onClick={() => setWay("lobby")} type="button" variant="outline">
                   <Users className="h-4 w-4" />{t("registration.lessonAccess.noEmail")}
                 </Button>
                 {guestOffered ? (
-                  <Button disabled={busy} onClick={() => setShowGuest(true)} type="button" variant="outline">
+                  <Button disabled={busy} onClick={() => setWay("guest")} type="button" variant="outline">
                     <UserRound className="h-4 w-4" />{t("registration.lessonAccess.joinAsGuest")}
                   </Button>
                 ) : null}
               </form>
             ) : null}
 
-            {step === "choose" && showLobby && !showGuest ? (
+            {step === "choose" && way === "lobby" ? (
               <form className="grid gap-4" onSubmit={submitLobby}>
                 <FormField label={t("registration.lessonAccess.lobbyLabel")}>
                   <input className={inputClass} maxLength={120} required value={displayLabel} onChange={(event) => setDisplayLabel(event.target.value)} />
                 </FormField>
                 <p className="text-sm text-muted-foreground">{t("registration.lessonAccess.lobbyPrivacy")}</p>
                 <Button disabled={busy} type="submit">{t("registration.lessonAccess.askTeacher")}</Button>
-                <Button disabled={busy} onClick={() => setShowLobby(false)} type="button" variant="outline">{t("registration.lessonAccess.useEmail")}</Button>
+                <Button disabled={busy} onClick={() => setWay("email")} type="button" variant="outline">{t("registration.lessonAccess.useEmail")}</Button>
               </form>
             ) : null}
 

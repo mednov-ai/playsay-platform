@@ -66,7 +66,7 @@ class ScheduledLessonRescheduleService(
         lesson.updatedAt = now
         lessonRepo.saveAndFlush(lesson)
 
-        val participantUserIds = lessonParticipantRepo.findParticipantRowsByLessonIds(listOf(lessonId))
+        val participantUserIds = lessonParticipantRepo.findRosterRowsByLessonIds(listOf(lessonId))
             .map { participant -> participant.userId }
         lessonReminderService.rebuildPendingReminders(
             lessonId = lessonId,

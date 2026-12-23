@@ -10,7 +10,6 @@ import com.playsay.gateway.dto.LiveKitRoomTokenResponse
 import com.playsay.gateway.entity.LessonEntity
 import com.playsay.gateway.error.ProjectResponseException
 import com.playsay.gateway.repo.schedule.LessonRepo
-import com.playsay.gateway.repo.schedule.LessonParticipantRepo
 import com.playsay.gateway.repo.StudentProfileRepo
 import com.playsay.gateway.utils.MetaData
 import com.playsay.gateway.utils.isLessonGuest
@@ -103,7 +102,6 @@ class LiveKitTokenService(
 @Suppress("LongParameterList")
 class LiveKitRoomStore(
     private val lessonRepo: LessonRepo,
-    private val lessonParticipantRepo: LessonParticipantRepo,
     private val studentProfileRepo: StudentProfileRepo,
     private val authorizationService: ScheduledLessonAuthorizationService,
     private val lessonAccess: LessonAccessDecision,
@@ -139,8 +137,7 @@ class LiveKitRoomStore(
 
     private fun lessonTranslationAllowed(lesson: LessonEntity): Boolean {
         if (lesson.type != MetaData.LessonTypes.INDIVIDUAL) return false
-        val participant = lessonParticipantRepo.findParticipantRowsByLessonIds(listOf(lesson.id)).singleOrNull()
-            ?: return false
+        val participant = lessonAccess.soleRosterStudent(lesson.id) ?: return false
         return studentProfileRepo.findByUserId(participant.userId)?.lessonTranslationAllowed == true
     }
 

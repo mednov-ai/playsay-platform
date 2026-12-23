@@ -186,10 +186,10 @@ export function LessonPreparationPanel({
             </ul>
           </section>
           <div className="grid gap-2">
-            <Button disabled={disabled || currentLesson.participants.length === 0} onClick={() => void copyLinks("RU")} type="button" variant="outline">
+            <Button disabled={disabled} onClick={() => void copyLinks("RU")} type="button" variant="outline">
               <Copy className="h-4 w-4" />{linksCopied ? t("schedule.clipboard.copied") : t("schedule.lessonAccessPanel.copyRu")}
             </Button>
-            <Button disabled={disabled || currentLesson.participants.length === 0} onClick={() => void copyLinks("SCHOOL")} type="button" variant="outline">
+            <Button disabled={disabled} onClick={() => void copyLinks("SCHOOL")} type="button" variant="outline">
               <Copy className="h-4 w-4" />{t("schedule.lessonAccessPanel.copySchool")}
             </Button>
           </div>

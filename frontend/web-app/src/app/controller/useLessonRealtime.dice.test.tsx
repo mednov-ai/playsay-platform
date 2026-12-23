@@ -84,6 +84,19 @@ describe("useLessonRealtime dice delivery", () => {
     vi.useRealTimers();
   });
 
+  it("announces a changed lobby to the open lesson screens", async () => {
+    const changed = vi.fn();
+    window.addEventListener("honey-school:lesson-lobby-changed", changed);
+    renderHook(() => useLessonRealtime(diceHookProps()));
+    await act(async () => { await Promise.resolve(); });
+
+    act(() => sockets[0].receive({ type: "lesson.lobby.changed", lessonId: "lesson-1" }));
+
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect((changed.mock.calls[0][0] as CustomEvent<string>).detail).toBe("lesson-1");
+    window.removeEventListener("honey-school:lesson-lobby-changed", changed);
+  });
+
   it("reconciles a missed extension at the old cutoff and keeps the parent room open", async () => {
     const props = diceHookProps();
     const now = Date.parse("2026-10-04T07:25:00Z");

@@ -131,10 +131,9 @@ describe("LessonAssignmentWizard", () => {
 
     const next = () => screen.getByRole("button", { name: /Дальше/ });
     const autoAdmit = screen.getByRole("checkbox", { name: "Разрешить автоматический вход анонимного пользователя по ссылке" });
-    expect(next()).toBeDisabled();
-    expect(autoAdmit).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Разрешить гостям входить по ссылке без учётной записи" })).toBeChecked();
+    expect(autoAdmit).not.toBeChecked();
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "Разрешить гостям входить по ссылке без учётной записи" }));
     fireEvent.click(autoAdmit);
     expect(screen.getByLabelText("Максимум гостей")).toHaveValue(1);
     expect(next()).toBeEnabled();
@@ -175,7 +174,6 @@ describe("LessonAssignmentWizard", () => {
     fireEvent.click(screen.getByText("Открыть список учеников").closest("button")!);
     fireEvent.click(screen.getByRole("checkbox", { name: /Student One/ }));
     fireEvent.click(screen.getByRole("button", { name: "Применить" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Разрешить гостям входить по ссылке без учётной записи" }));
     fireEvent.change(screen.getByLabelText("Максимум гостей"), { target: { value: "3" } });
     for (let index = 0; index < 3; index += 1) fireEvent.click(screen.getByRole("button", { name: /Дальше/ }));
     fireEvent.click(screen.getByRole("button", { name: /Назначить/ }));
@@ -188,7 +186,40 @@ describe("LessonAssignmentWizard", () => {
     });
   });
 
-  it("sends no guest settings when guest entry stays off", async () => {
+  it.each([
+    ["one student", ["Student One"], "INDIVIDUAL", "С подтверждением, до 1 гостя"],
+    ["two students", ["Student One", "Student Two"], "GROUP", "С подтверждением, до 20 гостей"],
+  ])("leaves the default entry with approval to the server for %s", async (_case, students, type, summary) => {
+    const onCreate = vi.fn(async (_input: ScheduledLessonInput) => null);
+    renderWizard(onCreate);
+    chooseStudents(students);
+    for (let index = 0; index < 3; index += 1) fireEvent.click(screen.getByRole("button", { name: /Дальше/ }));
+    expect(screen.getByText(summary)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Назначить/ }));
+
+    await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
+    expect(onCreate.mock.calls[0][0]).toMatchObject({ guestAccess: null, type });
+  });
+
+  it("makes a lesson with a student and automatic guest entry a group lesson", async () => {
+    const onCreate = vi.fn(async (_input: ScheduledLessonInput) => null);
+    renderWizard(onCreate);
+    chooseStudents(["Student One"]);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Разрешить автоматический вход анонимного пользователя по ссылке" }));
+    for (let index = 0; index < 3; index += 1) fireEvent.click(screen.getByRole("button", { name: /Дальше/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Назначить/ }));
+
+    await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
+    expect(onCreate.mock.calls[0][0]).toMatchObject({ guestAccess: { enabled: true, autoAdmit: true, maxGuests: 1 }, type: "GROUP" });
+  });
+
+  it("needs a student once guest entry is closed", () => {
+    renderWizard(vi.fn(async () => null));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Разрешить гостям входить по ссылке без учётной записи" }));
+    expect(screen.getByRole("button", { name: /Дальше/ })).toBeDisabled();
+  });
+
+  it("tells the server explicitly that the teacher closed guest entry", async () => {
     const onCreate = vi.fn(async (_input: ScheduledLessonInput) => null);
     render(
       <AppProviders>
@@ -211,10 +242,44 @@ describe("LessonAssignmentWizard", () => {
     fireEvent.click(screen.getByText("Открыть список учеников").closest("button")!);
     fireEvent.click(screen.getByRole("checkbox", { name: /Student One/ }));
     fireEvent.click(screen.getByRole("button", { name: "Применить" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Разрешить гостям входить по ссылке без учётной записи" }));
     for (let index = 0; index < 3; index += 1) fireEvent.click(screen.getByRole("button", { name: /Дальше/ }));
     fireEvent.click(screen.getByRole("button", { name: /Назначить/ }));
 
     await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
-    expect(onCreate.mock.calls[0][0]).toMatchObject({ guestAccess: null, participantSubjects: ["student-1"] });
+    expect(onCreate.mock.calls[0][0]).toMatchObject({
+      guestAccess: { enabled: false, autoAdmit: false, maxGuests: 0 },
+      participantSubjects: ["student-1"],
+      type: "INDIVIDUAL",
+    });
   });
 });
+
+function renderWizard(onCreate: (input: ScheduledLessonInput) => Promise<null>) {
+  render(
+    <AppProviders>
+      <LessonAssignmentWizard
+        disabled={false}
+        lessonOptions={[]}
+        managedStudentMessage={null}
+        materials={[]}
+        onClose={() => undefined}
+        onCreate={onCreate}
+        onCreateManagedStudent={async () => null}
+        onOpenMaterials={() => undefined}
+        onPrepare={() => undefined}
+        open
+        studentUsers={[
+          { subject: "student-1", username: "student.one", displayName: "Student One" },
+          { subject: "student-2", username: "student.two", displayName: "Student Two" },
+        ] as AdminUserProfile[]}
+      />
+    </AppProviders>,
+  );
+}
+
+function chooseStudents(names: string[]) {
+  fireEvent.click(screen.getByText("Открыть список учеников").closest("button")!);
+  names.forEach((name) => fireEvent.click(screen.getByRole("checkbox", { name: new RegExp(name) })));
+  fireEvent.click(screen.getByRole("button", { name: "Применить" }));
+}

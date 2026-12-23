@@ -62,6 +62,10 @@ vi.mock("./ClassroomVideoStage", () => ({
   ),
 }));
 
+vi.mock("../../lesson-access/ui/LessonLobbyNotice", () => ({
+  LessonLobbyNotice: ({ lessonId }: { lessonId: string }) => <div data-testid="lobby-notice">{lessonId}</div>,
+}));
+
 vi.mock("./ClassroomConnectionStatus", () => ({
   ClassroomConnectionStatus: () => <div data-testid="connection-status" />,
 }));
@@ -83,6 +87,23 @@ vi.mock("./LessonWorkspace", () => ({
 afterEach(() => { cleanup(); liveState.practice = null; liveState.teacher = true; liveState.remoteBoard = false; liveState.launch = null; liveState.stop.mockClear(); vi.unstubAllGlobals(); });
 
 describe("LiveLessonExperience room context", () => {
+  it.each([[true, false, 1], [false, false, 0], [false, true, 0]])(
+    "shows entry requests inside the classroom only to its manager (manager %s, guest %s)",
+    (teacher, guest, count) => {
+      liveState.teacher = teacher;
+      vi.stubGlobal("matchMedia", () => ({ addEventListener: vi.fn(), matches: false, removeEventListener: vi.fn() }));
+      const { container } = render(
+        <LiveLessonExperience
+          guest={guest} materials={[]} onAssignMaterial={vi.fn()} onComplete={vi.fn()} onLeave={vi.fn()}
+          onMediaLifecycleChange={vi.fn()} onRetryMedia={vi.fn()} profile={null} recoveryPhase="idle"
+          session={classroomSession()}
+        />,
+      );
+      // Inside the shell, so that it stays visible in fullscreen mode.
+      expect(container.querySelectorAll(".playsay-classroom-shell [data-testid='lobby-notice']")).toHaveLength(count);
+    },
+  );
+
   it("moves the controls above the material into the compact bar only on phones", () => {
     liveState.teacher = false;
     const props = {

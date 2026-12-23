@@ -1,6 +1,7 @@
 import { useLessonLibraryGame } from "../../games/hooks/useLessonLibraryGame";
 import { HtmlGamePicker } from "../../games/ui/HtmlGameLibraryPanel";
 import { LessonLibraryGameStage } from "../../games/ui/LessonLibraryGameStage";
+import { LessonLobbyNotice } from "../../lesson-access/ui/LessonLobbyNotice";
 import { observeConnection, observeSessionPolicy } from "../../../shared/routing/connectionDiagnostics";
 import { LiveKitRoom } from "@livekit/components-react";
 import { Radio } from "lucide-react";
@@ -281,6 +282,8 @@ export function LiveLessonExperience({
           ) : null}
         </section>
       ) : null}
+
+      {canManageLesson && !guest ? <LessonLobbyNotice lessonId={session.lessonId} participants={session.participants} /> : null}
 
       {mediaProviderActive ? <LiveKitRoom
         audio={session.mediaChoices.audioEnabled ? {

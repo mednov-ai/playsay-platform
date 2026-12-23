@@ -2,8 +2,12 @@ package com.playsay.gateway.service
 
 import com.playsay.gateway.config.LessonGuestPathPolicy
 import com.playsay.gateway.dto.LessonGuestSettingsRequest
+import com.playsay.gateway.dto.LessonGuestSettingsResponse
+import com.playsay.gateway.entity.LessonEntity
 import com.playsay.gateway.error.ProjectResponseException
 import com.playsay.gateway.utils.MetaData
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.Base64
 import java.util.UUID
 import kotlin.test.Test
@@ -16,6 +20,7 @@ import kotlin.test.assertTrue
 
 class LessonGuestPoliciesTest {
     private val lessonId = UUID.fromString("4e4c7b4a-9a5e-4c4b-9d55-0d8a1d1f7a11")
+    private val storedGuestColumn = Regex("guestAccessEnabled|guestAutoAdmit|guestMaxCount|guestRequestsClosed")
     private val otherLesson = UUID.fromString("0f0e0d0c-0b0a-4909-8807-060504030201")
 
     @Test
@@ -42,11 +47,61 @@ class LessonGuestPoliciesTest {
             Triple(LessonGuestSettingsRequest(true, maxGuests = 0), MetaData.LessonTypes.GROUP, 0),
             Triple(LessonGuestSettingsRequest(true, maxGuests = 21), MetaData.LessonTypes.GROUP, 0),
             Triple(LessonGuestSettingsRequest(true, maxGuests = 2), MetaData.LessonTypes.INDIVIDUAL, 0),
-            Triple(LessonGuestSettingsRequest(true, maxGuests = 1), MetaData.LessonTypes.INDIVIDUAL, 1),
+            Triple(LessonGuestSettingsRequest(true, autoAdmit = true, maxGuests = 1), MetaData.LessonTypes.INDIVIDUAL, 1),
         ).forEach { (request, type, roster) ->
             assertFailsWith<ProjectResponseException> { LessonGuestSettingsPolicy.validate(request, type, roster) }
         }
         assertEquals(1, LessonGuestSettingsPolicy.validate(LessonGuestSettingsRequest(true, false, 1), MetaData.LessonTypes.INDIVIDUAL, 0).maxGuests)
+        assertEquals(1, LessonGuestSettingsPolicy.validate(LessonGuestSettingsRequest(true, false, 1), MetaData.LessonTypes.INDIVIDUAL, 1).maxGuests)
+    }
+
+    @Test
+    fun `effective mode is open with teacher approval unless the teacher chose otherwise`() {
+        fun mode(type: String, roster: Int, configure: LessonEntity.() -> Unit = {}) =
+            LessonGuestSettingsPolicy.effective(LessonEntity(type = type).apply(configure), roster)
+        fun chosen(auto: Boolean, limit: Int): LessonEntity.() -> Unit = {
+            guestAccessEnabled = true
+            guestAutoAdmit = auto
+            guestMaxCount = limit
+        }
+        val individual = MetaData.LessonTypes.INDIVIDUAL
+        val group = MetaData.LessonTypes.GROUP
+
+        assertEquals(LessonGuestSettingsResponse(true, false, 1), mode(individual, 1))
+        assertEquals(LessonGuestSettingsResponse(true, false, 1), mode(individual, 1, chosen(auto = true, limit = 1)))
+        assertEquals(LessonGuestSettingsResponse(true, false, 1), mode(individual, 0))
+        assertEquals(LessonGuestSettingsResponse(true, true, 1), mode(individual, 0, chosen(auto = true, limit = 1)))
+        assertEquals(LessonGuestSettingsResponse(true, false, 20), mode(group, 2))
+        assertEquals(LessonGuestSettingsResponse(true, false, 4), mode(group, 2, chosen(auto = false, limit = 4)))
+        assertEquals(LessonGuestSettingsResponse(true, true, 4), mode(group, 2, chosen(auto = true, limit = 4)))
+        listOf(individual, group).forEach { type ->
+            assertEquals(LessonGuestSettingsResponse(false, false, 0), mode(type, 0) { guestRequestsClosed = true })
+        }
+    }
+
+    @Test
+    fun `an edit without guest settings keeps a refusal and fits a choice to the new roster`() {
+        val refused = LessonEntity(type = MetaData.LessonTypes.GROUP, guestRequestsClosed = true)
+        LessonGuestSettingsPolicy.update(refused, null, 2)
+        assertTrue(refused.guestRequestsClosed)
+
+        val narrowed = LessonEntity(type = MetaData.LessonTypes.GROUP, guestAccessEnabled = true, guestAutoAdmit = true, guestMaxCount = 5)
+        narrowed.type = MetaData.LessonTypes.INDIVIDUAL
+        LessonGuestSettingsPolicy.update(narrowed, null, 1)
+        assertEquals(LessonGuestSettingsResponse(true, false, 1), LessonGuestSettingsPolicy.effective(narrowed, 1))
+        assertFalse(narrowed.guestAccessEnabled)
+    }
+
+    @Test
+    fun `stored guest columns are read only through the effective mode`() {
+        val sources = Path.of("src/main/kotlin")
+        val offenders = Files.walk(sources).use { files ->
+            files.filter { it.toString().endsWith(".kt") && it.fileName.toString() !in setOf("LessonGuestSettingsPolicy.kt", "LessonEntity.kt") }
+                .filter { file -> storedGuestColumn.containsMatchIn(Files.readString(file)) }
+                .map { it.fileName.toString() }
+                .toList()
+        }
+        assertEquals(emptyList(), offenders)
     }
 
     @Test

@@ -41,35 +41,6 @@ object LessonGuestAdmittedBy {
     const val AUTO = "AUTO"
 }
 
-/** Validated guest settings of one lesson; individual lessons carry at most one participant in total. */
-object LessonGuestSettingsPolicy {
-    const val MAX_GUESTS = 20
-
-    fun validate(request: LessonGuestSettingsRequest, lessonType: String, rosterSize: Int): LessonGuestSettingsResponse {
-        if (!request.enabled) {
-            if (request.autoAdmit) throw invalid()
-            return LessonGuestSettingsResponse(enabled = false, autoAdmit = false, maxGuests = 0)
-        }
-        if (request.maxGuests !in 1..MAX_GUESTS) throw invalid()
-        if (lessonType == MetaData.LessonTypes.INDIVIDUAL && (rosterSize > 0 || request.maxGuests != 1)) throw invalid()
-        return LessonGuestSettingsResponse(enabled = true, autoAdmit = request.autoAdmit, maxGuests = request.maxGuests)
-    }
-
-    /** Applies requested settings, or re-validates the current ones against the new type/roster when none are sent. */
-    fun update(lesson: LessonEntity, request: LessonGuestSettingsRequest?, rosterSize: Int) {
-        val effective = request ?: LessonGuestSettingsRequest(lesson.guestAccessEnabled, lesson.guestAutoAdmit, lesson.guestMaxCount)
-        apply(lesson, validate(effective, lesson.type, rosterSize))
-    }
-
-    fun apply(lesson: LessonEntity, settings: LessonGuestSettingsResponse) {
-        lesson.guestAccessEnabled = settings.enabled
-        lesson.guestAutoAdmit = settings.autoAdmit
-        lesson.guestMaxCount = settings.maxGuests
-    }
-
-    private fun invalid() = ProjectResponseException.localized(HttpStatus.BAD_REQUEST, MetaData.ErrorCodes.LESSON_GUEST_SETTINGS_INVALID)
-}
-
 /** Normalises a guest display name: collapsed whitespace, no control characters, 1–60 characters. */
 object LessonGuestNamePolicy {
     private val whitespace = Regex("\\s+")
@@ -103,7 +74,7 @@ class LessonGuestAccessService(
     @Transactional(readOnly = true)
     fun settings(authentication: JwtAuthenticationToken, lessonId: UUID): LessonGuestSettingsResponse {
         requireManager(authentication, lessonId)
-        return lessonRepo.findById(lessonId).orElse(null)?.guestSettings() ?: throw unavailable()
+        return lessonRepo.findById(lessonId).orElse(null)?.let(::effectiveSettings) ?: throw unavailable()
     }
 
     @Transactional
@@ -114,20 +85,12 @@ class LessonGuestAccessService(
     ): LessonGuestSettingsResponse {
         requireManager(authentication, lessonId)
         val lesson = lessonRepo.lockById(lessonId) ?: throw unavailable()
-        val guestUserIds = seatRepo.findByLessonIdOrderBySeatNoAsc(lessonId).mapNotNullTo(hashSetOf()) { it.appUserId }
-        val rosterSize = participantRepo.findByLessonId(lessonId).count { it.studentUserId !in guestUserIds }
-        val settings = LessonGuestSettingsPolicy.validate(request, lesson.type, rosterSize)
-        LessonGuestSettingsPolicy.apply(lesson, settings)
+        LessonGuestSettingsPolicy.update(lesson, request, participantRepo.findRosterByLessonId(lessonId).size)
         lesson.updatedAt = Instant.now(clock)
         lessonRepo.save(lesson)
         events.publishEvent(LessonLobbyChangedEvent(lessonId))
-        return settings
+        return effectiveSettings(lesson)
     }
-
-    /** Whether the public link page may offer "join as guest"; reveals nothing beyond that flag. */
-    @Transactional(readOnly = true)
-    fun guestAccessOffered(lessonId: UUID): Boolean =
-        lessonRepo.findById(lessonId).orElse(null)?.guestAccessEnabled == true
 
     @Transactional
     fun requestGuest(
@@ -141,7 +104,7 @@ class LessonGuestAccessService(
         val now = Instant.now(clock)
         val attempt = attemptGuard.require(lessonId, attemptId, attemptSecret, now)
         val name = LessonGuestNamePolicy.normalize(displayName) ?: throw unavailable()
-        val lesson = lessonRepo.lockById(lessonId)?.takeIf { it.guestAccessEnabled && it.status !in closedStatuses }
+        val lesson = lessonRepo.lockById(lessonId)?.takeIf { it.guestEntryOpen() && it.status !in closedStatuses }
             ?: throw unavailable()
         if (attempt.state !in requestableStates) throw unavailable()
         if (!rateLimit.consume("guest-address", "$lessonId|$clientAddress", ADDRESS_REQUESTS_PER_HOUR) ||
@@ -161,7 +124,7 @@ class LessonGuestAccessService(
         } == true
         attempt.state = LOBBY_PENDING
         val deadline = lessonAccessDeadline(lesson.scheduledEnd, lesson.accessExtensionSeconds) ?: throw unavailable()
-        attempt.expiresAt = minOf(maxOf(attempt.expiresAt, now.plus(PENDING_TTL)), deadline)
+        attempt.expiresAt = minOf(now.plus(PENDING_TTL), deadline)
         attempt.updatedAt = now
         attemptRepo.save(attempt)
         auditService.record(lessonId, LessonAccessAuditEvent.GUEST_REQUESTED, LessonAccessAuditOutcome.ACCEPTED, LessonAccessActorKind.ANONYMOUS)
@@ -170,13 +133,22 @@ class LessonGuestAccessService(
         return pendingResponse(attempt, lesson, now)
     }
 
-    /** Status poll of a pending guest: re-evaluates automatic admission once the window opens or a seat frees up. */
+    /**
+     * Status poll of a pending guest: keeps the request alive while the page is open and re-evaluates
+     * automatic admission once the window opens or a seat frees up. Tolerates an expired attempt so that
+     * the guest learns the lesson has closed instead of seeing an unknown attempt.
+     */
     @Transactional
     fun pollPending(attempt: LessonEntryAttemptEntity): LessonAccessAttemptResponse {
         val now = Instant.now(clock)
         val lesson = lessonRepo.lockById(attempt.lessonId) ?: return response(attempt, "CLOSED")
-        if (!lesson.guestAccessEnabled || lesson.status in closedStatuses) return response(attempt, "CLOSED")
+        val deadline = lessonAccessDeadline(lesson.scheduledEnd, lesson.accessExtensionSeconds)
+        if (!lesson.guestEntryOpen() || lesson.status in closedStatuses || deadline == null || !now.isBefore(deadline)) {
+            return response(attempt, "CLOSED")
+        }
+        attemptGuard.requireActive(attempt, now)
         if (tryAutoAdmit(lesson, attempt, null, now)) return handoffService.issue(attempt)
+        keepAlive(attempt, now, deadline)
         return pendingResponse(attempt, lesson, now)
     }
 
@@ -184,7 +156,7 @@ class LessonGuestAccessService(
     fun admitByTeacher(authentication: JwtAuthenticationToken, lessonId: UUID, attemptId: UUID): String {
         requireManager(authentication, lessonId)
         val now = Instant.now(clock)
-        val lesson = lessonRepo.lockById(lessonId)?.takeIf { it.guestAccessEnabled } ?: throw unavailable()
+        val lesson = lessonRepo.lockById(lessonId)?.takeIf { it.guestEntryOpen() } ?: throw unavailable()
         val attempt = attemptRepo.lockById(attemptId)
         if (attempt == null || attempt.lessonId != lessonId || attempt.state != LOBBY_PENDING ||
             attempt.requestKind != LessonGuestRequestKinds.GUEST || !now.isBefore(attempt.expiresAt)
@@ -265,7 +237,7 @@ class LessonGuestAccessService(
     }
 
     private fun tryAutoAdmit(lesson: LessonEntity, attempt: LessonEntryAttemptEntity, clientAddress: String?, now: Instant): Boolean {
-        if (!lesson.guestAutoAdmit || attempt.kickedGuestRetry || !windowOpen(lesson, now) || !hasFreeSeat(lesson)) return false
+        if (!effectiveSettings(lesson).autoAdmit || attempt.kickedGuestRetry || !windowOpen(lesson, now) || !hasFreeSeat(lesson)) return false
         val withinBurst = rateLimit.consume("guest-auto-lesson", lesson.id.toString(), AUTO_ADMITS_PER_LESSON_HOUR) &&
             (clientAddress == null || rateLimit.consume("guest-auto-address", "${lesson.id}|$clientAddress", AUTO_ADMITS_PER_ADDRESS))
         if (!withinBurst) return false
@@ -326,7 +298,7 @@ class LessonGuestAccessService(
     }
 
     private fun hasFreeSeat(lesson: LessonEntity): Boolean =
-        seatRepo.countByLessonIdAndState(lesson.id, LessonGuestSeatStates.ADMITTED) < lesson.guestMaxCount
+        seatRepo.countByLessonIdAndState(lesson.id, LessonGuestSeatStates.ADMITTED) < effectiveSettings(lesson).maxGuests
 
     private fun windowOpen(lesson: LessonEntity, now: Instant): Boolean =
         isLessonInsideAccessWindow(lesson.status, lesson.scheduledStart, lesson.scheduledEnd, now, closedStatuses, lesson.accessExtensionSeconds)
@@ -340,7 +312,17 @@ class LessonGuestAccessService(
         }
     }
 
-    private fun LessonEntity.guestSettings() = LessonGuestSettingsResponse(guestAccessEnabled, guestAutoAdmit, guestMaxCount)
+    /** Extends a polled request in coarse steps, so that a poll every few seconds is rarely a write. */
+    private fun keepAlive(attempt: LessonEntryAttemptEntity, now: Instant, deadline: Instant) {
+        val extended = minOf(now.plus(PENDING_TTL), deadline)
+        if (!attempt.expiresAt.isBefore(now.plus(PENDING_RENEW_BEFORE)) || !extended.isAfter(attempt.expiresAt)) return
+        attempt.expiresAt = extended
+        attempt.updatedAt = now
+        attemptRepo.save(attempt)
+    }
+
+    private fun effectiveSettings(lesson: LessonEntity): LessonGuestSettingsResponse =
+        LessonGuestSettingsPolicy.effective(lesson, participantRepo.findRosterByLessonId(lesson.id).size)
 
     private fun requireManager(authentication: JwtAuthenticationToken, lessonId: UUID) {
         if (!authorizationService.canManageLesson(authentication, lessonId)) throw unavailable()
@@ -362,6 +344,7 @@ class LessonGuestAccessService(
         private const val AUTO_ADMITS_PER_LESSON_HOUR = 60
         private const val AUTO_ADMITS_PER_ADDRESS = 3
         private val PENDING_TTL: Duration = Duration.ofMinutes(10)
+        private val PENDING_RENEW_BEFORE: Duration = Duration.ofMinutes(5)
         private val IDENTITY_GRACE: Duration = Duration.ofHours(24)
         private val MAX_IDENTITY_LIFETIME: Duration = Duration.ofHours(36)
         private val ANONYMIZE_AFTER: Duration = Duration.ofDays(30)
@@ -380,13 +363,18 @@ class LessonEntryAttemptGuard(
     private val attemptRepo: LessonEntryAttemptRepo,
     private val tokenService: LessonAccessTokenService,
 ) {
-    fun require(lessonId: UUID, attemptId: UUID, secret: String, now: Instant): LessonEntryAttemptEntity {
-        val attempt = attemptRepo.lockById(attemptId)
-        if (attempt == null || attempt.lessonId != lessonId || !now.isBefore(attempt.expiresAt) ||
-            !tokenService.matchesHash(secret, attempt.browserSecretHash)
-        ) {
-            throw ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.LESSON_ATTEMPT_INVALID)
-        }
-        return attempt
+    fun require(lessonId: UUID, attemptId: UUID, secret: String, now: Instant): LessonEntryAttemptEntity =
+        requireKnown(lessonId, attemptId, secret).also { attempt -> requireActive(attempt, now) }
+
+    /** The browser owns this attempt, but it may have expired: only for telling a waiting guest why. */
+    fun requireKnown(lessonId: UUID, attemptId: UUID, secret: String): LessonEntryAttemptEntity =
+        attemptRepo.lockById(attemptId)
+            ?.takeIf { attempt -> attempt.lessonId == lessonId && tokenService.matchesHash(secret, attempt.browserSecretHash) }
+            ?: throw invalid()
+
+    fun requireActive(attempt: LessonEntryAttemptEntity, now: Instant) {
+        if (!now.isBefore(attempt.expiresAt)) throw invalid()
     }
+
+    private fun invalid() = ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.LESSON_ATTEMPT_INVALID)
 }

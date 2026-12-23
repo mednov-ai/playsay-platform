@@ -45,7 +45,7 @@ class ScheduledLessonAuthorizationServiceTest {
         val delegateAuth = authentication("delegate-1", "ROLE_TEACHER")
         `when`(delegate.userProfileStore.currentUserId(delegateAuth)).thenReturn(delegateId)
         `when`(delegate.lessonRepo.findById(lessonId)).thenReturn(Optional.of(lesson(teacherId)))
-        `when`(delegate.participantRepo.findByLessonId(lessonId)).thenReturn(listOf(participant()))
+        `when`(delegate.participantRepo.findRosterByLessonId(lessonId)).thenReturn(listOf(participant()))
         `when`(delegate.studentAccessPolicy.canAccessEveryStudent(delegateId, listOf(studentId))).thenReturn(true)
         assertTrue(delegate.service.canManageLesson(delegateAuth, lessonId))
 
@@ -54,7 +54,7 @@ class ScheduledLessonAuthorizationServiceTest {
         val outsiderAuth = authentication("outsider-1", "ROLE_TEACHER")
         `when`(outsider.userProfileStore.currentUserId(outsiderAuth)).thenReturn(outsiderId)
         `when`(outsider.lessonRepo.findById(lessonId)).thenReturn(Optional.of(lesson(teacherId)))
-        `when`(outsider.participantRepo.findByLessonId(lessonId)).thenReturn(listOf(participant()))
+        `when`(outsider.participantRepo.findRosterByLessonId(lessonId)).thenReturn(listOf(participant()))
         `when`(outsider.studentAccessPolicy.canAccessEveryStudent(outsiderId, listOf(studentId))).thenReturn(false)
         assertFalse(outsider.service.canManageLesson(outsiderAuth, lessonId))
     }

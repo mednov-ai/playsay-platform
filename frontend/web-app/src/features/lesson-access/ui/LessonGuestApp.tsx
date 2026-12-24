@@ -167,25 +167,29 @@ export function LessonGuestApp({ route }: { route: LessonGuestRoute }) {
     }
   }
 
+  const inRoom = state === "in-room" && session !== null;
   return (
-    <main className="min-h-screen bg-background text-foreground">
-      {state === "in-room" && session ? (
+    <main className={`${inRoom ? "h-dvh overflow-hidden" : "min-h-screen"} bg-background text-foreground`}>
+      {inRoom ? (
         <Suspense fallback={<Pending text={t("registration.lessonAccess.signingIn")} />}>
-          <LiveLessonExperience
-            guest
-            materials={[]}
-            onAssignMaterial={async () => null}
-            onComplete={() => undefined}
-            onLeave={() => {
-              setSession(null);
-              setState("left");
-            }}
-            onMediaLifecycleChange={() => undefined}
-            onRetryMedia={() => void retryMedia()}
-            profile={null}
-            recoveryPhase="idle"
-            session={session}
-          />
+          {/* Same frame as the school classroom: without a bounded height the workspace collapses on a phone. */}
+          <section className="mx-auto flex h-full w-full max-w-[92rem] flex-col gap-3 px-3 py-3 sm:px-4">
+            <LiveLessonExperience
+              guest
+              materials={[]}
+              onAssignMaterial={async () => null}
+              onComplete={() => undefined}
+              onLeave={() => {
+                setSession(null);
+                setState("left");
+              }}
+              onMediaLifecycleChange={() => undefined}
+              onRetryMedia={() => void retryMedia()}
+              profile={null}
+              recoveryPhase="idle"
+              session={session}
+            />
+          </section>
         </Suspense>
       ) : state === "pre-join" && lesson ? (
         <Suspense fallback={<Pending text={t("registration.lessonAccess.signingIn")} />}>

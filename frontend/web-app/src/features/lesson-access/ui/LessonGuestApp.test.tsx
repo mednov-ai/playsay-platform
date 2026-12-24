@@ -94,6 +94,15 @@ describe("LessonGuestApp", () => {
 
   const poll = () => act(async () => { await vi.advanceTimersByTimeAsync(5000); });
 
+  it("gives the room the full screen height, otherwise the material and board collapse on a phone", async () => {
+    await enterRoom();
+
+    const frame = screen.getByText("in-room").parentElement!;
+    expect(frame).toHaveClass("flex", "flex-col", "h-full");
+    expect(frame.parentElement).toHaveClass("h-dvh", "overflow-hidden");
+    expect(frame.parentElement).not.toHaveClass("min-h-screen");
+  });
+
   it("tells a guest removed during the lesson and marks the next request", async () => {
     window.sessionStorage.setItem("honey.lesson-guest.attempt:lesson-1", "attempt-1");
     await enterRoom();

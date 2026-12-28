@@ -58,7 +58,8 @@ class KeycloakUserManagementService(
                 firstName = command.firstName.trim(),
                 lastName = command.lastName?.trim()?.takeIf(String::isNotEmpty),
                 enabled = true,
-                emailVerified = command.email == null,
+                // Student emails are vouched for by the administrator, as in the teacher's form; staff confirm their own.
+                emailVerified = !staff,
                 managedStudent = command.managedStudent,
                 temporaryPassword = staff,
                 requiredActions = if (staff) listOf("VERIFY_EMAIL", "UPDATE_PASSWORD") else emptyList(),

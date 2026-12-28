@@ -188,36 +188,63 @@ class RegistrationService(
         return RegistrationResult(status = registrationStatusCheckEmail)
     }
 
-    @Transactional
+    /** A rejection must commit: rolling it back would also undo the attempt it has just counted. */
+    @Transactional(noRollbackFor = [PasswordResetRejectedException::class])
     fun resetPassword(command: ResetPasswordCommand): RegistrationResult {
         val email = command.email.normalizedEmail()
-        rateLimiter.check(email, command.remoteAddress)
-        passwordPolicy.requireValid(command.newPassword, email)
-        val code = command.code.trim()
+        try {
+            rateLimiter.check(email, command.remoteAddress)
+        } catch (limited: ResponseStatusException) {
+            logger.info(passwordResetLog, "RATE_LIMITED")
+            throw limited
+        }
+        val violations = passwordPolicy.validate(command.newPassword, email)
+        if (violations.isNotEmpty()) rejectPasswordReset(PasswordResetRejection.PASSWORD_POLICY, violations)
+
         val now = Instant.now(clock)
-        if (!passwordResetCodeRegex.matches(code)) {
-            rejectInvalidPasswordReset(email, now)
-        }
+        val codeHash = passwordResetCodeHash(email, command.code)
+        val resetCode = passwordResetCodeRepo.lockByEmailNormalizedAndStatus(email, passwordResetStatusPending).firstOrNull()
+        checkPasswordResetCode(resetCode, email, codeHash, now)?.let { rejectPasswordReset(it) }
 
-        val resetCode = passwordResetCodeRepo.findByEmailNormalizedAndCodeHashAndStatus(
-            emailNormalized = email,
-            codeHash = passwordResetCodeHash(email, code),
-            status = passwordResetStatusPending,
-        ) ?: rejectInvalidPasswordReset(email, now)
-
-        if (resetCode.expiresAt.isBefore(now) || resetCode.attempts >= passwordResetMaxAttempts) {
-            resetCode.status = passwordResetStatusExpired
-            resetCode.updatedAt = now
-            passwordResetCodeRepo.saveAndFlush(resetCode)
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Password reset code expired.")
-        }
-
-        keycloak.updatePassword(email, command.newPassword)
-        resetCode.status = passwordResetStatusConsumed
-        resetCode.consumedAt = now
-        resetCode.updatedAt = now
-        passwordResetCodeRepo.saveAndFlush(resetCode)
+        val user = keycloak.findUserByEmail(email)?.takeIf { it.enabled }
+            ?: rejectPasswordReset(PasswordResetRejection.ACCOUNT_NOT_ACTIVE)
+        keycloak.updatePasswordBySubject(user.subject, command.newPassword)
+        requireNotNull(resetCode).apply {
+            status = passwordResetStatusConsumed
+            consumedAt = now
+            updatedAt = now
+        }.let(passwordResetCodeRepo::saveAndFlush)
+        logger.info(passwordResetLog, "PASSWORD_CHANGED")
         return RegistrationResult(status = registrationStatusPasswordReset)
+    }
+
+    /** Null when the code is the current one; otherwise counts the failure against the current code. */
+    private fun checkPasswordResetCode(
+        current: PasswordResetCodeEntity?,
+        email: String,
+        codeHash: String,
+        now: Instant,
+    ): PasswordResetRejection? {
+        val expired = current?.expiresAt?.isBefore(now) == true
+        if (current != null && !expired && current.codeHash == codeHash && current.attempts < passwordResetMaxAttempts) return null
+        if (current != null) {
+            current.attempts += 1
+            current.updatedAt = now
+            if (expired || current.attempts >= passwordResetMaxAttempts) current.status = passwordResetStatusExpired
+            passwordResetCodeRepo.saveAndFlush(current)
+        }
+        return when {
+            passwordResetCodeRepo.existsByEmailNormalizedAndCodeHashAndStatus(email, codeHash, passwordResetStatusConsumed) ->
+                PasswordResetRejection.CODE_USED
+            expired -> PasswordResetRejection.CODE_EXPIRED
+            current?.status == passwordResetStatusExpired -> PasswordResetRejection.ATTEMPTS_EXHAUSTED
+            else -> PasswordResetRejection.CODE_INVALID
+        }
+    }
+
+    private fun rejectPasswordReset(rejection: PasswordResetRejection, violations: List<String> = emptyList()): Nothing {
+        logger.info(passwordResetLog, rejection)
+        throw PasswordResetRejectedException(rejection, violations)
     }
 
     private fun refreshPendingRegistrationEmail(
@@ -318,24 +345,6 @@ class RegistrationService(
         }
     }
 
-    private fun rejectInvalidPasswordReset(email: String, now: Instant): Nothing {
-        val latest = passwordResetCodeRepo
-            .findFirstByEmailNormalizedAndStatusOrderByCreatedAtDesc(email, passwordResetStatusPending)
-        if (latest != null) {
-            if (latest.expiresAt.isBefore(now)) {
-                latest.status = passwordResetStatusExpired
-            } else {
-                latest.attempts += 1
-                if (latest.attempts >= passwordResetMaxAttempts) {
-                    latest.status = passwordResetStatusExpired
-                }
-            }
-            latest.updatedAt = now
-            passwordResetCodeRepo.saveAndFlush(latest)
-        }
-        throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid password reset code.")
-    }
-
     private fun PendingRegistrationEntity.toEmailCommand(token: String): RegistrationEmailCommand =
         RegistrationEmailCommand(
             to = emailNormalized,
@@ -417,7 +426,7 @@ class RegistrationService(
         const val passwordResetStatusExpired = "EXPIRED"
         const val studentRole = "STUDENT"
         const val keycloakNameMaxLength = 255
-        val passwordResetCodeRegex = Regex("\\d{6}")
+        const val passwordResetLog = "event=password_reset outcome={}"
     }
 }
 

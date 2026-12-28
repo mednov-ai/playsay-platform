@@ -11,6 +11,8 @@ export type LessonAccessAttempt = {
   authorizationUrl?: string;
   guestAccess?: boolean;
   accountKind?: string;
+  /** False when no student is assigned; absent on an older server. */
+  emailCodeAvailable?: boolean;
 };
 
 export type LessonGuestSettings = {

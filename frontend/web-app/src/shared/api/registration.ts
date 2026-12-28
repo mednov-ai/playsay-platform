@@ -15,6 +15,14 @@ import { ApiError, isApiStatus } from "./errors";
 import { publicApiJson } from "./http";
 import type { StudentInviteConsumeResult } from "./types";
 
+/** The server said why; an unknown [errorCode] must be treated as a general failure. */
+export class PasswordResetRejectedError extends ApiError {
+  constructor(errorCode: string, readonly violations: string[]) {
+    super(400, errorCode, `Password reset rejected: ${errorCode}.`);
+    this.name = "PasswordResetRejectedError";
+  }
+}
+
 export type RegistrationStartInput = StartRegistrationRequest;
 export type RegistrationResendInput = ResendRegistrationRequest;
 export type RegistrationConfirmInput = ConfirmRegistrationRequest;
@@ -56,6 +64,9 @@ export async function forgotPasswordRequest(input: ForgotPasswordInput): Promise
 
 export async function resetPasswordRequest(input: ResetPasswordInput): Promise<RegistrationResult> {
   const response = await resetPassword(input);
+  if (response.status === 400 && response.data?.errorCode) {
+    throw new PasswordResetRejectedError(response.data.errorCode, response.data.violations ?? []);
+  }
   if (response.status !== 200) {
     throw registrationRequestError(response.status, `Password reset failed with HTTP ${response.status}.`);
   }

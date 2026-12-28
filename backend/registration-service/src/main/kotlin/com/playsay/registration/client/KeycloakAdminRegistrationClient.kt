@@ -136,11 +136,13 @@ class KeycloakAdminRegistrationClient(
         require(response.statusCode() in 200..299) { "Keycloak required actions email failed with HTTP ${response.statusCode()}" }
     }
 
-    override fun updatePassword(username: String, newPassword: String) {
-        val id = userIdByUsername(username)
+    override fun updatePassword(username: String, newPassword: String) =
+        updatePasswordBySubject(userIdByUsername(username), newPassword)
+
+    override fun updatePasswordBySubject(subject: String, newPassword: String) {
         val payload = mapOf("type" to "password", "value" to newPassword, "temporary" to false)
         val response = sendAdmin(
-            path = "/admin/realms/$realm/users/$id/reset-password",
+            path = "/admin/realms/$realm/users/${subject.urlEncoded()}/reset-password",
             method = "PUT",
             body = objectMapper.writeValueAsString(payload),
         )

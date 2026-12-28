@@ -143,6 +143,10 @@ export const de = {
       notMe: "Das bin nicht ich",
       linkAccepted: "Der Unterrichtslink wurde angenommen. Bestätige jetzt die teilnehmende Person per E-Mail-Code des Kontos oder durch die Lehrkraft.",
       accountMismatch: "Das aktuelle Konto ist dieser Stunde nicht zugewiesen. Wechsle das Konto oder bestätige die Person per E-Mail oder durch die Lehrkraft.",
+      accountMismatchNoEmail: "Das aktuelle Konto ist diesem Unterricht nicht zugewiesen. Wechseln Sie das Konto oder bitten Sie die Lehrkraft um Einlass.",
+      emailCodeInvalid: "Der Code ist falsch oder nicht mehr gültig. Prüfen Sie den Code in der letzten E-Mail oder fordern Sie einen neuen an.",
+      resendCode: "Neuen Code senden",
+      resendCodeIn: "Neuer Code in {{seconds}} s verfügbar",
     },
     form: {
       email: "E-Mail",
@@ -164,6 +168,7 @@ export const de = {
       checkEmailPage: "Zur Bestätigung",
       forgotPassword: "Passwort vergessen?",
       sendResetCode: "Code erhalten",
+      requestNewCode: "Neuen Code anfordern",
       resetPassword: "Passwort ändern",
       backToRegister: "Zur Registrierung",
     },
@@ -206,7 +211,13 @@ export const de = {
       resetCodeSent: "Wenn das Konto existiert, wurde ein Code per E-Mail gesendet.",
       resetStartFailed: "Der Code konnte nicht gesendet werden. Prüfen Sie die E-Mail.",
       resetFailed: "Das Passwort konnte nicht geändert werden. Prüfen Sie Code und neues Passwort.",
-      passwordReset: "Passwort geändert. Sie können sich jetzt anmelden.",
+      resetCodeInvalid: "Der Code ist falsch oder nicht mehr gültig. Geben Sie den Code aus der letzten E-Mail ein oder fordern Sie einen neuen an.",
+      resetPasswordPolicy: "Das Passwort wurde nicht akzeptiert, der Code ist noch gültig. Anforderungen:",
+    },
+    resetDone: {
+      title: "Passwort geändert",
+      changed: "Melden Sie sich jetzt mit dem neuen Passwort an. Den Code aus der E-Mail brauchen Sie nicht mehr.",
+      alreadyChanged: "Dieser Code wurde bereits verwendet: Das Passwort wurde schon geändert. Melden Sie sich mit dem neuen Passwort an. Falls es nicht funktioniert, fordern Sie einen neuen Code an.",
     },
     rateLimit: {
       title: "Zu viele Versuche",

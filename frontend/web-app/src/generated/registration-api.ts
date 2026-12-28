@@ -143,6 +143,14 @@ export interface ForgotPasswordRequest {
   returnTo?: string | null;
 }
 
+export interface PasswordResetRejection {
+  /** RESET_CODE_USED, RESET_CODE_INVALID or PASSWORD_POLICY; clients treat any other value as a generic failure. */
+  errorCode: string;
+  message?: string;
+  /** Violated password rules, only for PASSWORD_POLICY. */
+  violations?: string[];
+}
+
 export interface ResetPasswordRequest {
   /** @maxLength 320 */
   email: string;
@@ -454,7 +462,7 @@ export type resetPasswordResponse200 = {
 }
 
 export type resetPasswordResponse400 = {
-  data: void
+  data: PasswordResetRejection
   status: 400
 }
 

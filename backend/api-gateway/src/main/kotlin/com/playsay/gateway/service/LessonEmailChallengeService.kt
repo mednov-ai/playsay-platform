@@ -17,6 +17,7 @@ import java.security.SecureRandom
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
@@ -54,12 +55,17 @@ class LessonEmailChallengeService(
         val emailDigest = tokenService.protect("lesson-entry-email", normalizedEmail)
         if (!rateLimitService.allow(lessonId, attemptId, emailDigest, clientAddress)) {
             auditService.record(lessonId, LessonAccessAuditEvent.CHALLENGE_REQUESTED, LessonAccessAuditOutcome.REJECTED, LessonAccessActorKind.ANONYMOUS)
+            logger.info(outcomeLog, "RATE_LIMITED")
             return genericCodeSent()
         }
         val latest = challengeRepo.findFirstByAttemptIdAndConsumedAtIsNullOrderByCreatedAtDesc(attempt.id)
-        if (!LessonEmailCodePolicy.canResend(latest?.createdAt, now)) return genericCodeSent()
+        if (!LessonEmailCodePolicy.canResend(latest?.createdAt, now)) {
+            logger.info(outcomeLog, "COOLDOWN")
+            return genericCodeSent()
+        }
 
-        val identity = runCatching { registrationGateway.resolveLessonIdentity(normalizedEmail) }.getOrNull()
+        val lookup = runCatching { registrationGateway.resolveLessonIdentity(normalizedEmail) }
+        val identity = lookup.getOrNull()
         val subject = identity?.takeIf { candidate ->
             val lesson = lessonRepo.findScheduleRowById(lessonId)
             (lesson?.teacherSubject == candidate.subject && MetaData.Roles.TEACHER in candidate.roles) ||
@@ -82,29 +88,38 @@ class LessonEmailChallengeService(
         attempt.updatedAt = now
         attemptRepo.save(attempt)
 
-        if (subject != null) {
-            runCatching {
-                emailClient.send(
-                    LessonReminderEmailCommand(
-                        to = normalizedEmail,
-                        templateKey = "lesson-entry-code",
-                        locale = locale,
-                        idempotencyKey = "lesson-entry:${challenge.id}",
-                        model = mapOf(
-                            "code" to code,
-                            "expiresMinutes" to LessonEmailCodePolicy.TTL.toMinutes().toString(),
-                            "lessonTime" to lessonRepo.findById(lessonId).orElse(null)?.scheduledStart?.toString(),
-                        ),
-                        replayUntil = challenge.expiresAt,
-                    ),
-                )
-            }
+        // The visitor always gets the same answer, so only the log tells these outcomes apart.
+        when {
+            subject != null -> sendCode(challenge, normalizedEmail, code, locale, lessonId)
+            lookup.isFailure -> logger.warn(failureLog, "IDENTITY_LOOKUP_FAILED", lookup.exceptionOrNull()?.javaClass?.simpleName)
+            else -> logger.info(outcomeLog, "NOT_ELIGIBLE")
         }
         auditService.record(lessonId, LessonAccessAuditEvent.CHALLENGE_REQUESTED, LessonAccessAuditOutcome.ACCEPTED, LessonAccessActorKind.ANONYMOUS)
         return genericCodeSent()
     }
 
-    @Transactional
+    private fun sendCode(challenge: LessonEmailChallengeEntity, email: String, code: String, locale: String?, lessonId: UUID) {
+        runCatching {
+            emailClient.send(
+                LessonReminderEmailCommand(
+                    to = email,
+                    templateKey = "lesson-entry-code",
+                    locale = locale,
+                    idempotencyKey = "lesson-entry:${challenge.id}",
+                    model = mapOf(
+                        "code" to code,
+                        "expiresMinutes" to LessonEmailCodePolicy.TTL.toMinutes().toString(),
+                        "lessonTime" to lessonRepo.findById(lessonId).orElse(null)?.scheduledStart?.toString(),
+                    ),
+                    replayUntil = challenge.expiresAt,
+                ),
+            )
+        }.onSuccess { logger.info(outcomeLog, "CODE_SENT") }
+            .onFailure { logger.warn(failureLog, "EMAIL_DELIVERY_FAILED", it.javaClass.simpleName) }
+    }
+
+    /** A rejected code must commit: rolling it back would also undo the attempt it has just counted. */
+    @Transactional(noRollbackFor = [LessonCodeRejectedException::class])
     fun verifyCode(
         lessonId: UUID,
         attemptId: UUID,
@@ -177,6 +192,19 @@ class LessonEmailChallengeService(
     private fun genericCodeSent() = LessonAccessStatusResponse("CODE_SENT_IF_ELIGIBLE")
 
     private fun invalidAttempt() = ProjectResponseException.localized(HttpStatus.NOT_FOUND, MetaData.ErrorCodes.LESSON_ATTEMPT_INVALID)
-    private fun invalidCode() = ProjectResponseException.localized(HttpStatus.BAD_REQUEST, MetaData.ErrorCodes.LESSON_CODE_INVALID)
+    private fun invalidCode() = LessonCodeRejectedException()
 
+    private companion object {
+        private val logger = LoggerFactory.getLogger(LessonEmailChallengeService::class.java)
+        const val outcomeLog = "event=lesson_email_code outcome={}"
+        const val failureLog = "event=lesson_email_code outcome={} exceptionClass={}"
+    }
 }
+
+/** Its own type, so that only a wrong code, and not a failed session handoff, keeps its transaction. */
+class LessonCodeRejectedException : ProjectResponseException(
+    status = HttpStatus.BAD_REQUEST,
+    message = MetaData.ErrorCodes.LESSON_CODE_INVALID,
+    errorCode = MetaData.ErrorCodes.LESSON_CODE_INVALID,
+    messageCode = MetaData.ErrorCodes.LESSON_CODE_INVALID,
+)

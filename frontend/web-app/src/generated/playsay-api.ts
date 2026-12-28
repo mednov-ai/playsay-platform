@@ -915,6 +915,8 @@ export interface ProjectErrorResponse {
   status: number;
   errorCode: string;
   message: string;
+  /** @nullable */
+  violations?: string[] | null;
 }
 
 export interface LiveLessonHtmlGamePageResponse {
@@ -1358,6 +1360,8 @@ export interface LessonAccessAttemptResponse {
   guestAccess?: boolean | null;
   /** @nullable */
   accountKind?: string | null;
+  /** @nullable */
+  emailCodeAvailable?: boolean | null;
 }
 
 export interface PublicPaymentCheckoutResponse {

@@ -143,6 +143,10 @@ export const fr = {
       notMe: "Ce n’est pas moi",
       linkAccepted: "Le lien du cours a été accepté. Confirmez maintenant la personne qui entre avec le code envoyé à l’adresse du compte ou l’accord du professeur.",
       accountMismatch: "Le compte actuel n’est pas inscrit à ce cours. Changez de compte ou confirmez la personne par e-mail ou auprès du professeur.",
+      accountMismatchNoEmail: "Le compte actuel n’est pas inscrit à ce cours. Changez de compte ou demandez au professeur de vous faire entrer.",
+      emailCodeInvalid: "Le code est incorrect ou n’est plus valable. Vérifiez le code du dernier e-mail ou demandez-en un nouveau.",
+      resendCode: "Envoyer un nouveau code",
+      resendCodeIn: "Nouveau code possible dans {{seconds}} s",
     },
     form: {
       email: "Email",
@@ -164,6 +168,7 @@ export const fr = {
       checkEmailPage: "Aller à la confirmation",
       forgotPassword: "Mot de passe oublié ?",
       sendResetCode: "Recevoir le code",
+      requestNewCode: "Recevoir un nouveau code",
       resetPassword: "Changer le mot de passe",
       backToRegister: "Retour à l'inscription",
     },
@@ -206,7 +211,13 @@ export const fr = {
       resetCodeSent: "Si le compte existe, un code a été envoyé par email.",
       resetStartFailed: "Impossible d'envoyer le code. Vérifiez l'email.",
       resetFailed: "Impossible de changer le mot de passe. Vérifiez le code et le nouveau mot de passe.",
-      passwordReset: "Mot de passe modifié. Vous pouvez vous connecter.",
+      resetCodeInvalid: "Le code est incorrect ou n’est plus valable. Saisissez le code du dernier e-mail ou demandez-en un nouveau.",
+      resetPasswordPolicy: "Le mot de passe n’a pas été accepté, le code reste valable. Exigences :",
+    },
+    resetDone: {
+      title: "Mot de passe modifié",
+      changed: "Connectez-vous maintenant avec le nouveau mot de passe. Le code reçu par e-mail n’est plus nécessaire.",
+      alreadyChanged: "Ce code a déjà été utilisé : le mot de passe a été modifié auparavant. Connectez-vous avec le nouveau mot de passe. S’il ne fonctionne pas, demandez un nouveau code.",
     },
     rateLimit: {
       title: "Trop de tentatives",

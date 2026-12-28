@@ -4,12 +4,13 @@ import com.playsay.gateway.utils.MetaData
 import org.springframework.http.HttpStatusCode
 import org.springframework.web.server.ResponseStatusException
 
-class ProjectResponseException(
+open class ProjectResponseException(
     status: HttpStatusCode,
     message: String,
     val errorCode: String = MetaData.ErrorCodes.INVALID_REQUEST,
     val messageCode: String? = null,
     val messageArgs: Array<out Any> = emptyArray(),
+    val violations: List<String> = emptyList(),
 ) : ResponseStatusException(status, message) {
     companion object {
         fun localized(

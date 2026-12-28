@@ -1,4 +1,4 @@
-import { Check, ExternalLink, Loader2, RotateCcw, X } from "lucide-react";
+import { ExternalLink, Loader2, RotateCcw, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../../components/ui/button";
 import {
@@ -10,13 +10,21 @@ import {
   type VocabularyAttemptResult,
   type VocabularyPracticeRating,
   type VocabularyPracticeSession,
+  type VocabularyPracticeWord,
 } from "../../../shared/api/playsay";
 import { useAppTranslation } from "../../../shared/i18n";
+import { useActiveDuration } from "../hooks/useActiveDuration";
+import { VocabularyMatchingExercise } from "./VocabularyMatchingExercise";
+import { VocabularyPracticeFeedback } from "./VocabularyPracticeFeedback";
+import { VocabularyPracticeSummary, type VocabularySummaryActions } from "./VocabularyPracticeSummary";
+import { VocabularySpeakButton } from "./VocabularySpeakButton";
+import { VocabularyWordCard } from "./VocabularyWordCard";
 
 export function VocabularyPracticePlayer(props: {
   initialSession: VocabularyPracticeSession;
   onSessionChange?: (session: VocabularyPracticeSession) => void;
   readOnly?: boolean;
+  summaryActions?: VocabularySummaryActions;
 }) {
   return <PracticePlayerSession key={props.initialSession.id} {...props} />;
 }
@@ -25,20 +33,21 @@ function PracticePlayerSession({
   initialSession,
   onSessionChange,
   readOnly = false,
+  summaryActions,
 }: {
   initialSession: VocabularyPracticeSession;
   onSessionChange?: (session: VocabularyPracticeSession) => void;
   readOnly?: boolean;
+  summaryActions?: VocabularySummaryActions;
 }) {
   const { t } = useAppTranslation();
   const [session, setSession] = useState(initialSession);
   const [answer, setAnswer] = useState("");
   const [phrase, setPhrase] = useState<Array<{ id: string; label: string }>>([]);
-  const [matchingPairs, setMatchingPairs] = useState<Array<{ leftId: string; leftLabel: string; rightId: string; rightLabel: string }>>([]);
-  const [matchingSelection, setMatchingSelection] = useState<{ left?: { id: string; label: string }; right?: { id: string; label: string } }>({});
   const [revealed, setRevealed] = useState(false);
   const [revealedAnswer, setRevealedAnswer] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<VocabularyAttemptResult | null>(null);
+  const [revealedWord, setRevealedWord] = useState<VocabularyPracticeWord | null>(null);
+  const [feedback, setFeedback] = useState<{ item: VocabularyPracticeSession["currentItem"]; result: VocabularyAttemptResult } | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const pendingAttempt = useRef<VocabularyAttemptInput | null>(null);
@@ -57,20 +66,33 @@ function PracticePlayerSession({
   }
   const item = session.currentItem;
   const matchingContent = item?.content && "left" in item.content && "right" in item.content ? item.content : null;
+  const introduction = item?.exerciseType === "FLASHCARD" ? item.word : null;
   const phraseContent = item?.content && "tokens" in item.content ? item.content : null;
+
+  const activeDuration = useActiveDuration(`${item?.id}:${feedback ? "feedback" : "question"}`);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const answeredOnce = useRef(false);
 
   useEffect(() => {
     acceptSession(initialSession);
   }, [initialSession]);
 
   useEffect(() => {
+    resetAnswer();
+  }, [item?.id]);
+
+  // The control used last is gone after an answer, so keyboard users continue from the new question.
+  useEffect(() => {
+    if (answeredOnce.current && !feedback && !document.activeElement?.matches("input")) heading.current?.focus();
+  }, [feedback, item?.id]);
+
+  function resetAnswer() {
     setAnswer("");
     setPhrase([]);
-    setMatchingPairs([]);
-    setMatchingSelection({});
     setRevealed(false);
     setRevealedAnswer(null);
-  }, [item?.id]);
+    setRevealedWord(null);
+  }
 
   useEffect(() => {
     if (item?.exerciseType !== "KEYBOARD" || readOnly) return undefined;
@@ -110,6 +132,7 @@ function PracticePlayerSession({
     const request = pendingAttempt.current ?? {
       answer: value,
       clientAttemptId: crypto.randomUUID(),
+      durationMs: activeDuration(),
       hintsUsed: session.teacherHint ? 1 : 0,
       itemId: item!.id,
       rating,
@@ -120,7 +143,10 @@ function PracticePlayerSession({
       const result = await recordVocabularyAttempt(session.id, request);
       if (!mounted.current) return;
       pendingAttempt.current = null;
-      setFeedback({ ...result, expectedAnswer: readableAnswer(result.expectedAnswer, pendingItem.current) });
+      answeredOnce.current = true;
+      // A card shows its answer before it is rated, so there is nothing left to explain.
+      if (pendingItem.current?.exerciseType === "FLASHCARD") resetAnswer();
+      else setFeedback({ item: pendingItem.current, result });
       pendingItem.current = null;
       acceptSession(result.session);
       onSessionChange?.(sessionRef.current);
@@ -150,12 +176,7 @@ function PracticePlayerSession({
 
   function continuePractice() {
     setFeedback(null);
-    setAnswer("");
-    setPhrase([]);
-    setMatchingPairs([]);
-    setMatchingSelection({});
-    setRevealed(false);
-    setRevealedAnswer(null);
+    resetAnswer();
     pendingAttempt.current = null;
   }
 
@@ -169,6 +190,7 @@ function PracticePlayerSession({
       const result = await revealVocabularyPracticeItem(session.id, item.id);
       if (!mounted.current || sessionRef.current.currentItem?.id !== revealedItemId) return;
       setRevealedAnswer(result.expectedAnswer);
+      setRevealedWord(result.word ?? null);
       setRevealed(true);
     } catch {
       if (mounted.current) setMessage(t("vocabulary.practice.errors.save"));
@@ -188,27 +210,7 @@ function PracticePlayerSession({
   );
 
   if (!feedback && (session.status === "COMPLETED" || session.status === "CANCELLED" || (!item && session.totalItems === session.completedItems))) {
-    return (
-      <section className="mx-auto grid max-w-xl place-items-center gap-4 rounded-3xl border border-border bg-white p-8 text-center shadow-sm">
-        <span className="grid h-14 w-14 place-items-center rounded-full bg-[#effaf3] text-[#197a45]"><Check className="h-7 w-7" /></span>
-        <div>
-          <h2 className="text-2xl font-black">{t(session.completedItems < session.totalItems ? "vocabulary.practice.complete.stopped" : "vocabulary.practice.complete.title")}</h2>
-          <p className="mt-2 font-semibold text-muted-foreground">
-            {t("vocabulary.practice.complete.result", {
-              correct: session.correctCount,
-              total: session.attemptCount,
-            })}
-          </p>
-          <p className="mt-1 text-sm font-semibold text-muted-foreground">
-            {t("vocabulary.practice.complete.diagnostic", {
-              accuracy: Math.round((session.accuracy ?? (session.attemptCount > 0 ? session.correctCount / session.attemptCount : 0)) * 100),
-              attempts: session.attemptCount,
-              items: session.completedItems,
-            })}
-          </p>
-        </div>
-      </section>
-    );
+    return <VocabularyPracticeSummary actions={summaryActions} session={session} />;
   }
 
   return (
@@ -222,35 +224,33 @@ function PracticePlayerSession({
       </div>
 
       {feedback ? (
-        <div className="mt-6 grid gap-4 text-center">
-          <span className={`mx-auto grid h-12 w-12 place-items-center rounded-full ${feedback.correct ? "bg-[#effaf3] text-[#197a45]" : "bg-[#fff0ed] text-[#b72d20]"}`}>
-            {feedback.correct ? <Check className="h-6 w-6" /> : <X className="h-6 w-6" />}
-          </span>
-          <div>
-            <h2 className="text-xl font-black">
-              {feedback.correct ? t("vocabulary.practice.feedback.correct") : t("vocabulary.practice.feedback.again")}
-            </h2>
-            <p className="mt-2 text-sm font-bold text-muted-foreground">
-              {t("vocabulary.practice.feedback.answer")} <span className="text-foreground">{feedback.expectedAnswer}</span>
-            </p>
-          </div>
-          <Button onClick={continuePractice} type="button">{t("vocabulary.practice.actions.continue")}</Button>
-        </div>
+        <VocabularyPracticeFeedback item={feedback.item ?? null} onContinue={continuePractice} result={feedback.result} />
       ) : item ? (
         <div className="mt-6">
-          <p className="text-center text-xs font-black uppercase tracking-[0.16em] text-primary">
-            {t(`vocabulary.practice.exercise.${item.exerciseType}`)}
-          </p>
-          <h2 className="mx-auto mt-3 max-w-xl text-center text-2xl font-black leading-snug sm:text-3xl">{item.prompt}</h2>
+          <h2 className="mx-auto max-w-xl text-center focus:outline-none" ref={heading} tabIndex={-1}>
+            <span className="block text-sm font-bold text-primary">{t(introduction ? "vocabulary.practice.introduction.title" : `vocabulary.practice.exercise.${item.exerciseType}`)}</span>
+            {introduction || !item.prompt ? null : <span className="mt-2 block break-words text-2xl font-black leading-snug sm:text-3xl">{item.prompt}</span>}
+          </h2>
+          {/* Only these exercises already show the English word, so its sound gives nothing away. */}
+          {!introduction && item.prompt && (item.exerciseType === "MEANING_CHOICE" || (item.exerciseType === "FLASHCARD" && !revealed)) ? (
+            <div className="mt-3 text-center"><VocabularySpeakButton text={item.prompt} /></div>
+          ) : null}
           {session.teacherHint ? (
             <p className="mx-auto mt-4 max-w-md rounded-2xl border border-primary/20 bg-[#fff7f0] p-3 text-center font-black text-primary">
               {t("vocabulary.practice.teacherHint", { hint: session.teacherHint })}
             </p>
           ) : null}
 
-          {item.exerciseType === "FLASHCARD" ? (
+          {introduction ? (
+            <div className="mt-4 grid gap-4">
+              <VocabularyWordCard word={introduction} />
+              <Button className="h-12" disabled={saving || blocked} onClick={() => void submit("GOOD")} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} type="button">
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}{t("vocabulary.practice.introduction.next")}
+              </Button>
+            </div>
+          ) : item.exerciseType === "FLASHCARD" ? (
             <div className="mt-6 grid gap-4">
-              {revealed ? (
+              {revealed && revealedWord ? <VocabularyWordCard word={revealedWord} /> : revealed ? (
                 <div className="rounded-2xl border border-primary/25 bg-[#fff8f3] p-5 text-center text-xl font-extrabold text-primary">
                   {revealedAnswer}
                 </div>
@@ -271,99 +271,20 @@ function PracticePlayerSession({
           ) : item.exerciseType === "MEANING_CHOICE" ? (
             <div className="mt-6 grid gap-2 sm:grid-cols-2">
               {item.options.map((option) => (
-                <Button className="min-h-12 whitespace-normal" disabled={saving || blocked} key={option} onClick={() => void submit(undefined, option)} type="button" variant="outline">
+                <Button className="h-auto min-h-12 whitespace-normal" disabled={saving || blocked} key={option} onClick={() => void submit(undefined, option)} type="button" variant="outline">
                   {option}
                 </Button>
               ))}
             </div>
           ) : item.exerciseType === "MATCHING" && matchingContent ? (
-            <div className="mt-6 grid gap-4">
-              <div className="grid grid-cols-2 gap-3" role="group" aria-label={t("vocabulary.practice.matching.label")}>
-                <div className="grid content-start gap-2">
-                  {matchingContent.left.map((option) => {
-                    const used = matchingPairs.some((pair) => pair.leftId === option.id);
-                    const selected = matchingSelection.left?.id === option.id;
-                    return (
-                      <Button
-                        aria-pressed={selected}
-                        className="min-h-12 whitespace-normal"
-                        disabled={blocked || saving || used}
-                        key={option.id}
-                        onClick={() => setMatchingSelection((current) => ({ ...current, left: option }))}
-                        type="button"
-                        variant={selected ? "default" : "outline"}
-                      >
-                        {option.label}
-                      </Button>
-                    );
-                  })}
-                </div>
-                <div className="grid content-start gap-2">
-                  {matchingContent.right.map((option) => {
-                    const used = matchingPairs.some((pair) => pair.rightId === option.id);
-                    const selected = matchingSelection.right?.id === option.id;
-                    return (
-                      <Button
-                        aria-pressed={selected}
-                        className="min-h-12 whitespace-normal"
-                        disabled={blocked || saving || used}
-                        key={option.id}
-                        onClick={() => setMatchingSelection((current) => ({ ...current, right: option }))}
-                        type="button"
-                        variant={selected ? "default" : "outline"}
-                      >
-                        {option.label}
-                      </Button>
-                    );
-                  })}
-                </div>
-              </div>
-              <Button
-                disabled={blocked || saving || !matchingSelection.left || !matchingSelection.right}
-                onClick={() => {
-                  const left = matchingSelection.left;
-                  const right = matchingSelection.right;
-                  if (!left || !right) return;
-                  setMatchingPairs((current) => [...current, {
-                    leftId: left.id,
-                    leftLabel: left.label,
-                    rightId: right.id,
-                    rightLabel: right.label,
-                  }]);
-                  setMatchingSelection({});
-                }}
-                type="button"
-                variant="outline"
-              >
-                {t("vocabulary.practice.matching.connect")}
-              </Button>
-              {matchingPairs.length ? (
-                <div className="grid gap-2">
-                  {matchingPairs.map((pair) => (
-                    <button
-                      aria-label={t("vocabulary.practice.matching.remove", { left: pair.leftLabel, right: pair.rightLabel })}
-                      className="flex items-center justify-between gap-2 rounded-xl bg-muted p-3 text-left text-sm font-bold"
-                      key={pair.leftId}
-                      onClick={() => setMatchingPairs((current) => current.filter((itemPair) => itemPair.leftId !== pair.leftId))}
-                      type="button"
-                    >
-                      <span>{pair.leftLabel} ↔ {pair.rightLabel}</span><X className="h-4 w-4" />
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              <Button
-                disabled={saving || blocked || matchingPairs.length !== matchingContent.left.length}
-                onClick={() => void submit(undefined, matchingPairs
-                  .slice()
-                  .sort((first, second) => first.leftId.localeCompare(second.leftId))
-                  .map((pair) => `${pair.leftId}:${pair.rightId}`)
-                  .join("|"))}
-                type="button"
-              >
-                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}{t("vocabulary.practice.actions.check")}
-              </Button>
-            </div>
+            <VocabularyMatchingExercise
+              disabled={blocked || saving}
+              key={`${item.id}:${session.attemptCount}`}
+              left={matchingContent.left}
+              onSubmit={(value) => void submit(undefined, value)}
+              right={matchingContent.right}
+              saving={saving}
+            />
           ) : item.exerciseType === "PHRASE_BUILDER" ? (
             <div className="mt-6 grid gap-4">
               <div className="min-h-14 rounded-2xl border border-border bg-muted/50 p-3 text-center font-extrabold">
@@ -428,6 +349,11 @@ function PracticePlayerSession({
               </Button>
             </form>
           )}
+          {["MEANING_CHOICE", "PHRASE_BUILDER", "FORM_INPUT", "CONTEXT_GAP"].includes(item.exerciseType) ? (
+            <Button className="mt-3 h-11 w-full" disabled={saving || blocked} onClick={() => void submit("AGAIN", "")} type="button" variant="outline">
+              {t("vocabulary.practice.actions.dontKnow")}
+            </Button>
+          ) : null}
         </div>
       ) : (
         <div className="mt-8 flex justify-center"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
@@ -453,15 +379,4 @@ function keyboardOrigin(): string {
   current.port = localDevelopment ? "5175" : "";
   current.pathname = "";
   return current.origin;
-}
-
-function readableAnswer(answer: string, item: VocabularyPracticeSession["currentItem"]) {
-  const content = item?.content;
-  if (item?.exerciseType !== "MATCHING" || !content || !("left" in content) || !("right" in content)) return answer;
-  return (answer ?? "").split("|").flatMap((pair) => {
-    const [leftId, rightId] = pair.split(":");
-    const left = content.left.find((option) => option.id === leftId);
-    const right = content.right.find((option) => option.id === rightId);
-    return left && right ? [`${left.label} ↔ ${right.label}`] : [];
-  }).join(" · ");
 }

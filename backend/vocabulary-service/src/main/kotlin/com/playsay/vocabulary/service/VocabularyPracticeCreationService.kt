@@ -52,6 +52,9 @@ class VocabularyPracticeCreationService(
             }
             return queryService.responseForActor(actorSubject, existing, queryService.practiceResponse(existing))
         }
+        if (requiredDelivery == PracticeDelivery.SELF && resolvedPlan.payload.owners.all { it.items.isEmpty() }) {
+            throw ResponseStatusException(HttpStatus.CONFLICT, "There are no words to practise with these settings.")
+        }
         val effectiveRequest = planRequest.copy(
             planId = resolvedPlan.entity.id,
             planRevision = resolvedPlan.entity.revision,

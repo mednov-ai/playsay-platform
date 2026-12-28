@@ -74,7 +74,7 @@ class VocabularySelectionResolver(
     ): Boolean = when (source) {
         VocabularySelectionSource.RECENT -> entry.updatedAt >= now.minus(criteria.recentDays.toLong(), ChronoUnit.DAYS) ||
             entry.occurrences.any { it.createdAt >= now.minus(criteria.recentDays.toLong(), ChronoUnit.DAYS) }
-        VocabularySelectionSource.DUE -> states.filter(VocabularySkillStateEntity::skillAvailable).any { !it.dueAt.isAfter(now) }
+        VocabularySelectionSource.DUE -> isVocabularyEntryDue(states, now)
         VocabularySelectionSource.FORGOTTEN -> states.any {
             it.reviewReason == MemoryReviewReason.LAPSED.name || it.lastRating == com.playsay.vocabulary.dto.PracticeRating.AGAIN
         }

@@ -28,6 +28,7 @@ import com.playsay.vocabulary.dto.VocabularyPracticeResponse
 import com.playsay.vocabulary.dto.VocabularyPracticeSessionSummaryResponse
 import com.playsay.vocabulary.dto.VocabularyPracticeSettingsRequest
 import com.playsay.vocabulary.dto.VocabularyPracticeStatusRequest
+import com.playsay.vocabulary.dto.VocabularyPracticeSummaryResponse
 import com.playsay.vocabulary.dto.VocabularySkill
 import com.playsay.vocabulary.dto.VocabularySkillStateResponse
 import com.playsay.vocabulary.dto.VocabularyHomeworkPreparationRequest
@@ -69,6 +70,7 @@ import org.springframework.web.server.ResponseStatusException
 class VocabularyPracticeService(
     private val planService: VocabularyPracticePlanService,
     private val queryService: VocabularyPracticeQueryService,
+    private val dictionary: VocabularyDictionaryQueryService,
     private val creationService: VocabularyPracticeCreationService,
     private val selfPracticeService: VocabularySelfPracticeService,
     private val statusService: VocabularyPracticeStatusService,
@@ -76,6 +78,7 @@ class VocabularyPracticeService(
     private val keyboardService: VocabularyKeyboardPracticeService,
     private val homeworkService: VocabularyHomeworkPracticeService,
     private val recipeService: VocabularySelectionRecipeService,
+    private val summaryService: VocabularyPracticeSummaryService,
 ) {
     @Transactional
     fun dashboard(
@@ -83,11 +86,11 @@ class VocabularyPracticeService(
         ownerSubject: String?,
         lessonId: UUID?,
         query: String?,
-    ): VocabularyDashboardResponse = queryService.dashboard(actorSubject, ownerSubject, lessonId, query)
+    ): VocabularyDashboardResponse = dictionary.dashboard(actorSubject, ownerSubject, lessonId, query)
 
     @Transactional(readOnly = true)
     fun learners(actorSubject: String, query: String?): List<VocabularyLearnerSummaryResponse> =
-        queryService.learners(actorSubject, query)
+        dictionary.learners(actorSubject, query)
 
     @Transactional
     fun preview(actorSubject: String, request: VocabularyPracticeSettingsRequest): VocabularyPracticePreviewResponse {
@@ -173,6 +176,10 @@ class VocabularyPracticeService(
     fun session(actorSubject: String, sessionId: UUID): VocabularyPracticeSessionSummaryResponse =
         queryService.session(actorSubject, sessionId)
 
+    @Transactional(readOnly = true)
+    fun summary(actorSubject: String, sessionId: UUID): VocabularyPracticeSummaryResponse =
+        summaryService.summary(actorSubject, sessionId)
+
     @Transactional
     fun history(
         actorSubject: String,
@@ -216,6 +223,6 @@ class VocabularyPracticeService(
         keyboardService.recordKeyResult(sessionId, request)
 
     @Transactional
-    fun legacyPractice(actorSubject: String, limit: Int) = queryService.legacyPractice(actorSubject, limit)
+    fun legacyPractice(actorSubject: String, limit: Int) = dictionary.legacyPractice(actorSubject, limit)
 
 }

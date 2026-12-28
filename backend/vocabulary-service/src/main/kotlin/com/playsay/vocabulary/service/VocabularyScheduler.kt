@@ -74,6 +74,10 @@ internal data class VocabularySelectionCandidate(
     val priority: Int = 0,
 )
 
+/**
+ * Fills a practice from three groups: due words, new words and, only when slots remain, words whose
+ * review is still ahead. New words keep reserved slots so that a backlog can never lock them out.
+ */
 internal fun selectPracticeEntryIds(
     candidates: List<VocabularySelectionCandidate>,
     wordLimit: Int,
@@ -86,31 +90,43 @@ internal fun selectPracticeEntryIds(
     val excluded = excludedEntryIds.toSet()
     val pinnedOrder = pinnedEntryIds.withIndex().associate { it.value to it.index }
     val eligible = candidates.filterNot { it.id in excluded }
-    val pinned = eligible.filter { it.id in pinnedOrder }.sortedBy { pinnedOrder[it.id] }
-    var newCount = pinned.count { it.stage == LearningStage.NEW }
-    val selected = pinned.toMutableList()
-    val selectedIds = selected.mapTo(mutableSetOf()) { it.id }
-    eligible
-        .asSequence()
-        .filterNot { it.id in selectedIds }
+    val pinned = eligible.filter { it.id in pinnedOrder }.sortedBy { pinnedOrder[it.id] }.take(limit)
+    val (fresh, known) = eligible
+        .filterNot { it.id in pinnedOrder }
         .sortedWith(
-            compareBy<VocabularySelectionCandidate>(
-                { it.priority },
-                { it.dueAt.isAfter(now) },
-                { it.dueAt },
-            ).thenByDescending { it.updatedAt }.thenBy { it.id },
+            compareBy<VocabularySelectionCandidate>({ it.priority }, { it.dueAt })
+                .thenByDescending { it.updatedAt }
+                .thenBy { it.id },
         )
-        .forEach { candidate ->
-            if (selected.size >= limit) return@forEach
-            val isNew = candidate.stage == LearningStage.NEW
-            if (isNew && newCount >= maxNewItems.coerceIn(0, limit)) return@forEach
-            selected += candidate
-            selectedIds += candidate.id
-            if (isNew) newCount += 1
-        }
-    return selected.take(limit).map { it.id }
+        .partition { it.stage == LearningStage.NEW }
+    val (due, later) = known.partition { !it.dueAt.isAfter(now) }
+    val slots = limit - pinned.size
+    val newAllowance = (maxNewItems.coerceIn(0, limit) - pinned.count { it.stage == LearningStage.NEW }).coerceAtLeast(0)
+    val freshTaken = fresh.take(minOf(newAllowance, maxOf(slots - due.size, slots / 2)))
+    val dueTaken = due.take(slots - freshTaken.size)
+    val laterTaken = later.take(slots - freshTaken.size - dueTaken.size)
+    return (pinned + dueTaken + freshTaken + laterTaken).map(VocabularySelectionCandidate::id)
 }
 
-internal fun vocabularyEntryDueAt(entry: VocabularyEntryEntity, states: List<VocabularySkillStateEntity>): Instant =
-    states.filter(VocabularySkillStateEntity::skillAvailable)
-        .minOfOrNull(VocabularySkillStateEntity::dueAt) ?: entry.createdAt
+/** Skills the learner has already answered and whose review time has come, most overdue first. */
+internal fun dueVocabularySkills(
+    states: List<VocabularySkillStateEntity>,
+    now: Instant,
+    focus: Set<VocabularySkill> = emptySet(),
+): List<VocabularySkill> = introducedStates(states, focus)
+    .filter { !it.dueAt.isAfter(now) }
+    .sortedWith(compareBy({ it.dueAt }, { it.skill }))
+    .map(VocabularySkillStateEntity::skill)
+
+internal fun isVocabularyEntryDue(states: List<VocabularySkillStateEntity>, now: Instant): Boolean =
+    dueVocabularySkills(states, now).isNotEmpty()
+
+/** A skill that was never practised has nothing to review, so it does not affect the due date. */
+internal fun vocabularyEntryDueAt(
+    entry: VocabularyEntryEntity,
+    states: List<VocabularySkillStateEntity>,
+    focus: Set<VocabularySkill> = emptySet(),
+): Instant = introducedStates(states, focus).minOfOrNull(VocabularySkillStateEntity::dueAt) ?: entry.createdAt
+
+private fun introducedStates(states: List<VocabularySkillStateEntity>, focus: Set<VocabularySkill>) =
+    states.filter { it.skillAvailable && it.lastPracticedAt != null && (focus.isEmpty() || it.skill in focus) }

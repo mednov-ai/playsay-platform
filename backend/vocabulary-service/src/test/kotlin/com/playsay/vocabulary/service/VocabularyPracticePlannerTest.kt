@@ -4,6 +4,7 @@ import com.playsay.vocabulary.dto.PracticeExerciseType
 import com.playsay.vocabulary.dto.PracticeMode
 import com.playsay.vocabulary.dto.PracticeSelectionReason
 import com.playsay.vocabulary.dto.VocabularyPracticeSettingsRequest
+import com.playsay.vocabulary.dto.VocabularySelectionCriteriaRequest
 import com.playsay.vocabulary.dto.VocabularySkill
 import com.playsay.vocabulary.entity.VocabularyEntryEntity
 import com.playsay.vocabulary.entity.VocabularySkillStateEntity
@@ -38,7 +39,7 @@ class VocabularyPracticePlannerTest {
     }
 
     @Test
-    fun `meaning choice falls back to input when four quality options are unavailable`() {
+    fun `meaning choice falls back to self rating when four quality options are unavailable`() {
         val learning = entry("hello", "привет")
         val state = VocabularySkillStateEntity(
             entryId = learning.id,
@@ -59,11 +60,12 @@ class VocabularyPracticePlannerTest {
         )
 
         assertFalse(plan.items.any { it.type == PracticeExerciseType.MEANING_CHOICE })
-        assertTrue(plan.items.any { it.entryId == learning.id && it.type == PracticeExerciseType.FORM_INPUT })
+        val learningItems = plan.items.filter { it.entryId == learning.id && it.affectsSchedule }
+        assertEquals(listOf(PracticeExerciseType.FLASHCARD, PracticeExerciseType.FORM_INPUT), learningItems.map { it.type })
     }
 
     @Test
-    fun `new words get accessible group matching and round interleaving`() {
+    fun `new words are introduced before group matching and interleaved questions`() {
         val entries = listOf(
             entry("one", "один"),
             entry("two", "два"),
@@ -79,10 +81,12 @@ class VocabularyPracticePlannerTest {
             now,
         )
 
-        val matching = plan.items.first()
+        val introductions = plan.items.takeWhile { it.type == PracticeExerciseType.FLASHCARD }
+        assertEquals(plan.selected.map { it.entryId }, introductions.map { it.entryId })
+        assertTrue(introductions.all { !it.affectsSchedule && it.content["presentation"] == true })
+        val matching = plan.items[introductions.size]
         assertEquals(PracticeExerciseType.MATCHING, matching.type)
         assertFalse(matching.affectsSchedule)
-        assertTrue(plan.items.filter { it.type == PracticeExerciseType.FLASHCARD }.all { it.affectsSchedule })
         val left = matching.content["left"] as List<*>
         val right = matching.content["right"] as List<*>
         assertTrue(left.size >= 2)
@@ -93,9 +97,10 @@ class VocabularyPracticePlannerTest {
         assertFalse(rightIds.all { id -> id.matches(Regex("r\\d+")) })
         val submittedOrder = matching.answer.split("|").map { pair -> pair.substringBefore(":") }
         assertEquals(submittedOrder.sorted(), submittedOrder)
-        val perWordAfterMatching = plan.items.drop(1).take(entries.size.coerceAtMost(3))
+        val perWordAfterMatching = plan.items.drop(introductions.size + 1)
+        assertEquals(3, perWordAfterMatching.size)
         assertEquals(perWordAfterMatching.mapNotNull { it.entryId }.distinct().size, perWordAfterMatching.size)
-        assertTrue(plan.selected.all { it.reason == PracticeSelectionReason.OVERDUE || it.reason == PracticeSelectionReason.DUE_TODAY })
+        assertTrue(plan.selected.all { it.reason == PracticeSelectionReason.NEW })
     }
 
     @Test
@@ -128,6 +133,86 @@ class VocabularyPracticePlannerTest {
 
         assertEquals(recent.id, plan.selected.single().entryId)
         assertEquals(PracticeSelectionReason.RECENT_LESSON, plan.selected.single().reason)
+    }
+
+    @Test
+    fun `every due skill gets an exercise that checks it in any mode`() {
+        val entries = dictionary()
+        val word = entries.first()
+        listOf(PracticeMode.QUICK, PracticeMode.BALANCED, PracticeMode.WRITING).forEach { mode ->
+            VocabularySkill.entries.forEach { due ->
+                val states = mapOf(word.id to practised(word, dueSkill = due))
+                val plan = plan(listOf(word) + entries.drop(1), states, VocabularyPracticeSettingsRequest(mode = mode, wordLimit = 1))
+
+                assertEquals(word.id, plan.selected.single().entryId)
+                assertTrue(plan.items.any { it.entryId == word.id && it.skill == due && it.affectsSchedule }, "$mode must practise $due")
+            }
+        }
+    }
+
+    @Test
+    fun `spelling focus gives a strict exercise for every known word`() {
+        val entries = dictionary()
+        val states = entries.associate { it.id to practised(it, dueSkill = null) }
+        val request = VocabularyPracticeSettingsRequest(
+            selection = VocabularySelectionCriteriaRequest(preferredSkills = setOf(VocabularySkill.SPELLING)),
+        )
+
+        val plan = plan(entries, states, request)
+
+        assertEquals(entries.size, plan.selected.size)
+        assertEquals(entries.map { it.id }.toSet(), plan.items.map { it.entryId }.toSet())
+        assertTrue(plan.items.all { it.skill == VocabularySkill.SPELLING && it.type == PracticeExerciseType.FORM_INPUT })
+    }
+
+    @Test
+    fun `words without content for the requested skill are not selected`() {
+        val entries = listOf(entry("cloud", "облако"), entry("storm", "буря"))
+        val request = VocabularyPracticeSettingsRequest(
+            selection = VocabularySelectionCriteriaRequest(preferredSkills = setOf(VocabularySkill.CONTEXT)),
+        )
+
+        val plan = plan(entries, entries.associate { it.id to practised(it, dueSkill = null) }, request)
+
+        assertTrue(plan.selected.isEmpty())
+        assertTrue(plan.items.isEmpty())
+        assertEquals(setOf("NO_EXERCISE"), plan.exclusions.values.toSet())
+    }
+
+    @Test
+    fun `meaning options never contain another valid translation or the same word`() {
+        val bank = entry("bank", "банк, берег")
+        val shore = entry("shore", "берег")
+        val otherBank = entry("bank", "скамья").apply { id = UUID.randomUUID() }
+        val others = listOf(entry("cat", "кот"), entry("dog", "собака"), entry("sun", "солнце"))
+        val entries = listOf(bank, shore, otherBank) + others
+
+        val choice = plan(entries, mapOf(bank.id to practised(bank, VocabularySkill.MEANING)), VocabularyPracticeSettingsRequest(wordLimit = 1))
+            .items.single { it.type == PracticeExerciseType.MEANING_CHOICE }
+
+        assertEquals(setOf("банк, берег", "кот", "собака", "солнце"), choice.options.toSet())
+    }
+
+    private fun plan(
+        entries: List<VocabularyEntryEntity>,
+        states: Map<UUID, List<VocabularySkillStateEntity>>,
+        request: VocabularyPracticeSettingsRequest,
+    ) = planner.planOwner("learner", entries, states, request, UUID.nameUUIDFromBytes("plan".toByteArray()), now)
+
+    private fun dictionary() = listOf("apple" to "яблоко", "bread" to "хлеб", "water" to "вода", "milk" to "молоко", "salt" to "соль")
+        .map { (source, translation) -> entry(source, translation).apply { example = "I like $source." } }
+
+    /** All skills are well known; only [dueSkill] waits for a review. */
+    private fun practised(entry: VocabularyEntryEntity, dueSkill: VocabularySkill?) = VocabularySkill.entries.map { skill ->
+        VocabularySkillStateEntity(
+            entryId = entry.id,
+            ownerSubject = entry.ownerSubject,
+            skill = skill,
+            intervalIndex = 2,
+            successStreak = 3,
+            lastPracticedAt = now.minusSeconds(864_000),
+            dueAt = if (skill == dueSkill) now.minusSeconds(60) else now.plusSeconds(864_000),
+        )
     }
 
     private fun entry(source: String, translation: String) = VocabularyEntryEntity(

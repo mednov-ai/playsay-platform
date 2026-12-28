@@ -49,15 +49,9 @@ class VocabularyLexicalIdentityService(
         val reusableExample = example.takeIf { catalogScope == LexicalCatalogScope.LEARNER }
         val reusableExampleTranslation = exampleTranslation.takeIf { catalogScope == LexicalCatalogScope.LEARNER }
         val now = Instant.now()
-        val sense = senses.findByCatalogScopeAndScopeKeyAndSourceLanguageAndTargetLanguageAndNormalizedLemmaAndNormalizedPartOfSpeechAndNormalizedMeaning(
-            catalogScope,
-            scopeKey,
-            key.sourceLanguage,
-            key.targetLanguage,
-            key.normalizedLemma,
-            key.normalizedPartOfSpeech,
-            key.normalizedMeaning,
-        ) ?: senses.save(
+        // The locked meaning makes concurrent requests for it take turns until this transaction ends:
+        // its next revision and the learner's entry are also looked up before they are created.
+        val sense = lockedSense(
             VocabularyLexicalSenseEntity(
                 catalogScope = catalogScope,
                 scopeKey = scopeKey,
@@ -92,6 +86,25 @@ class VocabularyLexicalIdentityService(
         )
         return ResolvedLexicalContent(sense, revision)
     }
+
+    private fun lockedSense(candidate: VocabularyLexicalSenseEntity): VocabularyLexicalSenseEntity {
+        val existing = find(candidate) ?: run {
+            senses.insertIfAbsent(candidate)
+            checkNotNull(find(candidate)) { "Lexical sense is missing after insert" }
+        }
+        return checkNotNull(senses.findLockedById(existing.id)) { "Lexical sense was removed" }
+    }
+
+    private fun find(sense: VocabularyLexicalSenseEntity): VocabularyLexicalSenseEntity? =
+        senses.findByCatalogScopeAndScopeKeyAndSourceLanguageAndTargetLanguageAndNormalizedLemmaAndNormalizedPartOfSpeechAndNormalizedMeaning(
+            sense.catalogScope,
+            sense.scopeKey,
+            sense.sourceLanguage,
+            sense.targetLanguage,
+            sense.normalizedLemma,
+            sense.normalizedPartOfSpeech,
+            sense.normalizedMeaning,
+        )
 }
 
 fun vocabularyCatalogIdentity(ownerSubject: String, configuredSchoolScopeKey: String?): VocabularyCatalogIdentity {

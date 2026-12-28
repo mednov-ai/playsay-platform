@@ -354,6 +354,18 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PracticeSession' }
+  /api/vocabulary/practice-sessions/{sessionId}/summary:
+    get:
+      summary: Words practised in a finished session, with the difficult ones marked
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Result of a completed or cancelled session
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PracticeSummary' }
+        '409': { description: The session still has unanswered exercises }
   /api/vocabulary/practice-sessions/{sessionId}/attempts:
     post:
       parameters:
@@ -742,6 +754,7 @@ components:
         dueCount: { type: integer }
         learningCount: { type: integer }
         masteredCount: { type: integer }
+        newCount: { type: integer, minimum: 0, description: Practicable words that were never answered; never included in dueCount }
         needsTranslationCount: { type: integer }
         difficultCount: { type: integer }
         lastPracticedAt: { type: [string, 'null'], format: date-time }
@@ -899,6 +912,11 @@ components:
         example: { type: [string, 'null'] }
         schemaVersion: { type: integer, minimum: 1, default: 1 }
         affectsSchedule: { type: boolean, default: true }
+        word:
+          description: Present only for an introduction card, where the answer is meant to be visible
+          oneOf:
+            - { $ref: '#/components/schemas/PracticeWord' }
+            - { type: 'null' }
         content:
           oneOf:
             - type: object
@@ -922,12 +940,58 @@ components:
       properties:
         id: { type: string }
         label: { type: string }
+    AnswerVerdict:
+      type: string
+      description: ALMOST means one typo in a sufficiently long word; the answer counts as correct with a HARD rating
+      enum: [CORRECT, ALMOST, INCORRECT]
+    PracticeWord:
+      type: object
+      required: [entryId, sourceText]
+      properties:
+        entryId: { type: string, format: uuid }
+        sourceText: { type: string }
+        translation: { type: [string, 'null'] }
+        partOfSpeech: { type: [string, 'null'] }
+        example: { type: [string, 'null'] }
+        exampleTranslation: { type: [string, 'null'] }
+        image:
+          oneOf:
+            - { $ref: '#/components/schemas/PracticeImage' }
+            - { type: 'null' }
+    PracticeImage:
+      type: object
+      required: [contentUrl, altText]
+      properties:
+        contentUrl: { type: string }
+        altText: { type: object, additionalProperties: { type: string } }
+    PracticeSummary:
+      type: object
+      required: [sessionId, correctCount, attemptCount, words]
+      properties:
+        sessionId: { type: string, format: uuid }
+        correctCount: { type: integer }
+        attemptCount: { type: integer }
+        accuracy: { type: [number, 'null'] }
+        nextReviewAt: { type: [string, 'null'], format: date-time }
+        words: { type: array, items: { $ref: '#/components/schemas/PracticeSummaryWord' } }
+    PracticeSummaryWord:
+      type: object
+      required: [entryId, sourceText, difficult]
+      properties:
+        entryId: { type: string, format: uuid }
+        sourceText: { type: string }
+        translation: { type: [string, 'null'] }
+        difficult: { type: boolean }
     PracticeReveal:
       type: object
       required: [itemId, expectedAnswer]
       properties:
         itemId: { type: string, format: uuid }
         expectedAnswer: { type: string }
+        word:
+          oneOf:
+            - { $ref: '#/components/schemas/PracticeWord' }
+            - { type: 'null' }
     PracticeSession:
       type: object
       required: [id, ownerSubject, status, revision, completedItems, totalItems, correctCount, attemptCount, helpRequested, updatedAt]
@@ -987,6 +1051,16 @@ components:
         correct: { type: boolean }
         expectedAnswer: { type: string }
         session: { $ref: '#/components/schemas/PracticeSession' }
+        verdict: { $ref: '#/components/schemas/AnswerVerdict' }
+        submittedAnswer: { type: [string, 'null'] }
+        word:
+          oneOf:
+            - { $ref: '#/components/schemas/PracticeWord' }
+            - { type: 'null' }
+        incorrectPairIds:
+          type: array
+          description: Left card ids of the wrongly connected pairs in a matching exercise
+          items: { type: string }
     KeySet:
       type: object
       required: [sessionId, title, entries, items, mode, layout, materializerVersion, materializerSeed, ngramSettings, targets]

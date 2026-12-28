@@ -91,6 +91,25 @@ class VocabularySelectionResolverTest {
         assertEquals("NOT_FOUND_OR_UNAUTHORIZED", result.exclusions[foreignId])
     }
 
+    @Test
+    fun `due source ignores words the learner has not started`() {
+        val untouched = entry("untouched", now)
+        val reviewed = entry("reviewed", now)
+        val states = mapOf(
+            untouched.id to listOf(state(untouched).apply { dueAt = now.minusSeconds(60) }),
+            reviewed.id to listOf(state(reviewed).apply { dueAt = now.minusSeconds(60); lastPracticedAt = now.minusSeconds(120) }),
+        )
+
+        val due = resolver.resolve(
+            listOf(untouched, reviewed),
+            states,
+            VocabularySelectionCriteriaRequest(sources = setOf(VocabularySelectionSource.DUE)),
+            now,
+        )
+
+        assertEquals(listOf(reviewed.id), due.eligibleEntries.map { it.id })
+    }
+
     private fun entry(word: String, updatedAt: Instant) = VocabularyEntryEntity(
         id = UUID.nameUUIDFromBytes(word.toByteArray()),
         ownerSubject = "learner",

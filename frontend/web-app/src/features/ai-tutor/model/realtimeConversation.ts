@@ -1,6 +1,7 @@
 import { connectAiTutorSession, fetchTutorLiveState, type TutorConnectResponse, type TurnEvaluation } from "../../../shared/api/aiTutor";
 import { ApiError } from "../../../shared/api/errors";
 import type { AvatarActivity } from "./avatarAnimation";
+import { createEnglishUtterance } from "../../../shared/audio/englishSpeech";
 
 export type RealtimeConversation = {
   close: () => void;
@@ -109,16 +110,10 @@ export async function connectRealtimeConversation(input: LiveConversationInput):
   };
   const repeat = (text: string, language: string, unavailable: () => void) => {
     if (replay || finishing || signal.aborted) return;
-    const synth = window.speechSynthesis;
-    const voices = synth?.getVoices().filter((voice) => voice.localService && /^en(?:-|$)/i.test(voice.lang)) ?? [];
-    const voice = voices.find((candidate) => candidate.lang.toLowerCase() === language.toLowerCase()) ?? voices[0];
-    if (!voice) { unavailable(); return; }
-    const utterance = new SpeechSynthesisUtterance(text);
+    const utterance = createEnglishUtterance(text, language);
+    if (!utterance) { unavailable(); return; }
     replay = utterance;
     microphone(false);
-    utterance.voice = voice;
-    utterance.lang = voice.lang;
-    utterance.rate = 0.85;
     const resume = () => {
       if (replay !== utterance) return;
       replay = undefined;
@@ -126,7 +121,7 @@ export async function connectRealtimeConversation(input: LiveConversationInput):
     };
     utterance.onend = resume;
     utterance.onerror = () => { if (replay === utterance) { resume(); unavailable(); } };
-    try { synth.speak(utterance); } catch { resume(); unavailable(); }
+    try { window.speechSynthesis.speak(utterance); } catch { resume(); unavailable(); }
   };
 
   async function negotiate(): Promise<RealtimeConversation> {

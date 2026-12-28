@@ -31,6 +31,7 @@ enum class VocabularyMediaGenerationState { PENDING, PROCESSING, COMPLETED, FAIL
 enum class VocabularyMediaSafetyState { PENDING, SAFE, BLOCKED, PROVIDER_REJECTED, UNKNOWN }
 enum class VocabularyMediaOverrideKind { DEFAULT, HIDE, APPROVED_ALTERNATIVE }
 enum class VocabularyMediaReviewAction { APPROVE, REJECT }
+enum class VocabularyAnswerVerdict { CORRECT, ALMOST, INCORRECT }
 enum class VocabularyEvidenceType { PRESENTATION, RETRIEVAL, SELF_RATING, HINT, CORRECTION, KEY_TARGET }
 enum class MemoryReviewReason { NEW, DUE, LAPSED, DIFFICULT, STABLE }
 enum class VocabularySelectionSource { RECENT, DUE, FORGOTTEN, DIFFICULT, NEW, FAVORITE, LESSON, COURSE, FULL_DICTIONARY, EXPLICIT }
@@ -237,6 +238,8 @@ data class VocabularyDashboardResponse(
     val difficultCount: Int,
     val lastPracticedAt: Instant?,
     val entries: List<VocabularyLearningEntryResponse>,
+    /** Practicable words the learner has not started yet; they are never part of [dueCount]. */
+    val newCount: Int = 0,
 )
 
 data class VocabularyLearnerSummaryResponse(
@@ -250,6 +253,8 @@ data class VocabularyLearnerSummaryResponse(
     val needsTranslationCount: Int,
     val difficultCount: Int,
     val lastPracticedAt: Instant?,
+    /** Practicable words the learner has not started yet; they are never part of [dueCount]. */
+    val newCount: Int = 0,
 )
 
 data class VocabularyPracticeOwnerOverrideRequest(
@@ -389,11 +394,42 @@ data class VocabularyPracticeItemResponse(
     val schemaVersion: Int = 1,
     val content: Map<String, Any?> = emptyMap(),
     val affectsSchedule: Boolean = true,
+    /** Present only for an introduction card, where the answer is meant to be visible. */
+    val word: VocabularyPracticeWordResponse? = null,
+)
+
+data class VocabularyPracticeWordResponse(
+    val entryId: UUID,
+    val sourceText: String,
+    val translation: String?,
+    val partOfSpeech: String?,
+    val example: String?,
+    val exampleTranslation: String?,
+    val image: VocabularyPracticeImageResponse?,
+)
+
+data class VocabularyPracticeImageResponse(val contentUrl: String, val altText: Map<String, String>)
+
+data class VocabularyPracticeSummaryResponse(
+    val sessionId: UUID,
+    val correctCount: Int,
+    val attemptCount: Int,
+    val accuracy: Double?,
+    val nextReviewAt: Instant?,
+    val words: List<VocabularyPracticeSummaryWordResponse>,
+)
+
+data class VocabularyPracticeSummaryWordResponse(
+    val entryId: UUID,
+    val sourceText: String,
+    val translation: String?,
+    val difficult: Boolean,
 )
 
 data class VocabularyPracticeRevealResponse(
     val itemId: UUID,
     val expectedAnswer: String,
+    val word: VocabularyPracticeWordResponse? = null,
 )
 
 data class VocabularyPracticeSessionSummaryResponse(
@@ -451,6 +487,11 @@ data class VocabularyAttemptResponse(
     val correct: Boolean,
     val expectedAnswer: String,
     val session: VocabularyPracticeSessionSummaryResponse,
+    val verdict: VocabularyAnswerVerdict,
+    val submittedAnswer: String?,
+    val word: VocabularyPracticeWordResponse?,
+    /** Left card ids of the wrongly connected pairs in a matching exercise. */
+    val incorrectPairIds: List<String> = emptyList(),
 )
 
 data class VocabularyPracticeStatusRequest(val status: PracticeStatus)

@@ -567,7 +567,7 @@ Complete the existing dictionary CRUD/group-partial-failure, recipes, all exerci
 
 - Matching feedback must show source/translation pairs, including retry after a lost final response; internal matching IDs are never learner-facing text.
 - A fresh Key login must retain vocabularySessionId and the allowlisted return context; the ordinary bundled set must not replace the requested vocabulary set after OIDC.
-- DUE list, dashboard due date and practice selection use the earliest due date among available skills, including SPELLING. Unavailable CONTEXT is excluded.
+- DUE list, dashboard due date and practice selection use the earliest due date among available skills that were already practised. Untouched skills and unavailable CONTEXT are excluded.
 - DEV runtime acceptance includes checking vocabulary restart count after image/Key use; observed OOMKilled at the former 512 MiB limit is tracked separately from application regressions.
 - Teacher RETURN creates a child snapshot with mistaken items, or the entire frozen set if all were correct; verify both learners finish and the teacher accepts the new snapshots, while repeated RETURN and late old callbacks preserve the current generation.
 
@@ -577,3 +577,18 @@ Complete the existing dictionary CRUD/group-partial-failure, recipes, all exerci
 - Deleting a recipe referenced by an immutable plan archives it: repeated DELETE succeeds, it disappears from future selection and prior plans/history stay unchanged.
 
 Final delivered build identities, acceptance results and cleanup: [DEV recovery evidence](evidence/2026-09-19-vocabulary-practice-recovery.md).
+
+## 11. Vocabulary practice core regression
+
+Track under OpenSpec `hotfix-vocabulary-practice-core`. Use one learner with accumulated progress and one without.
+
+| ID | Action | Required result |
+|---|---|---|
+| VC-01 | Finish all due words, then reopen Vocabulary as learner and teacher | Due count is zero for both; new words are a separate number. |
+| VC-02 | Start practice with a backlog and new words | Both kinds are present; every new word is shown before it is asked. |
+| VC-03 | Type a word without its article, with one typo, and as another known word | Correct, almost correct, incorrect. |
+| VC-04 | Fail one exercise three times in self practice | The session can finish; the word is listed as difficult. |
+| VC-05 | Finish a practice, reload it, repeat difficult words | The result is unchanged; only those words are practised. |
+| VC-06 | Listen to a word on desktop and on a phone, also without an English voice | Sound or an explanation; practice continues. |
+| VC-07 | Reach an 80% mastery target in new homework; open an older one | New homework completes by its own answers; the older one keeps its conditions. |
+| VC-08 | Practise with the keyboard only | One Enter checks, a separate Enter continues. |

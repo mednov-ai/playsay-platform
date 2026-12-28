@@ -82,12 +82,12 @@ class VocabularyPracticeResponseMapper(
         states: List<VocabularySkillStateEntity>,
         stage: LearningStage,
         dueAt: Instant,
-        now: Instant,
+        due: Boolean,
     ) = VocabularyLearningEntryResponse(
         entry = entry.toResponse(),
         stage = stage,
         dueAt = dueAt,
-        overdue = !entry.practicePaused && !entry.translation.isNullOrBlank() && !dueAt.isAfter(now),
+        overdue = !entry.practicePaused && !entry.translation.isNullOrBlank() && due,
         skills = states.sortedBy { it.skill.ordinal }.map(::skillState),
     )
 

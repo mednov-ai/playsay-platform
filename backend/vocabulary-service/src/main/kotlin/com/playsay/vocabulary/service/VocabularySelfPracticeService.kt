@@ -23,6 +23,7 @@ class VocabularySelfPracticeService(
     private val sessions: VocabularyPracticeSessionRepo,
     private val items: VocabularyPracticeItemRepo,
     private val queryService: VocabularyPracticeQueryService,
+    private val dictionary: VocabularyDictionaryQueryService,
     private val creationService: VocabularyPracticeCreationService,
 ) {
     fun selfPractice(actorSubject: String, request: VocabularyPracticeSettingsRequest): VocabularyPracticeResponse {
@@ -56,8 +57,8 @@ class VocabularySelfPracticeService(
         if (practice.delivery == PracticeDelivery.SELF) return actorResponse(actorSubject, practice)
         if (practice.delivery != PracticeDelivery.HOMEWORK) return null
         val ownerEntries = entries.findAllByOwnerSubjectAndStatusOrderByUpdatedAtDesc(actorSubject, EntryStatus.ACTIVE)
-        val statesByEntry = queryService.ensureStates(ownerEntries).groupBy(VocabularySkillStateEntity::entryId)
-        val todayEntryIds = queryService.selectEntries(ownerEntries, statesByEntry, request)
+        val statesByEntry = dictionary.ensureStates(ownerEntries).groupBy(VocabularySkillStateEntity::entryId)
+        val todayEntryIds = dictionary.selectEntries(ownerEntries, statesByEntry, request)
             .mapTo(mutableSetOf(), VocabularyEntryEntity::id)
         val homeworkEntryIds = items.findAllBySessionIdOrderByPositionAsc(sessionId)
             .mapNotNullTo(mutableSetOf(), VocabularyPracticeItemEntity::entryId)

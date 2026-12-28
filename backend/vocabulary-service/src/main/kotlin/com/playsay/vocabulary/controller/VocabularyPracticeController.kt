@@ -122,6 +122,12 @@ class VocabularyPracticeController(
         @PathVariable sessionId: UUID,
     ) = practice.session(auth.token.requireSubject(), sessionId)
 
+    @GetMapping("/practice-sessions/{sessionId}/summary")
+    fun summary(
+        auth: JwtAuthenticationToken,
+        @PathVariable sessionId: UUID,
+    ) = practice.summary(auth.token.requireSubject(), sessionId)
+
     @PostMapping("/practice-sessions/{sessionId}/attempts")
     @ResponseStatus(HttpStatus.CREATED)
     fun attempt(

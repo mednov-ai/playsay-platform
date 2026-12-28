@@ -16,6 +16,7 @@ import com.playsay.vocabulary.dto.VocabularyMediaReviewEventResponse
 import com.playsay.vocabulary.dto.VocabularyMediaReviewRequest
 import com.playsay.vocabulary.dto.VocabularyMediaSafetyState
 import com.playsay.vocabulary.dto.VocabularyMediaViewResponse
+import com.playsay.vocabulary.dto.VocabularyPracticeImageResponse
 import com.playsay.vocabulary.entity.VocabularyEntryEntity
 import com.playsay.vocabulary.entity.VocabularyMediaAssetEntity
 import com.playsay.vocabulary.entity.VocabularyMediaGenerationRequestEntity
@@ -238,6 +239,23 @@ class VocabularyMediaService(
         val senseId = entry.lexicalSenseId ?: return
         val approved = assets.findFirstBySenseIdAndStateOrderByApprovedAtDesc(senseId, VocabularyMediaAssetState.APPROVED) ?: return
         snapshotRefs.save(VocabularyMediaSnapshotReferenceEntity(practiceItemId = practiceItemId, assetId = approved.id))
+    }
+
+    /** The picture frozen for this exercise, honouring the learner's own choice. Never starts a generation. */
+    @Transactional(readOnly = true)
+    fun practiceImage(entryId: UUID, practiceItemId: UUID): VocabularyPracticeImageResponse? {
+        val entry = entries.findById(entryId).orElse(null) ?: return null
+        val senseId = entry.lexicalSenseId ?: return null
+        val asset = when (entry.mediaOverrideKind) {
+            VocabularyMediaOverrideKind.HIDE.name -> null
+            VocabularyMediaOverrideKind.APPROVED_ALTERNATIVE.name -> entry.mediaOverrideAssetId?.let { assets.findById(it).orElse(null) }
+            else -> snapshotRefs.findByPracticeItemId(practiceItemId)?.let { assets.findById(it.assetId).orElse(null) }
+                ?: assets.findFirstBySenseIdAndStateOrderByApprovedAtDesc(senseId, VocabularyMediaAssetState.APPROVED)
+        }
+        return asset
+            ?.takeIf { it.senseId == senseId && it.state in setOf(VocabularyMediaAssetState.APPROVED, VocabularyMediaAssetState.SUPERSEDED) }
+            ?.toResponse(entry.id)
+            ?.let { image -> image.contentUrl?.let { VocabularyPracticeImageResponse(it, image.altText) } }
     }
 
     @Scheduled(fixedDelayString = "\${playsay.vocabulary.media.generation-worker-ms:10000}")

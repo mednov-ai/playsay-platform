@@ -7,12 +7,15 @@ import com.playsay.vocabulary.dto.PracticeStatus
 import com.playsay.vocabulary.dto.SessionStatus
 import com.playsay.vocabulary.dto.VocabularyAttemptRequest
 import com.playsay.vocabulary.dto.VocabularyAttemptResponse
+import com.playsay.vocabulary.dto.VocabularyHomeworkCompletionPolicy
 import com.playsay.vocabulary.dto.VocabularyPracticeRevealResponse
 import com.playsay.vocabulary.dto.VocabularyPracticeSessionSummaryResponse
 import com.playsay.vocabulary.dto.VocabularyEvidenceType
 import com.playsay.vocabulary.entity.VocabularyPracticeAttemptEntity
+import com.playsay.vocabulary.entity.VocabularyPracticeEntity
 import com.playsay.vocabulary.entity.VocabularyPracticeItemEntity
 import com.playsay.vocabulary.entity.VocabularyPracticeSessionEntity
+import com.playsay.vocabulary.entity.isPresentation
 import com.playsay.vocabulary.repo.VocabularyPracticeAttemptRepo
 import com.playsay.vocabulary.repo.VocabularyPracticeItemRepo
 import com.playsay.vocabulary.repo.VocabularyPracticeRepo
@@ -30,7 +33,7 @@ class VocabularyPracticeAttemptService(
     private val sessions: VocabularyPracticeSessionRepo,
     private val items: VocabularyPracticeItemRepo,
     private val attempts: VocabularyPracticeAttemptRepo,
-    private val grading: VocabularySessionGradingService,
+    private val answers: VocabularyAnswerReviewService,
     private val learningEvidence: VocabularyLearningEvidenceService,
     private val queryService: VocabularyPracticeQueryService,
     private val outcome: VocabularyPracticeOutcomeService,
@@ -39,17 +42,17 @@ class VocabularyPracticeAttemptService(
         val session = sessionEntityForUpdate(sessionId)
         if (actorSubject != session.ownerSubject) throw ResponseStatusException(HttpStatus.FORBIDDEN)
         existingAttemptResponse(session, request)?.let { return it }
-        requireOpenSession(actorSubject, session)
+        val practice = requireOpenPractice(actorSubject, session)
         val item = requireCurrentItem(session, request)
         val now = Instant.now()
         val result = recordAttempt(session, item, request, now)
         recordLearningEvidence(session, item, result, request, now)
-        updateSessionAfterAttempt(session, result.correct, now)
-        updateItemAfterAttempt(session, item, result.rating, now)
+        updateSessionAfterAttempt(session, item, result.correct, now)
+        updateItemAfterAttempt(session, item, result.rating, closesAfterRepeatedFailure(practice, item), now)
         finishSession(session, now)
         val response = queryService.sessionResponse(session)
         outcome.publishAttempt(actorSubject, session, now)
-        return VocabularyAttemptResponse(result.attempt.id, result.rating, result.correct, item.answer, response)
+        return answers.response(item, result.attempt, response)
     }
 
     private fun recordLearningEvidence(
@@ -60,10 +63,10 @@ class VocabularyPracticeAttemptService(
         now: Instant,
     ) {
         val entryId = item.entryId ?: return
-        val evidenceType = if (item.exerciseType == PracticeExerciseType.FLASHCARD) {
-            VocabularyEvidenceType.SELF_RATING
-        } else {
-            VocabularyEvidenceType.RETRIEVAL
+        val evidenceType = when {
+            item.isPresentation -> VocabularyEvidenceType.PRESENTATION
+            item.exerciseType == PracticeExerciseType.FLASHCARD -> VocabularyEvidenceType.SELF_RATING
+            else -> VocabularyEvidenceType.RETRIEVAL
         }
         learningEvidence.record(
             VocabularyEvidenceCommand(
@@ -82,6 +85,7 @@ class VocabularyPracticeAttemptService(
                 durationMs = request.durationMs,
                 scheduleCredit = result.scheduleCreditApplied,
                 occurredAt = now,
+                evaluatorVersion = answers.evaluatorVersion(item),
             ),
         )
         if (!result.correct) {
@@ -102,7 +106,7 @@ class VocabularyPracticeAttemptService(
         }
     }
 
-    private fun requireOpenSession(actorSubject: String, session: VocabularyPracticeSessionEntity) {
+    private fun requireOpenPractice(actorSubject: String, session: VocabularyPracticeSessionEntity): VocabularyPracticeEntity {
         if (actorSubject != session.ownerSubject) throw ResponseStatusException(HttpStatus.FORBIDDEN)
         val practice = practices.findById(session.practiceId).orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND) }
         if (practice.status == PracticeStatus.PAUSED) {
@@ -111,6 +115,7 @@ class VocabularyPracticeAttemptService(
         if (practice.status in attemptTerminalPracticeStatuses || session.status in attemptTerminalSessionStatuses) {
             throw ResponseStatusException(HttpStatus.CONFLICT, "Vocabulary practice is already complete.")
         }
+        return practice
     }
 
     private fun existingAttemptResponse(
@@ -123,14 +128,15 @@ class VocabularyPracticeAttemptService(
                     HttpStatus.CONFLICT,
                     "The previous vocabulary attempt is no longer available.",
                 )
-            VocabularyAttemptResponse(
-                existing.id,
-                existing.rating,
-                existing.correct,
-                item.answer,
-                queryService.sessionResponse(session),
-            )
+            answers.response(item, existing, queryService.sessionResponse(session))
         }
+
+    /** Mastery homework keeps an item open, because its target counts only words answered correctly. */
+    private fun closesAfterRepeatedFailure(practice: VocabularyPracticeEntity, item: VocabularyPracticeItemEntity): Boolean {
+        val requiresMastery = practice.delivery == PracticeDelivery.HOMEWORK &&
+            practice.completionPolicy == VocabularyHomeworkCompletionPolicy.MASTERY_TARGET
+        return item.schemaVersion >= TOLERANT_ITEM_SCHEMA && item.attemptCount + 1 >= MAX_ITEM_FAILURES && !requiresMastery
+    }
 
     private fun requireCurrentItem(
         session: VocabularyPracticeSessionEntity,
@@ -157,7 +163,7 @@ class VocabularyPracticeAttemptService(
         request: VocabularyAttemptRequest,
         now: Instant,
     ): RecordedAttempt {
-        val decision = grading.grade(item, request)
+        val decision = answers.grade(item, request)
         val scheduleCreditApplied = item.affectsSchedule &&
             item.entryId?.let { entryId -> !attempts.hasScheduleCredit(session.id, entryId, item.skill) } == true
         val entity = attempts.save(
@@ -179,9 +185,13 @@ class VocabularyPracticeAttemptService(
         return RecordedAttempt(entity, decision.rating, decision.correct, scheduleCreditApplied)
     }
 
-    private fun updateSessionAfterAttempt(session: VocabularyPracticeSessionEntity, correct: Boolean, now: Instant) {
+    private fun updateSessionAfterAttempt(
+        session: VocabularyPracticeSessionEntity,
+        item: VocabularyPracticeItemEntity,
+        correct: Boolean,
+        now: Instant,
+    ) {
         session.attemptSequence += 1
-        session.attemptCount += 1
         session.revision += 1
         session.updatedAt = now
         session.teacherHint = null
@@ -190,6 +200,8 @@ class VocabularyPracticeAttemptService(
         if (session.status in setOf(SessionStatus.NOT_STARTED, SessionStatus.PAUSED)) {
             session.status = SessionStatus.IN_PROGRESS
         }
+        if (item.isPresentation) return
+        session.attemptCount += 1
         if (correct) session.correctCount += 1
     }
 
@@ -197,11 +209,12 @@ class VocabularyPracticeAttemptService(
         session: VocabularyPracticeSessionEntity,
         item: VocabularyPracticeItemEntity,
         rating: PracticeRating,
+        closeOnFailure: Boolean,
         now: Instant,
     ) {
         item.attemptCount += 1
         item.updatedAt = now
-        if (rating == PracticeRating.AGAIN) {
+        if (rating == PracticeRating.AGAIN && !closeOnFailure) {
             val otherPendingCount = items.findAllBySessionIdOrderByPositionAsc(session.id)
                 .count { candidate -> candidate.id != item.id && candidate.completedAt == null }
             item.retryAfterSequence = session.attemptSequence + otherPendingCount.coerceIn(0, 3)
@@ -252,7 +265,7 @@ class VocabularyPracticeAttemptService(
                 ),
             )
         }
-        return VocabularyPracticeRevealResponse(item.id, item.answer)
+        return answers.reveal(item)
     }
 
     fun giveHint(actorSubject: String, sessionId: UUID): VocabularyPracticeSessionSummaryResponse {
@@ -318,6 +331,8 @@ private data class RecordedAttempt(
     val correct: Boolean,
     val scheduleCreditApplied: Boolean,
 )
+
+private const val MAX_ITEM_FAILURES = 3
 
 private val attemptTerminalPracticeStatuses = setOf(
     PracticeStatus.COMPLETED,

@@ -17,6 +17,9 @@ import type {
   PracticeSession as GeneratedPracticeSession,
   PracticeSettings as GeneratedPracticeSettings,
   PracticeStatus as GeneratedPracticeStatus,
+  PracticeReveal as GeneratedPracticeReveal,
+  PracticeSummary as GeneratedPracticeSummary,
+  PracticeWord as GeneratedPracticeWord,
   Rating as GeneratedRating,
   SessionStatus as GeneratedSessionStatus,
   Skill as GeneratedSkill,
@@ -60,6 +63,8 @@ export type VocabularyDashboard = GeneratedVocabularyDashboard;
 export type VocabularyLearnerSummary = GeneratedLearnerSummary;
 
 export type VocabularyPracticeItem = GeneratedPracticeItem;
+export type VocabularyPracticeWord = GeneratedPracticeWord;
+export type VocabularyPracticeSummary = GeneratedPracticeSummary;
 export type VocabularyPracticeSession = GeneratedPracticeSession;
 export type VocabularyPractice = GeneratedPractice;
 export type VocabularyPracticeSettings = GeneratedPracticeSettings;
@@ -235,11 +240,15 @@ export function fetchVocabularyPracticeHistory(ownerSubject?: string, lessonId?:
   return apiJson(`/api/vocabulary/practice-sessions${suffix}`, { method: "GET", signal }, authConfig);
 }
 
+export function fetchVocabularyPracticeSummary(sessionId: string, signal?: AbortSignal): Promise<VocabularyPracticeSummary> {
+  return apiJson(`/api/vocabulary/practice-sessions/${sessionId}/summary`, { method: "GET", signal }, authConfig);
+}
+
 export function recordVocabularyAttempt(sessionId: string, input: VocabularyAttemptInput): Promise<VocabularyAttemptResult> {
   return apiJson(`/api/vocabulary/practice-sessions/${sessionId}/attempts`, { method: "POST", body: JSON.stringify(input) }, authConfig, 201);
 }
 
-export function revealVocabularyPracticeItem(sessionId: string, itemId: string): Promise<{ itemId: string; expectedAnswer: string }> {
+export function revealVocabularyPracticeItem(sessionId: string, itemId: string): Promise<GeneratedPracticeReveal> {
   return apiJson(`/api/vocabulary/practice-sessions/${sessionId}/items/${itemId}/reveal`, { method: "POST" }, authConfig);
 }
 

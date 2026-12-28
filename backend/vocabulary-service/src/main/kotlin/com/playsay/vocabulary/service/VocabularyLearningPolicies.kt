@@ -85,6 +85,69 @@ class AdaptiveVocabularySchedulingPolicy(
     }
 }
 
+/**
+ * Rewards only successes that were spaced out. An early success leaves the schedule untouched, and an
+ * early hard answer steps back, so the interval ladder cannot be climbed within one day.
+ */
+@Component
+class SpacedVocabularySchedulingPolicy(
+    private val difficultyPolicy: VocabularyDifficultyPolicy = RecoverableVocabularyDifficultyPolicy(),
+) : VocabularySchedulingPolicy {
+    override val version = SPACED_SCHEDULING_VERSION
+
+    override fun apply(state: VocabularySkillStateEntity, input: VocabularySchedulingInput, now: Instant) {
+        val early = state.lastPracticedAt != null && state.dueAt.isAfter(now)
+        state.lastPracticedAt = now
+        state.policyVersion = version
+        state.updatedAt = now
+        if (early && input.rating == PracticeRating.GOOD) return
+
+        val difficulty = difficultyPolicy.next(state.difficultyScore.toDouble(), input)
+        state.difficultyScore = BigDecimal.valueOf(difficulty).setScale(4, RoundingMode.HALF_UP)
+        state.lastRating = input.rating
+        when (input.rating) {
+            PracticeRating.AGAIN -> applyLapse(state, now)
+            PracticeRating.HARD -> applyHard(state, difficulty, early, now)
+            PracticeRating.GOOD -> applySuccess(state, difficulty, now)
+        }
+        state.stage = stageForInterval(state.intervalIndex)
+    }
+
+    private fun applyLapse(state: VocabularySkillStateEntity, now: Instant) {
+        state.intervalIndex = 0
+        state.successStreak = 0
+        state.lapseCount += 1
+        state.dueAt = now.plus(12, ChronoUnit.HOURS)
+        state.reviewReason = MemoryReviewReason.LAPSED.name
+    }
+
+    private fun applyHard(state: VocabularySkillStateEntity, difficulty: Double, early: Boolean, now: Instant) {
+        val soon = now.plus(if (difficulty >= 0.65) 18 else 36, ChronoUnit.HOURS)
+        if (early) state.intervalIndex = (state.intervalIndex - 1).coerceAtLeast(0)
+        state.successStreak = (state.successStreak + 1).coerceAtMost(2)
+        state.dueAt = if (early) minOf(state.dueAt, soon) else soon
+        state.reviewReason = MemoryReviewReason.DIFFICULT.name
+    }
+
+    private fun applySuccess(state: VocabularySkillStateEntity, difficulty: Double, now: Instant) {
+        if (state.successStreak > 0) state.intervalIndex = (state.intervalIndex + 1).coerceAtMost(intervalDays.lastIndex)
+        state.successStreak += 1
+        val hours = intervalDays[state.intervalIndex] * 24 * (1.0 - difficulty * MAX_DIFFICULTY_REDUCTION) - SAME_TIME_TOLERANCE_HOURS
+        state.dueAt = now.plus(hours.toLong(), ChronoUnit.HOURS)
+        state.reviewReason = if (difficulty >= 0.55) MemoryReviewReason.DIFFICULT.name else MemoryReviewReason.STABLE.name
+    }
+
+    private companion object {
+        val intervalDays = intArrayOf(1, 3, 7, 14, 30, 60)
+
+        /** Keeps the shortest possible way to mastery above 21 days even for the most difficult words. */
+        const val MAX_DIFFICULTY_REDUCTION = 0.15
+
+        /** Lets a learner practise a little earlier than the day before without losing the review. */
+        const val SAME_TIME_TOLERANCE_HOURS = 4
+    }
+}
+
 interface VocabularyDifficultyPolicy {
     val version: String
     fun next(previous: Double, input: VocabularySchedulingInput): Double
@@ -118,7 +181,7 @@ class VocabularySchedulingPolicyRegistry(
 ) {
     private val byVersion = policies.associateBy(VocabularySchedulingPolicy::version)
 
-    fun versionForNewEvidence(): String = if (features.adaptivePolicyEnabled) "adaptive-v1" else "legacy-v1"
+    fun versionForNewEvidence(): String = if (features.adaptivePolicyEnabled) SPACED_SCHEDULING_VERSION else "legacy-v1"
 
     fun require(version: String): VocabularySchedulingPolicy = byVersion[version]
         ?: error("Unsupported vocabulary scheduling policy: $version")
@@ -163,3 +226,5 @@ class ContentAwareExercisePlanningPolicy : VocabularyExercisePlanningPolicy {
         VocabularySkill.FORM, VocabularySkill.SPELLING -> entry.sourceText.isNotBlank()
     }
 }
+
+private const val SPACED_SCHEDULING_VERSION = "adaptive-v2"

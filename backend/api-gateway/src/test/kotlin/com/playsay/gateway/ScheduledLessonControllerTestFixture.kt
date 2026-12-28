@@ -2,6 +2,7 @@ package com.playsay.gateway
 import com.playsay.gateway.client.LessonReminderEmailClient
 import com.playsay.gateway.client.RegistrationGateway
 import com.playsay.gateway.client.LessonReminderEmailCommand
+import com.playsay.contract.registration.model.InternalUserIdentityResponse
 
 import com.playsay.contract.registration.model.ManagedStudentInviteLookupResponse
 import com.playsay.contract.registration.model.ManagedStudentInviteRequest
@@ -9,6 +10,8 @@ import com.playsay.contract.registration.model.ManagedStudentInviteResponse
 import com.playsay.contract.registration.model.ManagedStudentResponse
 import com.playsay.gateway.controller.*
 import com.playsay.gateway.dto.*
+import com.playsay.gateway.error.ProjectResponseException
+import com.playsay.gateway.utils.MetaData
 import com.playsay.gateway.entity.AppUserEntity
 import com.playsay.gateway.entity.StudentProfileEntity
 import com.playsay.gateway.entity.TeacherDelegationEntity
@@ -268,6 +271,19 @@ internal object RecordingScheduledLessonRegistrationGateway : RegistrationGatewa
     var lookupResponse: ManagedStudentInviteLookupResponse? = null
     val deletedLessonGuests = mutableListOf<String>()
     var failLessonGuestDelete = false
+    val lessonIdentities = mutableMapOf<String, LessonIdentityResolveResponse>()
+    var failLessonIdentityLookup = false
+    var failLessonAssertion = false
+
+    override fun resolveLessonIdentity(email: String): LessonIdentityResolveResponse? {
+        check(!failLessonIdentityLookup) { "identity lookup failed for $email" }
+        return lessonIdentities[email]
+    }
+
+    override fun findExactUser(identifier: String): InternalUserIdentityResponse? =
+        lessonIdentities.values.firstOrNull { it.subject == identifier }?.let {
+            InternalUserIdentityResponse(it.subject, it.email, it.email, it.displayName, it.roles, true)
+        }
 
     override fun deleteLessonGuest(subject: String) {
         check(!failLessonGuestDelete) { "guest realm unavailable" }
@@ -279,12 +295,19 @@ internal object RecordingScheduledLessonRegistrationGateway : RegistrationGatewa
 
     override fun revokeLessonGuest(subject: String) = Unit
 
-    override fun createLessonAuthAssertion(request: LessonAuthAssertionRequest) =
-        LessonAuthAssertionResponse("assertion-handle", Instant.now().plusSeconds(60))
+    override fun createLessonAuthAssertion(request: LessonAuthAssertionRequest): LessonAuthAssertionResponse {
+        if (failLessonAssertion) {
+            throw ProjectResponseException(HttpStatus.SERVICE_UNAVAILABLE, "unavailable", MetaData.ErrorCodes.REGISTRATION_SERVICE_UNAVAILABLE)
+        }
+        return LessonAuthAssertionResponse("assertion-handle", Instant.now().plusSeconds(60))
+    }
 
     fun reset() {
         deletedLessonGuests.clear()
         failLessonGuestDelete = false
+        lessonIdentities.clear()
+        failLessonIdentityLookup = false
+        failLessonAssertion = false
         invites.clear()
         lookups.clear()
         consumes.clear()

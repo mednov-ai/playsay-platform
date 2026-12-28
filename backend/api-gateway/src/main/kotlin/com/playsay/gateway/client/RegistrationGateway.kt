@@ -137,7 +137,7 @@ class HttpRegistrationGateway(
 
     override fun resetPassword(request: ResetPasswordRequest, clientAddress: String?): RegistrationResponse =
         postJson(
-            "/api/registration/reset-password",
+            resetPasswordPath,
             ContractResetPasswordRequest(request.email, request.code, request.newPassword),
             HttpStatus.OK,
             ContractRegistrationResponse::class.java,
@@ -271,6 +271,7 @@ class HttpRegistrationGateway(
         if (response.statusCode() != expectedStatus.value()) {
             logger.warn("registration-service request failed path={} status={}", path, response.statusCode())
             val status = runCatching { HttpStatus.valueOf(response.statusCode()) }.getOrNull()
+            if (path == resetPasswordPath && status == HttpStatus.BAD_REQUEST) passwordResetRejection(response.body())?.let { throw it }
             val errorCode = when {
                 path == "/api/internal/managed-students" && status == HttpStatus.CONFLICT ->
                     MetaData.ErrorCodes.MANAGED_STUDENT_IDENTITY_CONFLICT
@@ -339,6 +340,19 @@ class HttpRegistrationGateway(
         }
     }
 
+    /** Known reasons only: anything else from the service stays a generic invalid request. */
+    private fun passwordResetRejection(body: String): ProjectResponseException? {
+        val json = runCatching { objectMapper.readTree(body) }.getOrNull() ?: return null
+        val errorCode = json.path("errorCode").asText().takeIf { it in passwordResetErrorCodes } ?: return null
+        return ProjectResponseException(
+            status = HttpStatus.BAD_REQUEST,
+            message = errorCode,
+            errorCode = errorCode,
+            messageCode = errorCode,
+            violations = json.path("violations").map { it.asText() }.filter { it in passwordViolations },
+        )
+    }
+
     private fun registrationUnavailable(): ProjectResponseException =
         ProjectResponseException.localized(
             HttpStatus.SERVICE_UNAVAILABLE,
@@ -350,6 +364,20 @@ class HttpRegistrationGateway(
         const val xForwardedForHeader = "X-Forwarded-For"
         const val serviceTokenHeader = "X-PlaySay-Service-Token"
         val deleteMethod = "D" + "ELETE"
+        const val resetPasswordPath = "/api/registration/reset-password"
+        val passwordResetErrorCodes = setOf(
+            MetaData.ErrorCodes.RESET_CODE_USED,
+            MetaData.ErrorCodes.RESET_CODE_INVALID,
+            MetaData.ErrorCodes.PASSWORD_POLICY,
+        )
+        val passwordViolations = setOf(
+            "PASSWORD_TOO_SHORT",
+            "PASSWORD_TOO_LONG",
+            "PASSWORD_TOO_COMMON",
+            "PASSWORD_CONTAINS_EMAIL",
+            "PASSWORD_CONTAINS_NAME",
+            "PASSWORD_NEEDS_VARIETY",
+        )
     }
 }
 

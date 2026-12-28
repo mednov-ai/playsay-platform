@@ -9,6 +9,7 @@ import com.playsay.gateway.error.ProjectResponseException
 import com.playsay.gateway.utils.MetaData
 import com.playsay.gateway.repo.LessonAccessLinkRepo
 import com.playsay.gateway.repo.LessonEntryAttemptRepo
+import com.playsay.gateway.repo.schedule.LessonParticipantRepo
 import com.playsay.gateway.repo.schedule.LessonRepo
 import com.playsay.gateway.utils.requireSubject
 import java.security.SecureRandom
@@ -28,6 +29,7 @@ class LessonAccessLinkService(
     private val linkRepo: LessonAccessLinkRepo,
     private val attemptRepo: LessonEntryAttemptRepo,
     private val lessonRepo: LessonRepo,
+    private val participantRepo: LessonParticipantRepo,
     private val authorizationService: ScheduledLessonAuthorizationService,
     private val tokenService: LessonAccessTokenService,
     private val originPolicy: LessonAccessOriginPolicy,
@@ -160,6 +162,7 @@ class LessonAccessLinkService(
             opensAt = opensAt.takeIf { waiting },
             retryAfterSeconds = opensAt?.epochSecond?.minus(now.epochSecond)?.coerceAtLeast(1)?.takeIf { waiting },
             guestAccess = lesson.guestEntryOpen(),
+            emailCodeAvailable = participantRepo.findRosterByLessonId(lessonId).isNotEmpty(),
         )
     }
 

@@ -6,6 +6,7 @@ import com.playsay.gateway.entity.LessonEntryAttemptEntity
 import com.playsay.gateway.error.ProjectResponseException
 import com.playsay.gateway.repo.LessonAccessLinkRepo
 import com.playsay.gateway.repo.LessonEntryAttemptRepo
+import com.playsay.gateway.repo.schedule.LessonParticipantRepo
 import com.playsay.gateway.repo.schedule.LessonRepo
 import java.time.Clock
 import java.time.Instant
@@ -98,6 +99,7 @@ class LessonAccessLinkServiceTest {
             linkRepo,
             attemptRepo,
             lessonRepo,
+            mock(LessonParticipantRepo::class.java),
             mock(ScheduledLessonAuthorizationService::class.java),
             tokenService,
             originPolicy,

@@ -185,13 +185,16 @@ export function storeTokens(tokens: TokenSet): void {
   window.sessionStorage.setItem(tokenStorageKey, JSON.stringify(tokens));
 }
 
-export async function startLogin(config = authConfig): Promise<void> {
+export async function startLogin(
+  config = authConfig,
+  options: { loginHint?: string; returnPath?: string } = {},
+): Promise<void> {
   // Explicit login supersedes old requests before PKCE or local room departure.
   invalidateCredentials();
   reportSessionRecovery("recovering");
   resetSilentRecovery();
   window.sessionStorage.removeItem(skipSilentLoginStorageKey);
-  const returnPath = currentLoginReturnPath();
+  const returnPath = options.returnPath === undefined ? currentLoginReturnPath() : safeReturnPath(options.returnPath);
   const redirectUri = getRedirectUri(config);
   const codeVerifier = createCodeVerifier();
   const generation = credentialGeneration;
@@ -211,6 +214,7 @@ export async function startLogin(config = authConfig): Promise<void> {
       codeChallenge,
       themeMode: readStoredThemeMode(),
       uiLocales: language,
+      loginHint: options.loginHint,
     }).toString(),
   );
 }
@@ -475,6 +479,7 @@ export function buildAuthorizeUrl(input: {
   themeMode?: string;
   uiLocales?: string;
   lessonAssertion?: string;
+  loginHint?: string;
 }): URL {
   const url = new URL(`${trimTrailingSlash(input.config.issuer)}/protocol/openid-connect/auth`);
   url.searchParams.set("client_id", input.config.clientId);
@@ -489,6 +494,9 @@ export function buildAuthorizeUrl(input: {
   }
   if (input.lessonAssertion) {
     url.searchParams.set("lesson_assertion", input.lessonAssertion);
+  }
+  if (input.loginHint) {
+    url.searchParams.set("login_hint", input.loginHint);
   }
   if (input.uiLocales) {
     url.searchParams.set("ui_locales", normalizeLanguage(input.uiLocales));

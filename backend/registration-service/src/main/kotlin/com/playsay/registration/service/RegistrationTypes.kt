@@ -41,6 +41,21 @@ internal enum class PasswordResetRequestOutcome {
     ACCOUNT_NOT_ACTIVE,
 }
 
+/** Why a reset was rejected: [errorCode] is public, the constant itself is only logged. */
+enum class PasswordResetRejection(val errorCode: String) {
+    CODE_USED("RESET_CODE_USED"),
+    CODE_INVALID("RESET_CODE_INVALID"),
+    CODE_EXPIRED("RESET_CODE_INVALID"),
+    ATTEMPTS_EXHAUSTED("RESET_CODE_INVALID"),
+    ACCOUNT_NOT_ACTIVE("RESET_CODE_INVALID"),
+    PASSWORD_POLICY("PASSWORD_POLICY"),
+}
+
+class PasswordResetRejectedException(
+    val rejection: PasswordResetRejection,
+    val violations: List<String> = emptyList(),
+) : RuntimeException(rejection.errorCode)
+
 data class KeycloakUserCreateCommand(
     val username: String,
     val email: String?,
@@ -123,6 +138,8 @@ interface KeycloakRegistrationClient {
     fun assignRealmRole(username: String, role: String)
 
     fun updatePassword(username: String, newPassword: String)
+
+    fun updatePasswordBySubject(subject: String, newPassword: String)
 
     fun passwordGrant(username: String, password: String, clientId: String): KeycloakTokenSet
 

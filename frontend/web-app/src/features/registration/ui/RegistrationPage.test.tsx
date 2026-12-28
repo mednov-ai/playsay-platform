@@ -66,6 +66,12 @@ vi.mock("../../../shared/i18n", () => ({
 vi.mock("../../../shared/i18n/ui/LanguageSwitcher", () => ({ LanguageSwitcher: () => null }));
 vi.mock("../../../shared/theme/ThemeToggle", () => ({ ThemeToggle: () => null }));
 
+const startLoginMock = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("../../../shared/api/playsay", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../shared/api/playsay")>()),
+  startLogin: startLoginMock,
+}));
+
 vi.mock("../../../app/AppProviders", () => ({
   useAppTheme: () => ({
     mode: "system",
@@ -81,6 +87,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  startLoginMock.mockClear();
 });
 
 describe("RegistrationPage password recovery", () => {
@@ -126,6 +133,87 @@ describe("RegistrationPage password recovery", () => {
 
     expect(screen.getByLabelText("Email")).toHaveAttribute("aria-describedby", "password-recovery-email-hint");
     expect(screen.getByText("Use the full email address from your profile.")).toBeVisible();
+  });
+});
+
+describe("RegistrationPage password reset outcome", () => {
+  function answer(status: number, body: unknown) {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(body), {
+      headers: { "Content-Type": "application/json" },
+      status,
+    }));
+  }
+
+  function submitReset(search = "?email=learner%40example.test") {
+    window.history.replaceState({}, "", `/reset-password${search}`);
+    render(<RegistrationPage route={{ kind: "reset-password" }} />);
+    fireEvent.change(screen.getByLabelText("registration.form.code"), { target: { value: "123456" } });
+    fireEvent.change(screen.getByLabelText("registration.form.newPassword"), { target: { value: "River2026!" } });
+    fireEvent.change(screen.getByLabelText("Repeat password"), { target: { value: "River2026!" } });
+    fireEvent.click(screen.getByRole("button", { name: "registration.actions.resetPassword" }));
+  }
+
+  it("replaces the form with sign-in for the same email", async () => {
+    answer(200, { status: "PASSWORD_RESET" });
+    submitReset();
+
+    expect(await screen.findByText("registration.resetDone.changed")).toBeVisible();
+    expect(screen.queryByLabelText("registration.form.code")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "registration.actions.signIn" }));
+    expect(startLoginMock).toHaveBeenCalledWith(undefined, { loginHint: "learner@example.test", returnPath: "/" });
+  });
+
+  it.each([
+    ["/l", "/l"],
+    [`${window.location.origin}/lesson-access/lesson-1`, "/lesson-access/lesson-1"],
+    ["https://evil.example/l", "/"],
+    ["//evil.example/l", "/"],
+  ])("returns from sign-in to %s only when it is allowed", async (returnTo, returnPath) => {
+    answer(200, { status: "PASSWORD_RESET" });
+    submitReset(`?email=learner%40example.test&returnTo=${encodeURIComponent(returnTo)}`);
+
+    fireEvent.click(await screen.findByRole("button", { name: "registration.actions.signIn" }));
+
+    expect(startLoginMock).toHaveBeenCalledWith(undefined, { loginHint: "learner@example.test", returnPath });
+  });
+
+  it("says that a used code has already changed the password", async () => {
+    answer(400, { errorCode: "RESET_CODE_USED" });
+    submitReset();
+
+    expect(await screen.findByText("registration.resetDone.alreadyChanged")).toBeVisible();
+    expect(screen.getByRole("button", { name: "registration.actions.signIn" })).toBeEnabled();
+    expect(screen.getByRole("link", { name: "registration.actions.requestNewCode" })).toHaveAttribute(
+      "href",
+      "/forgot-password?email=learner%40example.test",
+    );
+  });
+
+  it("keeps the email and offers a new code when the code is invalid", async () => {
+    answer(400, { errorCode: "RESET_CODE_INVALID" });
+    submitReset("?email=learner%40example.test&returnTo=%2Fl");
+
+    expect(await screen.findByText("registration.messages.resetCodeInvalid")).toBeVisible();
+    expect(screen.getByLabelText("Email")).toHaveValue("learner@example.test");
+    expect(screen.getByRole("link", { name: "registration.actions.requestNewCode" })).toHaveAttribute(
+      "href",
+      "/forgot-password?email=learner%40example.test&returnTo=%2Fl",
+    );
+  });
+
+  it("names the password rules the server found violated", async () => {
+    answer(400, { errorCode: "PASSWORD_POLICY", violations: ["PASSWORD_TOO_COMMON", "PASSWORD_UNKNOWN_RULE"] });
+    submitReset();
+
+    expect(await screen.findByText("registration.messages.resetPasswordPolicy Avoid obvious words and Honey School")).toBeVisible();
+    expect(screen.getByLabelText("registration.form.code")).toHaveValue("123456");
+  });
+
+  it("falls back to the general message for an unknown reason", async () => {
+    answer(400, { errorCode: "SOMETHING_NEW" });
+    submitReset();
+
+    expect(await screen.findByText("registration.messages.resetFailed")).toBeVisible();
   });
 });
 

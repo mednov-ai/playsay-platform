@@ -121,6 +121,10 @@ paths:
                 $ref: "#/components/schemas/RegistrationResponse"
         "400":
           description: Invalid or expired code, or invalid password.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasswordResetRejection"
   /api/internal/managed-students:
     post:
       tags: [Managed students]
@@ -420,6 +424,18 @@ components:
           type: string
           nullable: true
           maxLength: 1024
+    PasswordResetRejection:
+      type: object
+      required: [errorCode]
+      properties:
+        errorCode:
+          type: string
+          description: RESET_CODE_USED, RESET_CODE_INVALID or PASSWORD_POLICY; clients treat any other value as a generic failure.
+        violations:
+          type: array
+          description: Violated password rules, only for PASSWORD_POLICY.
+          items:
+            type: string
     ResetPasswordRequest:
       type: object
       required: [email, code, newPassword]

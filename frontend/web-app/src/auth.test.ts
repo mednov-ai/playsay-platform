@@ -104,6 +104,13 @@ describe("auth helpers", () => {
     expect(url.searchParams.get("prompt")).toBe("none");
   });
 
+  it("prefills the account when the caller knows it", () => {
+    const input = { config, redirectUri: "https://online.play-and-say.ru/auth/callback", state: "state-1", codeChallenge: "challenge-1" };
+
+    expect(buildAuthorizeUrl({ ...input, loginHint: "learner@example.test" }).searchParams.get("login_hint")).toBe("learner@example.test");
+    expect(buildAuthorizeUrl(input).searchParams.has("login_hint")).toBe(false);
+  });
+
   it("binds a lesson assertion to an ordinary PKCE authorization request", () => {
     const url = buildAuthorizeUrl({
       config,

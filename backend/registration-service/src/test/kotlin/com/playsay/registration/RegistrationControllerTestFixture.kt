@@ -370,6 +370,10 @@ internal object RecordingKeycloakRegistrationClient : KeycloakRegistrationClient
         updatedPasswords[username] = newPassword
     }
 
+    override fun updatePasswordBySubject(subject: String, newPassword: String) {
+        updatePassword(existingUsers.entries.single { it.value.subject == subject }.key, newPassword)
+    }
+
     override fun passwordGrant(username: String, password: String, clientId: String): KeycloakTokenSet {
         passwordGrantUsers += username
         return KeycloakTokenSet(

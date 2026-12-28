@@ -143,6 +143,10 @@ export const en = {
       notMe: "Not me",
       linkAccepted: "The lesson link was accepted. Now confirm who is joining with the account email code or teacher approval.",
       accountMismatch: "The current account is not assigned to this lesson. Switch accounts, or confirm the participant by email or through the teacher.",
+      accountMismatchNoEmail: "The current account is not assigned to this lesson. Switch accounts or ask the teacher to let you in.",
+      emailCodeInvalid: "The code is wrong or no longer valid. Check the code in the latest email or request a new one.",
+      resendCode: "Send a new code",
+      resendCodeIn: "You can request a new code in {{seconds}} s",
     },
     form: {
       email: "Email",
@@ -164,6 +168,7 @@ export const en = {
       checkEmailPage: "Go to confirmation",
       forgotPassword: "Forgot password?",
       sendResetCode: "Get code",
+      requestNewCode: "Get a new code",
       resetPassword: "Reset password",
       backToRegister: "Back to registration",
     },
@@ -206,7 +211,13 @@ export const en = {
       resetCodeSent: "If the account exists, a code has been sent to the email.",
       resetStartFailed: "Could not send the code. Check the email.",
       resetFailed: "Could not reset the password. Check the code and the new password.",
-      passwordReset: "Password changed. You can sign in now.",
+      resetCodeInvalid: "The code is wrong or no longer valid. Enter the code from the latest email or request a new one.",
+      resetPasswordPolicy: "The password was not accepted, and the code still works. Requirements:",
+    },
+    resetDone: {
+      title: "Password changed",
+      changed: "Now sign in with the new password. You no longer need the email code.",
+      alreadyChanged: "This code has already been used: the password was changed earlier. Sign in with the new password. If it does not work, request a new code.",
     },
     rateLimit: {
       title: "Too many attempts",

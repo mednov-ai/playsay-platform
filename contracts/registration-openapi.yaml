@@ -109,6 +109,10 @@ paths:
                 $ref: "#/components/schemas/RegistrationResponse"
         "400":
           description: Invalid code, expired code, or weak password.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasswordResetRejection"
   /api/internal/lesson-auth/identities/resolve:
     post:
       operationId: resolveLessonIdentity
@@ -372,6 +376,20 @@ components:
           type: string
           nullable: true
           maxLength: 1024
+    PasswordResetRejection:
+      type: object
+      required: [errorCode]
+      properties:
+        errorCode:
+          type: string
+          description: RESET_CODE_USED, RESET_CODE_INVALID or PASSWORD_POLICY; clients treat any other value as a generic failure.
+        message:
+          type: string
+        violations:
+          type: array
+          description: Violated password rules, only for PASSWORD_POLICY.
+          items:
+            type: string
     ResetPasswordRequest:
       type: object
       required:

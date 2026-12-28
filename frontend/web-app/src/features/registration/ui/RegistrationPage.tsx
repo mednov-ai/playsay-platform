@@ -8,6 +8,7 @@ import {
   isRegistrationContractError,
   isRegistrationRateLimitError,
   isRegistrationUnavailableError,
+  PasswordResetRejectedError,
   resendRegistrationRequest,
   resetPasswordRequest,
   startRegistrationRequest,
@@ -19,13 +20,14 @@ import { Button } from "../../../components/ui/button";
 import { ThemeToggle } from "../../../shared/theme/ThemeToggle";
 import { useAppTheme } from "../../../app/AppProviders";
 import type { RegistrationRoute } from "../../../app/routes";
-import { checkPassword, type PasswordCheck, type PasswordIssue } from "../model/passwordPolicy";
+import { checkPassword, passwordIssueFromReason, type PasswordCheck, type PasswordIssue } from "../model/passwordPolicy";
 import {
   validateStartRegistration,
   type RegistrationField,
   type RegistrationValidationError,
 } from "../model/registrationValidation";
 
+type ResetOutcome = "changed" | "alreadyChanged";
 type StartFormStatus = "idle" | "validating" | "submitting" | "succeeded" | "failed";
 
 const initialTouchedFields: Record<RegistrationField, boolean> = {
@@ -46,6 +48,7 @@ export function RegistrationPage({ route }: { route: RegistrationRoute }) {
   const [resetCode, setResetCode] = useState(params.get("code") ?? "");
   const [newPassword, setNewPassword] = useState("");
   const [newPasswordConfirm, setNewPasswordConfirm] = useState("");
+  const [resetOutcome, setResetOutcome] = useState<ResetOutcome | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [rateLimitDialogOpen, setRateLimitDialogOpen] = useState(false);
   const [startSuccessHref, setStartSuccessHref] = useState<string | null>(null);
@@ -216,12 +219,37 @@ export function RegistrationPage({ route }: { route: RegistrationRoute }) {
       setResetCode("");
       setNewPassword("");
       setNewPasswordConfirm("");
-      setMessage(t("registration.messages.passwordReset"));
+      setResetOutcome("changed");
     } catch (caught) {
-      handleRegistrationError(caught, t("registration.messages.resetFailed"));
+      if (caught instanceof PasswordResetRejectedError && caught.errorCode === "RESET_CODE_USED") {
+        setResetOutcome("alreadyChanged");
+        return;
+      }
+      handleRegistrationError(caught, resetFailureMessage(caught));
     } finally {
       setLoading(false);
     }
+  }
+
+  function resetFailureMessage(caught: unknown): string {
+    if (caught instanceof PasswordResetRejectedError && caught.errorCode === "RESET_CODE_INVALID") {
+      return t("registration.messages.resetCodeInvalid");
+    }
+    if (caught instanceof PasswordResetRejectedError && caught.errorCode === "PASSWORD_POLICY") {
+      const rules = caught.violations
+        .map(passwordIssueFromReason)
+        .flatMap((issue) => issue ? [t(`registration.password.${issue}`)] : []);
+      if (rules.length > 0) return `${t("registration.messages.resetPasswordPolicy")} ${rules.join("; ")}`;
+    }
+    return t("registration.messages.resetFailed");
+  }
+
+  // Signing in from here must not lead back to the form the person has just finished with.
+  function signIn() {
+    void startLogin(undefined, {
+      loginHint: email.trim() || undefined,
+      returnPath: sameOriginPath(initialReturnTo),
+    });
   }
 
   async function resend() {
@@ -249,6 +277,13 @@ export function RegistrationPage({ route }: { route: RegistrationRoute }) {
     setMessage(fallbackMessage);
   }
 
+  const newCodeParams = new URLSearchParams({
+    ...(email.trim() ? { email: email.trim() } : {}),
+    ...(initialReturnTo ? { returnTo: initialReturnTo } : {}),
+  }).toString();
+  const newCodeHref = `/forgot-password${newCodeParams ? `?${newCodeParams}` : ""}`;
+  const resetFinished = route.kind === "reset-password" && resetOutcome != null;
+
   return (
     <main className="min-h-screen bg-background text-foreground">
       <section className="mx-auto flex min-h-screen w-full max-w-4xl flex-col gap-6 px-5 py-6 sm:px-8">
@@ -257,7 +292,7 @@ export function RegistrationPage({ route }: { route: RegistrationRoute }) {
           <div className="flex flex-wrap items-center justify-end gap-2">
             <LanguageSwitcher disabled={loading} />
             <ThemeToggle mode={theme.mode} onModeChange={theme.setMode} resolvedTheme={theme.resolvedTheme} />
-            <Button onClick={() => void startLogin()} type="button" variant="outline">
+            <Button onClick={signIn} type="button" variant="outline">
               {t("auth.login")}
             </Button>
           </div>
@@ -267,7 +302,7 @@ export function RegistrationPage({ route }: { route: RegistrationRoute }) {
           <div className="rounded-[1.5rem] border border-border bg-background/85 p-5 shadow-sm sm:p-7">
             <div className="flex items-center gap-3 border-b border-border pb-5">
               <span className="grid h-11 w-11 place-items-center rounded-2xl bg-primary text-primary-foreground">
-                {route.kind === "confirm" ? (
+                {route.kind === "confirm" || resetFinished ? (
                   <CheckCircle2 className="h-5 w-5" />
                 ) : route.kind === "check-email" || route.kind === "forgot-password" ? (
                   <Mail className="h-5 w-5" />
@@ -278,8 +313,12 @@ export function RegistrationPage({ route }: { route: RegistrationRoute }) {
                 )}
               </span>
               <div>
-                <h1 className="text-2xl font-extrabold">{t(`registration.${route.kind}.title`)}</h1>
-                <p className="text-sm font-semibold text-muted-foreground">{t(`registration.${route.kind}.subtitle`)}</p>
+                <h1 className="text-2xl font-extrabold">
+                  {t(resetFinished ? "registration.resetDone.title" : `registration.${route.kind}.title`)}
+                </h1>
+                {resetFinished ? null : (
+                  <p className="text-sm font-semibold text-muted-foreground">{t(`registration.${route.kind}.subtitle`)}</p>
+                )}
               </div>
             </div>
 
@@ -381,7 +420,7 @@ export function RegistrationPage({ route }: { route: RegistrationRoute }) {
                     {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
                     {t("registration.actions.resend")}
                   </Button>
-                  <Button onClick={() => void startLogin()} type="button" variant="outline">
+                  <Button onClick={signIn} type="button" variant="outline">
                     {t("auth.login")}
                   </Button>
                 </div>
@@ -395,7 +434,7 @@ export function RegistrationPage({ route }: { route: RegistrationRoute }) {
                   continueLabel={t("registration.actions.openTrainer")}
                   continueUrl={confirmedContinueUrl}
                   loading={loading}
-                  onSignIn={() => void startLogin()}
+                  onSignIn={signIn}
                   signInLabel={confirmedContinueUrl ? t("registration.actions.signInOnline") : t("registration.actions.signIn")}
                 />
               </div>
@@ -441,7 +480,26 @@ export function RegistrationPage({ route }: { route: RegistrationRoute }) {
               </form>
             ) : null}
 
-            {route.kind === "reset-password" ? (
+            {resetFinished ? (
+              <div className="grid gap-4 pt-5">
+                <p className="text-sm font-semibold text-muted-foreground" role="status">
+                  {t(`registration.resetDone.${resetOutcome}`)}
+                </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button autoFocus onClick={signIn} type="button">
+                    <KeyRound className="h-4 w-4" />
+                    {t("registration.actions.signIn")}
+                  </Button>
+                  {resetOutcome === "alreadyChanged" ? (
+                    <a className="text-sm font-extrabold text-primary" href={newCodeHref}>
+                      {t("registration.actions.requestNewCode")}
+                    </a>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
+            {route.kind === "reset-password" && !resetFinished ? (
               <form
                 className="grid gap-4 pt-5"
                 onSubmit={(event) => {
@@ -485,10 +543,13 @@ export function RegistrationPage({ route }: { route: RegistrationRoute }) {
                     {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
                     {t("registration.actions.resetPassword")}
                   </Button>
-                  <Button onClick={() => void startLogin()} type="button" variant="outline">
+                  <Button onClick={signIn} type="button" variant="outline">
                     {t("auth.login")}
                   </Button>
                 </div>
+                <a className="text-sm font-extrabold text-primary" href={newCodeHref}>
+                  {t("registration.actions.requestNewCode")}
+                </a>
               </form>
             ) : null}
 
@@ -656,9 +717,19 @@ export function RegistrationRateLimitDialog({
   );
 }
 
+/** A return destination inside this site; anything else falls back to the start page. */
+function sameOriginPath(value: string): string {
+  try {
+    const url = new URL(value, window.location.origin);
+    return value && url.origin === window.location.origin ? `${url.pathname}${url.search}${url.hash}` : "/";
+  } catch {
+    return "/";
+  }
+}
+
 function RegistrationMessage({ message }: { message: string }) {
   return (
-    <div className="rounded-2xl border border-border bg-muted/70 p-3 text-sm font-semibold text-muted-foreground">
+    <div className="rounded-2xl border border-border bg-muted/70 p-3 text-sm font-semibold text-muted-foreground" role="status">
       {message}
     </div>
   );

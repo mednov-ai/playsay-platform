@@ -36,6 +36,10 @@ const codeStorageKey = "honey.lesson-access.code";
 
 type AttemptBinding = { id: string; secret: string };
 type EntryWay = "guest" | "email" | "lobby";
+type CodeProblem = "invalid" | "offline";
+
+/** The server silently ignores a request for another email sooner than this. */
+const resendDelaySeconds = 60;
 
 export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: string; code?: string }) {
   const { t, i18n } = useAppTranslation();
@@ -46,6 +50,11 @@ export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: stri
   const [step, setStep] = useState<LessonEntryStep>("starting");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
+  const [codeProblem, setCodeProblem] = useState<CodeProblem | null>(null);
+  const codeInputRef = useRef<HTMLInputElement>(null);
+  const [emailOffline, setEmailOffline] = useState(false);
+  const [emailOffered, setEmailOffered] = useState(true);
+  const [resendIn, setResendIn] = useState(0);
   const [displayLabel, setDisplayLabel] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -103,8 +112,12 @@ export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: stri
         setLinkAccepted(true);
         setCodeRejected(false);
         setGuestOffered(Boolean(result.guestAccess));
+        // An older server does not send the flag; email entry was always offered then.
+        const emailAvailable = result.emailCodeAvailable !== false;
+        setEmailOffered(emailAvailable);
         // Without a session the visitor most likely has no account, so a name comes first.
-        setWay(result.guestAccess && !readTokens() ? "guest" : "email");
+        const fallbackWay = emailAvailable ? "email" : "lobby";
+        setWay(result.guestAccess && (!readTokens() || !emailAvailable) ? "guest" : fallbackWay);
         setGuestError(null);
         setActiveAccountMismatch(false);
         const binding = { id: result.attemptId, secret: result.attemptSecret };
@@ -185,16 +198,38 @@ export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: stri
     };
   }, [attempt, resolvedLessonId, step]);
 
-  async function submitEmail(event: FormEvent) {
+  const resendWaiting = step === "email-code" && resendIn > 0;
+  useEffect(() => {
+    if (!resendWaiting) return;
+    const timer = window.setInterval(() => setResendIn((seconds) => Math.max(0, seconds - 1)), 1000);
+    return () => window.clearInterval(timer);
+  }, [resendWaiting]);
+
+  function submitEmail(event: FormEvent) {
     event.preventDefault();
+    void sendEmailCode();
+  }
+
+  async function sendEmailCode() {
     if (!attempt || !resolvedLessonId) return;
     setBusy(true);
+    setEmailOffline(false);
     try {
       const result = await requestLessonEmailCode(resolvedLessonId, attempt.id, attempt.secret, email, i18n.language);
       window.sessionStorage.removeItem(pendingTokenKey);
+      setCode("");
+      setCodeProblem(null);
+      setResendIn(resendDelaySeconds);
       setStep(stepForStatus(result.status));
-    } catch {
-      setStep("error");
+    } catch (caught) {
+      const failure = stepForPollFailure(caught);
+      if (failure) {
+        setStep(failure);
+      } else if (step === "email-code") {
+        setCodeProblem("offline");
+      } else {
+        setEmailOffline(true);
+      }
     } finally {
       setBusy(false);
     }
@@ -204,10 +239,18 @@ export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: stri
     event.preventDefault();
     if (!attempt || !resolvedLessonId) return;
     setBusy(true);
+    setCodeProblem(null);
     try {
       acceptResult(await verifyLessonEmailCode(resolvedLessonId, attempt.id, attempt.secret, code, rememberMe), setStep);
-    } catch {
-      setStep("error");
+    } catch (caught) {
+      if (isApiStatus(caught, 400)) {
+        setCodeProblem("invalid");
+        codeInputRef.current?.focus();
+      } else {
+        const failure = stepForPollFailure(caught);
+        if (failure) setStep(failure);
+        else setCodeProblem("offline");
+      }
     } finally {
       setBusy(false);
     }
@@ -317,11 +360,11 @@ export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: stri
               </div>
             ) : null}
 
-            {step === "choose" && way !== "guest" && linkAccepted ? (
+            {step === "choose" && way !== "guest" && linkAccepted && emailOffered ? (
               <Status text={t("registration.lessonAccess.linkAccepted")} />
             ) : null}
             {step === "choose" && activeAccountMismatch ? (
-              <Status text={t("registration.lessonAccess.accountMismatch")} />
+              <Status text={t(emailOffered ? "registration.lessonAccess.accountMismatch" : "registration.lessonAccess.accountMismatchNoEmail")} />
             ) : null}
 
             {step === "starting" ? <Status icon={<Loader2 className="h-4 w-4 animate-spin" />} text={t("registration.lessonAccess.starting")} /> : null}
@@ -369,9 +412,11 @@ export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: stri
                 {guestError ? <p className="text-sm font-semibold text-destructive" role="alert">{guestError}</p> : null}
                 <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
                   <p className="w-full text-sm text-muted-foreground">{t("registration.lessonAccess.haveAccount")}</p>
-                  <Button disabled={busy} onClick={() => setWay("email")} type="button" variant="outline">
-                    <Mail className="h-4 w-4" />{t("registration.lessonAccess.useEmail")}
-                  </Button>
+                  {emailOffered ? (
+                    <Button disabled={busy} onClick={() => setWay("email")} type="button" variant="outline">
+                      <Mail className="h-4 w-4" />{t("registration.lessonAccess.useEmail")}
+                    </Button>
+                  ) : null}
                   <Button disabled={busy} onClick={() => setWay("lobby")} type="button" variant="outline">
                     <Users className="h-4 w-4" />{t("registration.lessonAccess.noEmail")}
                   </Button>
@@ -384,6 +429,7 @@ export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: stri
                 <FormField label={t("registration.lessonAccess.emailLabel")}>
                   <input className={inputClass} autoComplete="email" required type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
                 </FormField>
+                {emailOffline ? <Problem text={t("registration.lessonAccess.offline")} /> : null}
                 <Button disabled={busy} type="submit"><Mail className="h-4 w-4" />{t("registration.lessonAccess.sendCode")}</Button>
                 <Button disabled={busy} onClick={() => setWay("lobby")} type="button" variant="outline">
                   <Users className="h-4 w-4" />{t("registration.lessonAccess.noEmail")}
@@ -403,7 +449,13 @@ export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: stri
                 </FormField>
                 <p className="text-sm text-muted-foreground">{t("registration.lessonAccess.lobbyPrivacy")}</p>
                 <Button disabled={busy} type="submit">{t("registration.lessonAccess.askTeacher")}</Button>
-                <Button disabled={busy} onClick={() => setWay("email")} type="button" variant="outline">{t("registration.lessonAccess.useEmail")}</Button>
+                {emailOffered ? (
+                  <Button disabled={busy} onClick={() => setWay("email")} type="button" variant="outline">{t("registration.lessonAccess.useEmail")}</Button>
+                ) : guestOffered ? (
+                  <Button disabled={busy} onClick={() => setWay("guest")} type="button" variant="outline">
+                    <UserRound className="h-4 w-4" />{t("registration.lessonAccess.joinAsGuest")}
+                  </Button>
+                ) : null}
               </form>
             ) : null}
 
@@ -411,14 +463,38 @@ export function LessonAccessPage({ lessonId, code: linkCode }: { lessonId?: stri
               <form className="grid gap-4" onSubmit={submitCode}>
                 <Status text={t("registration.lessonAccess.codeSent")} />
                 <FormField label={t("registration.lessonAccess.codeLabel")}>
-                  <input className={inputClass} autoComplete="one-time-code" inputMode="numeric" maxLength={12} minLength={6} required value={code} onChange={(event) => setCode(event.target.value)} />
+                  <input
+                    aria-describedby={codeProblem ? "lesson-email-code-problem" : undefined}
+                    aria-invalid={codeProblem === "invalid"}
+                    autoComplete="one-time-code"
+                    className={inputClass}
+                    inputMode="numeric"
+                    maxLength={12}
+                    minLength={6}
+                    required
+                    value={code}
+                    onChange={(event) => setCode(event.target.value)}
+                    ref={codeInputRef}
+                  />
                 </FormField>
+                {codeProblem ? (
+                  <Problem
+                    id="lesson-email-code-problem"
+                    text={t(codeProblem === "invalid" ? "registration.lessonAccess.emailCodeInvalid" : "registration.lessonAccess.offline")}
+                  />
+                ) : null}
                 <label className="flex items-start gap-3 text-sm font-semibold">
                   <input checked={rememberMe} className="mt-1 h-4 w-4" onChange={(event) => setRememberMe(event.target.checked)} type="checkbox" />
                   <span>{t("registration.lessonAccess.rememberMe")}</span>
                 </label>
                 <p className="text-xs text-muted-foreground">{t("registration.lessonAccess.rememberHint")}</p>
                 <Button disabled={busy} type="submit">{t("registration.lessonAccess.confirmCode")}</Button>
+                <Button className="tabular-nums" disabled={busy || resendIn > 0} onClick={() => void sendEmailCode()} type="button" variant="outline">
+                  <Mail className="h-4 w-4" />
+                  {resendIn > 0
+                    ? t("registration.lessonAccess.resendCodeIn", { seconds: resendIn })
+                    : t("registration.lessonAccess.resendCode")}
+                </Button>
               </form>
             ) : null}
           </div>
@@ -444,6 +520,10 @@ function tokenFromFragment(compact: boolean): string | null {
 
 function clearFragment() {
   window.history.replaceState({}, document.title, `${window.location.pathname}${window.location.search}`);
+}
+
+function Problem({ id, text }: { id?: string; text: string }) {
+  return <p className="text-sm font-semibold text-red-700 dark:text-red-300" id={id} role="alert">{text}</p>;
 }
 
 function Status({ icon, text }: { icon?: ReactNode; text: string }) {

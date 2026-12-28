@@ -8642,6 +8642,12 @@ components:
           type: string
         message:
           type: string
+        violations:
+          type:
+          - array
+          - "null"
+          items:
+            type: string
       required:
       - errorCode
       - message
@@ -9407,6 +9413,10 @@ components:
         accountKind:
           type:
           - string
+          - "null"
+        emailCodeAvailable:
+          type:
+          - boolean
           - "null"
       required:
       - attemptId

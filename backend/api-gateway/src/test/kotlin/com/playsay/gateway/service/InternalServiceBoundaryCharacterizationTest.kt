@@ -9,6 +9,7 @@ import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.playsay.contract.media.model.YoutubePlaybackQuality
 import com.playsay.contract.media.model.YoutubePlaybackSessionRequest
 import com.playsay.gateway.dto.ManagedStudentRequest
+import com.playsay.gateway.dto.ResetPasswordRequest
 import com.playsay.gateway.dto.StartRegistrationRequest
 import com.playsay.gateway.error.ProjectResponseException
 import com.playsay.gateway.utils.MetaData
@@ -80,6 +81,29 @@ class InternalServiceBoundaryCharacterizationTest {
             val unavailable = assertFailsWith<ProjectResponseException> { client.listInvoices() }
             assertEquals(HttpStatus.SERVICE_UNAVAILABLE, unavailable.statusCode)
             assertEquals(MetaData.ErrorCodes.PAYMENT_SERVICE_UNAVAILABLE, unavailable.errorCode)
+        }
+    }
+
+    @Test
+    fun `registration client passes on only known password reset reasons`() {
+        fun rejection(body: String): ProjectResponseException {
+            var error: ProjectResponseException? = null
+            withServer(responder = { HttpFixtureResponse(400, body) }) { baseUrl, _ ->
+                error = assertFailsWith<ProjectResponseException> {
+                    HttpRegistrationGateway(baseUrl, "registration-token", objectMapper, HttpClient.newHttpClient())
+                        .resetPassword(ResetPasswordRequest("parent@example.com", "123456", "River2026!"), null)
+                }
+            }
+            return error!!
+        }
+
+        assertEquals("RESET_CODE_USED", rejection("""{"errorCode":"RESET_CODE_USED"}""").errorCode)
+        assertEquals("RESET_CODE_INVALID", rejection("""{"errorCode":"RESET_CODE_INVALID"}""").errorCode)
+        val policy = rejection("""{"errorCode":"PASSWORD_POLICY","violations":["PASSWORD_TOO_SHORT","parent@example.com"]}""")
+        assertEquals("PASSWORD_POLICY", policy.errorCode)
+        assertEquals(listOf("PASSWORD_TOO_SHORT"), policy.violations)
+        listOf("""{"errorCode":"SOMETHING_NEW"}""", "not json", "").forEach {
+            assertEquals(MetaData.ErrorCodes.INVALID_REQUEST, rejection(it).errorCode)
         }
     }
 

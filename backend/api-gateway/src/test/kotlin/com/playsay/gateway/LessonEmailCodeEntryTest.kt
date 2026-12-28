@@ -71,7 +71,7 @@ class LessonEmailCodeEntryTest : ScheduledLessonControllerTestFixture() {
     @Test
     fun `email entry is offered only while a student is assigned`() {
         assertEquals(true, start(lesson()).emailCodeAvailable)
-        assertEquals(false, start(lesson(students = emptyList(), start = futureStart(8))).emailCodeAvailable)
+        assertEquals(false, start(lesson(students = emptyList(), start = futureStart(60))).emailCodeAvailable)
     }
 
     @Test

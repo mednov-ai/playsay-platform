@@ -71,7 +71,7 @@ class LessonEmailCodeEntryTest : ScheduledLessonControllerTestFixture() {
     @Test
     fun `email entry is offered only while a student is assigned`() {
         assertEquals(true, start(lesson()).emailCodeAvailable)
-        assertEquals(false, start(lesson(students = emptyList())).emailCodeAvailable)
+        assertEquals(false, start(lesson(students = emptyList(), start = futureStart(8))).emailCodeAvailable)
     }
 
     @Test
@@ -146,8 +146,10 @@ class LessonEmailCodeEntryTest : ScheduledLessonControllerTestFixture() {
         MockHttpServletRequest(),
     )
 
-    private fun lesson(students: List<String> = listOf("student-1")): ScheduledLessonResponse {
-        val start = futureStart(5)
+    private fun lesson(
+        students: List<String> = listOf("student-1"),
+        start: Instant = futureStart(5),
+    ): ScheduledLessonResponse {
         return scheduleController.create(
             teacher,
             ScheduledLessonRequest(

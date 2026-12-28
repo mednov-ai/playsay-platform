@@ -18,14 +18,68 @@ class VocabularySchedulerTest {
     private val now = Instant.parse("2026-07-28T09:00:00Z")
 
     @Test
-    fun `entry due date includes available spelling and ignores unavailable context`() {
+    fun `entry due date follows practised skills and ignores untouched or unavailable ones`() {
         val entry = VocabularyEntryEntity(ownerSubject = "learner", sourceText = "apple", normalizedSource = "apple", createdBySubject = "learner")
-        val meaning = state().apply { skill = VocabularySkill.MEANING; dueAt = now.plus(2, ChronoUnit.DAYS) }
-        val spelling = state().apply { skill = VocabularySkill.SPELLING; dueAt = now }
-        val unavailable = state().apply { skill = VocabularySkill.CONTEXT; skillAvailable = false; dueAt = now.minus(1, ChronoUnit.DAYS) }
-        assertEquals(now, vocabularyEntryDueAt(entry, listOf(meaning, spelling, unavailable)))
-        spelling.skillAvailable = false
-        assertEquals(meaning.dueAt, vocabularyEntryDueAt(entry, listOf(meaning, spelling, unavailable)))
+        val meaning = practicedState(VocabularySkill.MEANING, 1).apply { dueAt = now.plus(2, ChronoUnit.DAYS) }
+        val spelling = state().apply { skill = VocabularySkill.SPELLING; dueAt = now.minus(5, ChronoUnit.DAYS) }
+        val unavailable = practicedState(VocabularySkill.CONTEXT, 1).apply { skillAvailable = false; dueAt = now.minus(1, ChronoUnit.DAYS) }
+        val states = listOf(meaning, spelling, unavailable)
+
+        assertEquals(meaning.dueAt, vocabularyEntryDueAt(entry, states))
+        assertFalse(isVocabularyEntryDue(states, now))
+        spelling.lastPracticedAt = now.minus(6, ChronoUnit.DAYS)
+        assertEquals(listOf(VocabularySkill.SPELLING), dueVocabularySkills(states, now))
+    }
+
+    @Test
+    fun `a backlog leaves room for new words and unused room goes to reviews`() {
+        val due = List(30) { candidate(id("due-$it"), now.minus(1L + it, ChronoUnit.DAYS), LearningStage.REVIEW) }
+        val fresh = List(5) { candidate(id("fresh-$it"), now.minus(1, ChronoUnit.DAYS), LearningStage.NEW) }
+
+        val mixed = selectPracticeEntryIds(due + fresh, 10, emptyList(), emptyList(), now)
+        val onlyDue = selectPracticeEntryIds(due, 10, emptyList(), emptyList(), now)
+
+        assertEquals(3, mixed.count { chosen -> fresh.any { it.id == chosen } })
+        assertEquals(10, mixed.size)
+        assertEquals(id("due-29"), mixed.first())
+        assertEquals(10, onlyDue.size)
+    }
+
+    @Test
+    fun `early success keeps the spaced schedule while an early mistake brings the word back`() {
+        val policy = SpacedVocabularySchedulingPolicy()
+        val state = state()
+        policy.apply(state, VocabularySchedulingInput(PracticeRating.GOOD), now)
+        val scheduled = state.dueAt
+
+        policy.apply(state, VocabularySchedulingInput(PracticeRating.GOOD), now.plus(10, ChronoUnit.MINUTES))
+        assertEquals(scheduled, state.dueAt)
+        assertEquals(0, state.intervalIndex)
+
+        policy.apply(state, VocabularySchedulingInput(PracticeRating.AGAIN), now.plus(20, ChronoUnit.MINUTES))
+        assertTrue(state.dueAt.isBefore(scheduled))
+        assertEquals("LAPSED", state.reviewReason)
+    }
+
+    @Test
+    fun `an early almost correct answer steps back instead of shortening the way to mastery`() {
+        val state = practicedState(VocabularySkill.FORM, 3).apply { successStreak = 4; dueAt = now.plus(10, ChronoUnit.DAYS) }
+
+        SpacedVocabularySchedulingPolicy().apply(state, VocabularySchedulingInput(PracticeRating.HARD), now)
+
+        assertEquals(2, state.intervalIndex)
+        assertEquals(now.plus(36, ChronoUnit.HOURS), state.dueAt)
+    }
+
+    @Test
+    fun `learners continue from the progress stored by the previous policy`() {
+        val state = practicedState(VocabularySkill.FORM, 3).apply { successStreak = 4; policyVersion = "adaptive-v1"; dueAt = now }
+
+        SpacedVocabularySchedulingPolicy().apply(state, VocabularySchedulingInput(PracticeRating.GOOD), now)
+
+        assertEquals(4, state.intervalIndex)
+        assertEquals(LearningStage.MASTERED, state.stage)
+        assertEquals("adaptive-v2", state.policyVersion)
     }
 
     @Test

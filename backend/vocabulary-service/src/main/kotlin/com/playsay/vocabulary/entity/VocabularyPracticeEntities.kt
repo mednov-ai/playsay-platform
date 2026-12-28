@@ -216,6 +216,10 @@ class VocabularyPracticeItemEntity(
     @Column(name = "updated_at", nullable = false) var updatedAt: Instant = Instant.now(),
 )
 
+/** An introduction card: the word is shown together with its meaning and is not graded. */
+val VocabularyPracticeItemEntity.isPresentation: Boolean
+    get() = exerciseType == PracticeExerciseType.FLASHCARD && !affectsSchedule
+
 @Entity
 @Table(
     name = "vocabulary_practice_attempts",

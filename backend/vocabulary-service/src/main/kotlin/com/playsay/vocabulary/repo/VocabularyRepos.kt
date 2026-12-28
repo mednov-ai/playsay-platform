@@ -261,7 +261,7 @@ interface VocabularySkillStateRepo : JpaRepository<VocabularySkillStateEntity, U
     @Query("select state from VocabularySkillStateEntity state where state.entryId = :entryId and state.skill = :skill")
     fun lockByEntryIdAndSkill(entryId: UUID, skill: com.playsay.vocabulary.dto.VocabularySkill): VocabularySkillStateEntity?
     fun deleteByEntryOwnerSubject(ownerSubject: String): Long
-    @Query("select distinct state.entryId from VocabularySkillStateEntity state where state.ownerSubject = :ownerSubject and state.skillAvailable = true and state.dueAt <= :now")
+    @Query("select distinct state.entryId from VocabularySkillStateEntity state where state.ownerSubject = :ownerSubject and state.skillAvailable = true and state.lastPracticedAt is not null and state.dueAt <= :now")
     fun findDueEntryIds(ownerSubject: String, now: Instant): List<UUID>
     @Query("select distinct state.entryId from VocabularySkillStateEntity state where state.ownerSubject = :ownerSubject and state.reviewReason = :reason")
     fun findEntryIdsByReviewReason(ownerSubject: String, reason: String): List<UUID>

@@ -36,6 +36,7 @@ data class VocabularyEvidenceCommand(
     val scheduleCredit: Boolean = false,
     val occurredAt: Instant = Instant.now(),
     val payloadJson: String = "{}",
+    val evaluatorVersion: String = "deterministic-v2",
 )
 
 @Service
@@ -69,7 +70,7 @@ class VocabularyLearningEvidenceService(
                 hintsUsed = command.hintsUsed.coerceIn(0, 100),
                 durationMs = command.durationMs.coerceIn(0, 3_600_000),
                 algorithmVersion = "evidence-v1",
-                evaluatorVersion = "deterministic-v2",
+                evaluatorVersion = command.evaluatorVersion,
                 schedulerVersion = schedulerVersion,
                 payloadJson = command.payloadJson,
                 occurredAt = command.occurredAt,

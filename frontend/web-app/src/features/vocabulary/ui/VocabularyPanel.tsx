@@ -1,5 +1,5 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, ArrowLeft, BookOpen, CalendarClock, Heart, Loader2, Pause, Pencil, Play, Search, UserRound, X } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Archive, ArrowLeft, BookOpen, Heart, Pause, Pencil, Play, Search, UserRound, X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Button } from "../../../components/ui/button";
 import {
@@ -23,6 +23,7 @@ import { VocabularyPracticePlayer } from "./VocabularyPracticePlayer";
 import { VocabularyQuickAdd } from "./VocabularyQuickAdd";
 import { VocabularyEntryEditDialog } from "./VocabularyEntryEditDialog";
 import { StudentPracticeComposer } from "./StudentPracticeComposer";
+import { VocabularyTodayCard } from "./VocabularyTodayCard";
 import { VocabularyMediaCard } from "./VocabularyMediaCard";
 import { VocabularyMediaReviewQueue } from "./VocabularyMediaReviewQueue";
 import { refreshVocabularyQueries } from "../api/refreshVocabularyQueries";
@@ -85,8 +86,9 @@ function TeacherVocabularyPanel() {
             <button className="rounded-2xl border border-border bg-background p-4 text-left transition hover:border-primary/40 hover:shadow-sm" key={learner.ownerSubject} onClick={() => setSelected(learner)} type="button">
               <span className="flex items-center gap-2 text-lg font-black"><UserRound className="h-5 w-5 text-primary" />{learner.ownerName}</span>
               {learner.ownerUsername ? <span className="mt-1 block text-xs font-bold text-muted-foreground">@{learner.ownerUsername}</span> : null}
-              <span className="mt-4 grid grid-cols-3 gap-2 text-center">
+              <span className="mt-4 grid grid-cols-2 gap-2 text-center">
                 <Metric value={learner.dueCount} label={t("vocabulary.stats.due")} tone="primary" />
+                <Metric value={learner.newCount ?? 0} label={t("vocabulary.stats.new")} />
                 <Metric value={learner.learningCount} label={t("vocabulary.stats.learning")} />
                 <Metric value={learner.masteredCount} label={t("vocabulary.stats.mastered")} />
               </span>
@@ -163,8 +165,9 @@ function VocabularyOwnerWorkspace({
         </div>
       </header>
 
-      <div className="mt-5 grid grid-cols-3 gap-2">
+      <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Metric value={dashboard?.dueCount ?? learner.dueCount} label={t("vocabulary.stats.due")} tone="primary" />
+        <Metric value={dashboard?.newCount ?? learner.newCount ?? 0} label={t("vocabulary.stats.new")} />
         <Metric value={dashboard?.learningCount ?? learner.learningCount} label={t("vocabulary.stats.learning")} />
         <Metric value={dashboard?.masteredCount ?? learner.masteredCount} label={t("vocabulary.stats.mastered")} />
       </div>
@@ -219,8 +222,7 @@ function StudentVocabularyPanel() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<VocabularyTab>(vocabularyFeatures.practice ? "TODAY" : "WORDS");
   const [session, setSession] = useState<VocabularyPracticeSession | null>(null);
-  const [starting, setStarting] = useState(false);
-  const [startFailed, setStartFailed] = useState(false);
+  const [composerOpen, setComposerOpen] = useState(false);
   const [wordFilter, setWordFilter] = useState<StudentEntryFilter>("ALL");
   const [wordQuery, setWordQuery] = useState("");
   const wordSearchRef = useRef<HTMLInputElement>(null);
@@ -255,26 +257,35 @@ function StudentVocabularyPanel() {
     return refreshVocabularyQueries(queryClient);
   }
 
-  async function startToday() {
-    setStarting(true);
-    setStartFailed(false);
-    try {
-      const practice = await startSelfVocabularyPractice({ mode: "BALANCED", wordLimit: 10 });
-      const own = practice.sessions[0] ?? null;
-      if (!own) throw new Error("Missing session");
-      setSession(own);
-    } catch {
-      setStartFailed(true);
-    } finally {
-      setStarting(false);
-    }
+  const repeatWords = useMutation({
+    mutationFn: async (entryIds: string[]) => {
+      const practice = await startSelfVocabularyPractice({
+        mode: "BALANCED",
+        selection: { explicitEntryIds: entryIds, sources: ["EXPLICIT"] },
+        wordLimit: Math.min(entryIds.length, 30),
+      });
+      const next = practice.sessions[0];
+      if (!next) throw new Error("Missing session");
+      return next;
+    },
+    onSuccess: (next) => setSession(next),
+  });
+
+  function closeSession() {
+    setSession(null);
+    repeatWords.reset();
+    void refreshSelf();
   }
 
   if (session) {
     return (
       <section>
-        <Button className="mb-3" onClick={() => { setSession(null); refreshSelf(); }} type="button" variant="outline"><ArrowLeft className="h-4 w-4" />{t("vocabulary.practice.actions.back")}</Button>
-        <VocabularyPracticePlayer initialSession={session} onSessionChange={setSession} />
+        <Button className="mb-3" onClick={closeSession} type="button" variant="outline"><ArrowLeft className="h-4 w-4" />{t("vocabulary.practice.actions.back")}</Button>
+        <VocabularyPracticePlayer
+          initialSession={session}
+          onSessionChange={setSession}
+          summaryActions={{ failed: repeatWords.isError, onFinish: closeSession, onRepeat: repeatWords.mutate, pending: repeatWords.isPending }}
+        />
       </section>
     );
   }
@@ -297,24 +308,20 @@ function StudentVocabularyPanel() {
       </div>
       <VocabularyQueryState query={tab === "HISTORY" ? historyQuery : dashboardQuery}>
       {tab === "TODAY" ? (
-        vocabularyFeatures.composer ? <StudentPracticeComposer onStart={setSession} /> : <div className="mx-auto mt-6 max-w-2xl rounded-3xl border border-primary/20 bg-[#fff7f0] p-6 text-center">
-          <CalendarClock className="mx-auto h-8 w-8 text-primary" />
-          <h2 className="mt-3 text-2xl font-black">{t("vocabulary.today.title")}</h2>
-          <p className="mt-2 font-semibold text-muted-foreground">
-            {dashboard?.dueCount
-              ? t("vocabulary.today.ready", { count: dashboard.dueCount })
-              : t("vocabulary.today.empty")}
-          </p>
-          {startFailed ? <p className="mt-3 text-destructive" role="alert">{t("vocabulary.practice.errors.start")}</p> : null}
-          <Button
-            className="mt-5"
-            disabled={starting || (dashboard?.totalCount ?? 0) <= (dashboard?.needsTranslationCount ?? 0)}
-            onClick={() => void startToday()}
-            type="button"
-          >
-            {starting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}{t("vocabulary.today.start")}
-          </Button>
-        </div>
+        dashboard ? <>
+          <VocabularyTodayCard
+            activeSession={history.find((item) => item.delivery === "SELF" && item.status !== "COMPLETED" && item.status !== "CANCELLED")}
+            dashboard={dashboard}
+            onOpenWords={() => setTab("WORDS")}
+            onStart={setSession}
+          />
+          {vocabularyFeatures.composer && dashboard.totalCount > 0 ? (
+            <details className="mt-4 rounded-2xl border border-border bg-background p-4" onToggle={(event) => setComposerOpen(event.currentTarget.open)}>
+              <summary className="cursor-pointer font-black">{t("vocabulary.today.customize")}</summary>
+              {composerOpen ? <StudentPracticeComposer onStart={setSession} /> : null}
+            </details>
+          ) : null}
+        </> : null
       ) : tab === "WORDS" ? (
         <div>
           <label className="vocabulary-search-field mt-5 block">
@@ -405,7 +412,7 @@ function VocabularyWordGrid({
       {entries.length === 0 ? <p className="mt-8 text-center font-semibold text-muted-foreground">{t("vocabulary.empty")}</p> : null}
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
         {entries.map(({ entry, stage, overdue, skills }) => {
-          const nextSkill = skills.filter((skill) => skill.available !== false)
+          const nextSkill = skills.filter((skill) => skill.available !== false && skill.lastPracticedAt)
             .slice().sort((first, second) => Date.parse(first.dueAt) - Date.parse(second.dueAt))[0];
           return (
         <article className="min-w-0 rounded-2xl border border-border bg-background p-4" key={entry.id}>

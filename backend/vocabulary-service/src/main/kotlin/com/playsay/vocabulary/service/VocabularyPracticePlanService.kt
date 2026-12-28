@@ -9,16 +9,13 @@ import com.playsay.vocabulary.dto.VocabularyPracticeOwnerPreviewResponse
 import com.playsay.vocabulary.dto.VocabularyPracticePreviewResponse
 import com.playsay.vocabulary.dto.VocabularyPracticeSettingsRequest
 import com.playsay.vocabulary.dto.VocabularySelectionExclusionResponse
-import com.playsay.vocabulary.dto.VocabularySkill
 import com.playsay.vocabulary.entity.VocabularyPracticePlanEntity
 import com.playsay.vocabulary.entity.VocabularySkillStateEntity
 import com.playsay.vocabulary.mapper.toResponse
 import com.playsay.vocabulary.repo.VocabularyEntryRepo
 import com.playsay.vocabulary.repo.VocabularyPracticePlanRepo
 import com.playsay.vocabulary.repo.VocabularyOccurrenceRepo
-import com.playsay.vocabulary.repo.VocabularySkillStateRepo
 import com.playsay.vocabulary.repo.VocabularyUserRepo
-import com.playsay.vocabulary.util.hasExactVocabularyContext
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -35,7 +32,7 @@ class VocabularyPracticePlanService(
     private val entries: VocabularyEntryRepo,
     private val users: VocabularyUserRepo,
     private val access: VocabularyAccessService,
-    private val skillStates: VocabularySkillStateRepo,
+    private val skillStates: VocabularySkillStateProvisioner,
     private val plans: VocabularyPracticePlanRepo,
     private val occurrences: VocabularyOccurrenceRepo,
     private val planner: VocabularyPracticePlanner,
@@ -76,7 +73,7 @@ class VocabularyPracticePlanService(
         val revision = (existing?.revision ?: 0) + 1
         val plannedOwners = owners.map { owner ->
             val ownerEntries = entries.findAllByOwnerSubjectAndStatusOrderByUpdatedAtDesc(owner, EntryStatus.ACTIVE)
-            val statesByEntry = ensureStates(ownerEntries).groupBy(VocabularySkillStateEntity::entryId)
+            val statesByEntry = skillStates.ensureStates(ownerEntries).groupBy(VocabularySkillStateEntity::entryId)
             val recentLessonEntryIds = effectiveRequest.lessonId?.takeIf { ownerEntries.isNotEmpty() }?.let { lessonId ->
                 occurrences.findEntryIdsByLessonId(ownerEntries.map { it.id }, lessonId).toSet()
             }.orEmpty()
@@ -110,7 +107,7 @@ class VocabularyPracticePlanService(
                 this.exclusionsJson = objectMapper.writeValueAsString(plannedOwners.flatMap { it.exclusions.entries }.associate { it.key to it.value })
                 this.eligibilityWatermark = now
                 this.materializationSeed = planId.mostSignificantBits xor planId.leastSignificantBits
-                this.policyVersionsJson = "{\"planner\":\"content-aware-v1\",\"evaluator\":\"deterministic-v2\"}"
+                this.policyVersionsJson = PLAN_POLICY_VERSIONS
                 this.contentRevisionIdsJson = contentRevisionIdsJson(plannedOwners)
                 this.materializationKey = effectiveRequest.materializationKey?.trim()?.takeIf(String::isNotEmpty)
                 this.updatedAt = now
@@ -129,7 +126,7 @@ class VocabularyPracticePlanService(
                 exclusionsJson = objectMapper.writeValueAsString(plannedOwners.flatMap { it.exclusions.entries }.associate { it.key to it.value }),
                 eligibilityWatermark = now,
                 materializationSeed = planId.mostSignificantBits xor planId.leastSignificantBits,
-                policyVersionsJson = "{\"planner\":\"content-aware-v1\",\"evaluator\":\"deterministic-v2\"}",
+                policyVersionsJson = PLAN_POLICY_VERSIONS,
                 contentRevisionIdsJson = contentRevisionIdsJson(plannedOwners),
                 materializationKey = effectiveRequest.materializationKey?.trim()?.takeIf(String::isNotEmpty),
                 createdAt = existing?.createdAt ?: now,
@@ -188,37 +185,6 @@ class VocabularyPracticePlanService(
         val owners = if (requested.isEmpty()) listOf(actorSubject) else requested
         owners.forEach { owner -> access.requireOwnerAccess(actorSubject, owner, request.lessonId) }
         return owners
-    }
-
-    private fun ensureStates(ownerEntries: List<com.playsay.vocabulary.entity.VocabularyEntryEntity>): List<VocabularySkillStateEntity> {
-        if (ownerEntries.isEmpty()) return emptyList()
-        val existing = skillStates.findAllByEntryIdIn(ownerEntries.map { it.id })
-        val entriesById = ownerEntries.associateBy { it.id }
-        existing.filter { state ->
-            val entry = entriesById[state.entryId] ?: return@filter false
-            val available = state.skill != VocabularySkill.CONTEXT || hasExactVocabularyContext(entry)
-            if (available == state.skillAvailable) false else {
-                state.skillAvailable = available
-                true
-            }
-        }.takeIf(List<VocabularySkillStateEntity>::isNotEmpty)?.let(skillStates::saveAll)
-        val existingKeys = existing.mapTo(mutableSetOf()) { it.entryId to it.skill }
-        val now = Instant.now()
-        val missing = ownerEntries.flatMap { entry ->
-            VocabularySkill.entries.mapNotNull { skill ->
-                if (entry.id to skill in existingKeys) null else VocabularySkillStateEntity(
-                    id = UUID.randomUUID(),
-                    entryId = entry.id,
-                    ownerSubject = entry.ownerSubject,
-                    skill = skill,
-                    dueAt = entry.createdAt,
-                    skillAvailable = skill != VocabularySkill.CONTEXT || hasExactVocabularyContext(entry),
-                    createdAt = now,
-                    updatedAt = now,
-                )
-            }
-        }
-        return existing + skillStates.saveAll(missing)
     }
 
     private fun previewResponse(
@@ -306,3 +272,5 @@ data class ResolvedVocabularyPracticePlan(
     val entity: VocabularyPracticePlanEntity,
     val payload: VocabularyPracticePlanPayload,
 )
+
+private const val PLAN_POLICY_VERSIONS = "{\"planner\":\"due-skills-v2\",\"evaluator\":\"deterministic-v3\"}"

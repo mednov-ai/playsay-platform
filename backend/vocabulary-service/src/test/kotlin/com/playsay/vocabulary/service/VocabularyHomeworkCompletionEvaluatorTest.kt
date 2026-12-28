@@ -54,6 +54,27 @@ class VocabularyHomeworkCompletionEvaluatorTest {
         assertEquals("AWAITING_REVIEW", evaluator.evaluate(practice(VocabularyHomeworkCompletionPolicy.TEACHER_REVIEW), completed, items, emptyList(), emptyList()).state)
     }
 
+    @Test
+    fun `current mastery target counts words learned inside the homework`() {
+        val target = practice(VocabularyHomeworkCompletionPolicy.MASTERY_TARGET).apply { completionPolicyVersion = "vocabulary-homework-v2" }
+        val items = List(10) { index -> item(index, UUID.randomUUID(), completed = index < 8) }
+        val introduction = item(10, items.last().entryId!!, completed = true).apply {
+            exerciseType = PracticeExerciseType.FLASHCARD
+            affectsSchedule = false
+        }
+        val failedFirst = attempt(items.first(), correct = false)
+        val correct = items.take(8).map { attempt(it, correct = true) }
+
+        val seven = evaluator.evaluate(target, session(), items + introduction, listOf(failedFirst) + correct.take(7) + attempt(introduction, true), emptyList())
+        val eight = evaluator.evaluate(target, session(), items + introduction, listOf(failedFirst) + correct + attempt(introduction, true), emptyList())
+
+        assertEquals("IN_PROGRESS", seven.state)
+        assertEquals(0.7, seven.masteryRatio)
+        assertEquals("COMPLETED", eight.state)
+        assertEquals(0.8, eight.masteryRatio)
+        assertEquals(8.0 / 9.0, eight.accuracy)
+    }
+
     private fun practice(policy: VocabularyHomeworkCompletionPolicy) = VocabularyPracticeEntity(
         completionPolicy = policy,
         completionPolicyVersion = "vocabulary-homework-v1",

@@ -11,6 +11,7 @@ import com.playsay.vocabulary.entity.VocabularyPracticeEntity
 import com.playsay.vocabulary.entity.VocabularyPracticeItemEntity
 import com.playsay.vocabulary.entity.VocabularyPracticeSessionEntity
 import com.playsay.vocabulary.entity.VocabularyKeyResultEntity
+import com.playsay.vocabulary.entity.isPresentation
 import com.playsay.vocabulary.entity.VocabularySkillStateEntity
 import java.util.UUID
 import org.springframework.stereotype.Component
@@ -43,6 +44,7 @@ class VocabularyHomeworkCompletionEvaluator(private val objectMapper: ObjectMapp
             objectMapper.readValue(practice.completionThresholdsJson, VocabularyCompletionThresholdsRequest::class.java)
         }.getOrDefault(VocabularyCompletionThresholdsRequest(policyVersion = practice.completionPolicyVersion))
         val itemsById = items.associateBy(VocabularyPracticeItemEntity::id)
+        val answers = attempts.filterNot { itemsById[it.itemId]?.isPresentation == true }
         val gradedAttempts = attempts.filter { attempt -> itemsById[attempt.itemId]?.exerciseType != PracticeExerciseType.FLASHCARD }
         val distinctPromptIds = gradedAttempts.map(VocabularyPracticeAttemptEntity::itemId).toSet()
         val keyPromptIds = keyResults.map(VocabularyKeyResultEntity::targetId).toSet()
@@ -61,10 +63,11 @@ class VocabularyHomeworkCompletionEvaluator(private val objectMapper: ObjectMapp
         } else {
             distinctPromptCount >= thresholds.distinctGradedPrompts && distinctEntryIds.size >= thresholds.distinctEntries
         }
-        val relevantEntryIds = items.mapNotNull(VocabularyPracticeItemEntity::entryId).toSet()
-        val availableStates = skillStates.filter { it.entryId in relevantEntryIds && it.skillAvailable }
-        val masteryRatio = availableStates.takeIf { it.isNotEmpty() }
-            ?.let { states -> states.count { it.stage == LearningStage.MASTERED }.toDouble() / states.size }
+        val masteryRatio = if (practice.completionPolicyVersion == HOMEWORK_POLICY_VERSION) {
+            learnedWordRatio(items, answers, keyResults)
+        } else {
+            longTermMasteryRatio(items, skillStates)
+        }
         val policyCompleted = when (practice.completionPolicy) {
             VocabularyHomeworkCompletionPolicy.MEANINGFUL_ACTIVITY -> meaningfulActivity
             VocabularyHomeworkCompletionPolicy.COMPLETE_SESSION -> session.status == SessionStatus.COMPLETED
@@ -81,8 +84,8 @@ class VocabularyHomeworkCompletionEvaluator(private val objectMapper: ObjectMapp
         return VocabularyHomeworkProgressEvaluation(
             state = state,
             completionRatio = items.takeIf { it.isNotEmpty() }?.let { rows -> rows.count { it.completedAt != null }.toDouble() / rows.size },
-            accuracy = (attempts.size + keyResults.size).takeIf { it > 0 }?.let { total ->
-                (attempts.count(VocabularyPracticeAttemptEntity::correct) + keyResults.count { it.errors == 0 }).toDouble() / total
+            accuracy = (answers.size + keyResults.size).takeIf { it > 0 }?.let { total ->
+                (answers.count(VocabularyPracticeAttemptEntity::correct) + keyResults.count { it.errors == 0 }).toDouble() / total
             },
             difficultWordCount = maxOf(items.count { it.attemptCount > 1 }, keyResults.count { it.errors > 0 }),
             distinctGradedPrompts = distinctPromptCount,
@@ -94,4 +97,40 @@ class VocabularyHomeworkCompletionEvaluator(private val objectMapper: ObjectMapp
             completionPolicyVersion = practice.completionPolicyVersion,
         )
     }
+
+    /** Share of words whose every exercise in this homework ended with a correct, unaided answer. */
+    private fun learnedWordRatio(
+        items: List<VocabularyPracticeItemEntity>,
+        answers: List<VocabularyPracticeAttemptEntity>,
+        keyResults: List<VocabularyKeyResultEntity>,
+    ): Double? {
+        val lastAnswers = answers.associateBy(VocabularyPracticeAttemptEntity::itemId)
+        val mistypedItemIds = keyResults.filter { it.errors > 0 }.flatMap(::sourceItemIds).toSet()
+        val typedItemIds = keyResults.flatMap(::sourceItemIds).toSet() - mistypedItemIds
+        val words = items.filter { it.entryId != null && !it.isPresentation }.groupBy(VocabularyPracticeItemEntity::entryId)
+        if (words.isEmpty()) return null
+        val learned = words.values.count { exercises ->
+            exercises.all { item ->
+                lastAnswers[item.id]?.let { it.correct && it.hintsUsed == 0 } ?: (item.completedAt != null && item.id in typedItemIds)
+            }
+        }
+        return learned.toDouble() / words.size
+    }
+
+    private fun longTermMasteryRatio(
+        items: List<VocabularyPracticeItemEntity>,
+        skillStates: List<VocabularySkillStateEntity>,
+    ): Double? {
+        val entryIds = items.mapNotNull(VocabularyPracticeItemEntity::entryId).toSet()
+        val available = skillStates.filter { it.entryId in entryIds && it.skillAvailable }
+        return if (available.isEmpty()) null else available.count { it.stage == LearningStage.MASTERED }.toDouble() / available.size
+    }
+
+    private fun sourceItemIds(result: VocabularyKeyResultEntity): List<UUID> =
+        runCatching { objectMapper.readValue(result.sourceItemIdsJson, Array<UUID>::class.java).toList() }.getOrDefault(emptyList())
 }
+
+internal const val HOMEWORK_POLICY_VERSION = "vocabulary-homework-v2"
+
+/** New homework always gets the current rules; clients keep sending the version they were built with. */
+internal fun VocabularyCompletionThresholdsRequest.withCurrentPolicy() = copy(policyVersion = HOMEWORK_POLICY_VERSION)

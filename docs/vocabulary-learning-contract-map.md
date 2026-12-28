@@ -58,7 +58,7 @@ This UI contract preserves public request/response shapes, duplicate-entry seman
 
 ## Practice recovery contract
 
-Feedback remains until explicit Continue, including the final answer. Same-item control updates preserve drafts. Retried accepted attempts return the original outcome after completion without duplicate evidence, after ownership validation. Publication uses the current preview's frozen completion settings. Dictionary and planner use the earliest due date among available skills, including SPELLING. Key authentication preserves the validated relative launch path and its vocabulary context.
+Feedback remains until explicit Continue, including the final answer. Same-item control updates preserve drafts. Retried accepted attempts return the original outcome after completion without duplicate evidence, after ownership validation. Publication uses the current preview's frozen completion settings. Dictionary, planner, counters and SQL lookup use the earliest due date among available skills the learner has already practised; an untouched skill never makes a word due. Key authentication preserves the validated relative launch path and its vocabulary context.
 
 The live subscription belongs to the lesson shell and remains active when no material is assigned. An incoming vocabulary practice opens the learner workspace; pause keeps its draft visible. Only one subscription owns that lesson/owner context. See `docs/testing/evidence/2026-09-19-vocabulary-practice-recovery.md` for observed boundaries and remaining teacher-return acceptance.
 
@@ -69,3 +69,13 @@ Teacher RETURN creates one new session per completed source session in the same 
 Gateway calls service-token-protected `POST /internal/vocabulary/assignments/rework` with assignmentId, sourceSessionId, ownerSubject and actorSubject and receives sessionId. The source-session lock and unique child reference preserve retry safety if the gateway transaction fails after vocabulary commits. A vocabulary failure leaves the gateway review unchanged and retryable. Public review request/response shapes remain unchanged.
 
 Recipe DELETE archives the owned row, is repeatable, removes it from list/read/update/new selection and preserves all historical plan references. Existing names remain reserved. The vocabulary migration adds archived_at and rework_source_session_id, and replaces practice-owner uniqueness with active-session resolution. Deploy vocabulary before using the new gateway return behavior; until both versions are ready a failed return can be retried. Once rework sessions exist, rolling back to a version that assumes one session per practice/owner is unsupported: use a forward fix and preserve history.
+
+## Practice core versions
+
+| Version | Applies to | Rule |
+|---|---|---|
+| `adaptive-v2` | New evidence while the adaptive control is enabled | Only a success given on time extends the interval; an early success is stored without moving the schedule. Older evidence is projected by its recorded version. |
+| `schemaVersion=3`, `deterministic-v3` | Items of newly created sessions | Typed `FORM` answers ignore a leading article or `to` and may be `ALMOST`; the third failure closes an item, except in mastery-target homework. Cloned items keep their version. |
+| `vocabulary-homework-v2` | Homework published by this service version | The mastery target counts words learned inside the assignment. The server records the version; clients may keep sending v1. |
+
+New response fields are optional for clients: `newCount`, `word`, `verdict`, `submittedAnswer`, `incorrectPairIds`, and `GET /practice-sessions/{id}/summary`. The answer of a pending question is never part of them; look-alike words stay in the private item snapshot. Deploy vocabulary-service before web-app. The previous service can finish a version 3 session with its strict rules and leaves `adaptive-v2` projections that are still pending in the queue for the next upgrade.

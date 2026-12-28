@@ -296,6 +296,33 @@ class VocabularyMediaServiceTest @Autowired constructor(
         assertTrue(promotion.promote().promotedSenseIds.isEmpty())
     }
 
+    @Autowired private lateinit var practice: VocabularyPracticeService
+
+    @Test
+    fun `practice shows the approved picture without generating one and respects hiding and ownership`() {
+        val word = seed("garden", "plot of land", "сад", "The garden is big.", "owner-1")
+        assertNull(media.practiceImage(word.entry.id, UUID.randomUUID()))
+        val asset = assets.save(VocabularyMediaAssetEntity(
+            senseId = word.sense.id,
+            state = VocabularyMediaAssetState.APPROVED,
+            safetyState = VocabularyMediaSafetyState.SAFE,
+            storageKey = "practice-image",
+            contentType = "image/png",
+            approvedAt = Instant.now(),
+        ))
+        storage.failRead = true
+
+        val session = practice.selfPractice("owner-1", com.playsay.vocabulary.dto.VocabularyPracticeSettingsRequest(wordLimit = 1)).sessions.single()
+        assertTrue(session.currentItem?.word?.image?.contentUrl.orEmpty().contains(asset.id.toString()))
+        assertEquals(0, generations.count())
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException::class.java) { practice.summary("owner-2", session.id) }.statusCode)
+
+        media.override("owner-1", word.entry.id, VocabularyMediaOverrideRequest(VocabularyMediaOverrideKind.HIDE))
+        val reopened = practice.session("owner-1", session.id).currentItem?.word
+        assertEquals("garden", reopened?.sourceText)
+        assertNull(reopened?.image)
+    }
+
     private fun seed(
         lemma: String,
         meaning: String,

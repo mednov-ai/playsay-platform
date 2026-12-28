@@ -619,6 +619,11 @@ export interface LearnerSummary {
   dueCount: number;
   learningCount: number;
   masteredCount: number;
+  /**
+     * Practicable words that were never answered; never included in dueCount
+     * @minimum 0
+     */
+  newCount?: number;
   needsTranslationCount: number;
   difficultCount: number;
   /** @nullable */
@@ -827,6 +832,27 @@ export type PracticeItemContent = {
   type: ExerciseType;
 };
 
+export type PracticeImageAltText = {[key: string]: string};
+
+export interface PracticeImage {
+  contentUrl: string;
+  altText: PracticeImageAltText;
+}
+
+export interface PracticeWord {
+  entryId: string;
+  sourceText: string;
+  /** @nullable */
+  translation?: string | null;
+  /** @nullable */
+  partOfSpeech?: string | null;
+  /** @nullable */
+  example?: string | null;
+  /** @nullable */
+  exampleTranslation?: string | null;
+  image?: PracticeImage | null;
+}
+
 export interface PracticeItem {
   id: string;
   position: number;
@@ -845,12 +871,46 @@ export interface PracticeItem {
   /** @minimum 1 */
   schemaVersion?: number;
   affectsSchedule?: boolean;
+  /** Present only for an introduction card, where the answer is meant to be visible */
+  word?: PracticeWord | null;
   content?: PracticeItemContent;
+}
+
+/**
+ * ALMOST means one typo in a sufficiently long word; the answer counts as correct with a HARD rating
+ */
+export type AnswerVerdict = typeof AnswerVerdict[keyof typeof AnswerVerdict];
+
+
+export const AnswerVerdict = {
+  CORRECT: 'CORRECT',
+  ALMOST: 'ALMOST',
+  INCORRECT: 'INCORRECT',
+} as const;
+
+export interface PracticeSummaryWord {
+  entryId: string;
+  sourceText: string;
+  /** @nullable */
+  translation?: string | null;
+  difficult: boolean;
+}
+
+export interface PracticeSummary {
+  sessionId: string;
+  correctCount: number;
+  attemptCount: number;
+  /** @nullable */
+  accuracy?: number | null;
+  /** @nullable */
+  nextReviewAt?: string | null;
+  words: PracticeSummaryWord[];
 }
 
 export interface PracticeReveal {
   itemId: string;
   expectedAnswer: string;
+  word?: PracticeWord | null;
 }
 
 export interface PracticeSession {
@@ -928,6 +988,12 @@ export interface AttemptResponse {
   correct: boolean;
   expectedAnswer: string;
   session: PracticeSession;
+  verdict?: AnswerVerdict;
+  /** @nullable */
+  submittedAnswer?: string | null;
+  word?: PracticeWord | null;
+  /** Left card ids of the wrongly connected pairs in a matching exercise */
+  incorrectPairIds?: string[];
 }
 
 export type KeySetItemsItem = {
@@ -2887,6 +2953,56 @@ export const getApiVocabularyPracticeSessionsSessionId = async (sessionId: strin
 
   const data: getApiVocabularyPracticeSessionsSessionIdResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getApiVocabularyPracticeSessionsSessionIdResponse
+}
+
+
+
+export type getApiVocabularyPracticeSessionsSessionIdSummaryResponse200 = {
+  data: PracticeSummary
+  status: 200
+}
+
+export type getApiVocabularyPracticeSessionsSessionIdSummaryResponse409 = {
+  data: void
+  status: 409
+}
+
+export type getApiVocabularyPracticeSessionsSessionIdSummaryResponseSuccess = (getApiVocabularyPracticeSessionsSessionIdSummaryResponse200) & {
+  headers: Headers;
+};
+export type getApiVocabularyPracticeSessionsSessionIdSummaryResponseError = (getApiVocabularyPracticeSessionsSessionIdSummaryResponse409) & {
+  headers: Headers;
+};
+
+export type getApiVocabularyPracticeSessionsSessionIdSummaryResponse = (getApiVocabularyPracticeSessionsSessionIdSummaryResponseSuccess | getApiVocabularyPracticeSessionsSessionIdSummaryResponseError)
+
+export const getGetApiVocabularyPracticeSessionsSessionIdSummaryUrl = (sessionId: string,) => {
+
+
+
+
+  return `/api/vocabulary/practice-sessions/${sessionId}/summary`
+}
+
+/**
+ * @summary Words practised in a finished session, with the difficult ones marked
+ */
+export const getApiVocabularyPracticeSessionsSessionIdSummary = async (sessionId: string, options?: RequestInit): Promise<getApiVocabularyPracticeSessionsSessionIdSummaryResponse> => {
+
+  const res = await fetch(getGetApiVocabularyPracticeSessionsSessionIdSummaryUrl(sessionId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getApiVocabularyPracticeSessionsSessionIdSummaryResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getApiVocabularyPracticeSessionsSessionIdSummaryResponse
 }
 
 

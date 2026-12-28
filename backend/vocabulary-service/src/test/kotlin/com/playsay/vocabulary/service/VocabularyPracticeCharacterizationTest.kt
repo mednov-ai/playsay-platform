@@ -935,6 +935,105 @@ class VocabularyPracticeCharacterizationTest @Autowired constructor(
         assertNotNull(retried.lastError)
     }
 
+    @Test
+    fun `planned practice introduces words explains answers and never leaks a pending one`() {
+        val owner = seedOwner("rich-practice")
+        listOf("garden" to "сад", "window" to "окно", "bridge" to "мост", "forest" to "лес").forEach { (source, translation) ->
+            seedEntry(owner, source, translation)
+        }
+        val before = practice.dashboard(owner, owner, null, null)
+        val created = practice.selfPractice(owner, VocabularyPracticeSettingsRequest(wordLimit = 4)).sessions.single()
+        val introduced = requireNotNull(created.currentItem)
+
+        assertEquals(0, before.dueCount)
+        assertEquals(4, before.newCount)
+        assertEquals(3, items.findAllBySessionIdOrderByPositionAsc(created.id).first().schemaVersion)
+        assertEquals(introduced.prompt, introduced.word?.sourceText)
+        assertNotNull(introduced.word?.translation)
+        val conflict = org.junit.jupiter.api.assertThrows<org.springframework.web.server.ResponseStatusException> { practice.summary(owner, created.id) }
+        assertEquals(409, conflict.statusCode.value())
+
+        var session = created
+        var failedEntry: UUID? = null
+        while (session.currentItem != null) {
+            val current = requireNotNull(session.currentItem)
+            val stored = items.findById(current.id).orElseThrow()
+            if (current.exerciseType != PracticeExerciseType.FLASHCARD) assertEquals(null, current.word)
+            val fail = current.exerciseType == PracticeExerciseType.MEANING_CHOICE && failedEntry in setOf(null, current.entryId)
+            if (fail) failedEntry = current.entryId
+            val result = practice.attempt(owner, session.id, VocabularyAttemptRequest(
+                clientAttemptId = UUID.randomUUID().toString(), itemId = current.id, sessionRevision = session.revision,
+                answer = if (fail) null else stored.answer, rating = PracticeRating.GOOD,
+            ))
+            if (fail) {
+                assertEquals(com.playsay.vocabulary.dto.VocabularyAnswerVerdict.INCORRECT, result.verdict)
+                assertEquals(stored.answer, result.word?.translation)
+            }
+            session = result.session
+        }
+
+        val summary = practice.summary(owner, session.id)
+        assertEquals(SessionStatus.COMPLETED, session.status)
+        assertEquals(listOf(failedEntry), summary.words.filter { it.difficult }.map { it.entryId })
+        assertEquals(3, summary.words.size)
+        assertEquals(3, summary.attemptCount - summary.correctCount)
+        assertNotNull(summary.nextReviewAt)
+        assertEquals(summary, practice.summary(owner, session.id))
+        val lapsed = skillStates.findByEntryIdAndSkill(requireNotNull(failedEntry), VocabularySkill.MEANING)
+        assertEquals("LAPSED", lapsed?.reviewReason)
+        assertTrue(skillStates.findDueEntryIds(owner, Instant.now()).isEmpty())
+    }
+
+    @Test
+    fun `wrong matching pairs are named and make their words difficult`() {
+        val owner = seedOwner("matching-feedback")
+        listOf("garden" to "сад", "window" to "окно", "bridge" to "мост").forEach { (source, translation) -> seedEntry(owner, source, translation) }
+        var session = practice.selfPractice(owner, VocabularyPracticeSettingsRequest(wordLimit = 3)).sessions.single()
+        fun answer(value: String?) = practice.attempt(owner, session.id, VocabularyAttemptRequest(
+            clientAttemptId = UUID.randomUUID().toString(), itemId = requireNotNull(session.currentItem).id,
+            sessionRevision = session.revision, answer = value, rating = PracticeRating.GOOD,
+        )).also { session = it.session }
+        while (session.currentItem?.exerciseType != PracticeExerciseType.MATCHING) answer(null)
+        val expected = items.findById(requireNotNull(session.currentItem).id).orElseThrow().answer.split("|").map { it.split(":") }
+        val swapped = listOf(
+            "${expected[0][0]}:${expected[1][1]}", "${expected[1][0]}:${expected[0][1]}", "${expected[2][0]}:${expected[2][1]}",
+        ).joinToString("|")
+
+        val result = answer(swapped)
+
+        assertEquals(setOf(expected[0][0], expected[1][0]), result.incorrectPairIds.toSet())
+        assertEquals(swapped, result.submittedAnswer)
+        while (session.currentItem != null) answer(items.findById(requireNotNull(session.currentItem).id).orElseThrow().answer)
+        assertEquals(2, practice.summary(owner, session.id).words.count { it.difficult })
+    }
+
+    @Test
+    fun `self practice without any exercise is refused and new homework freezes the current policy`() {
+        val owner = seedOwner("empty-focus")
+        val entry = seedEntry(owner, "garden", "сад")
+        val refused = org.junit.jupiter.api.assertThrows<org.springframework.web.server.ResponseStatusException> {
+            practice.selfPractice(owner, VocabularyPracticeSettingsRequest(
+                selection = com.playsay.vocabulary.dto.VocabularySelectionCriteriaRequest(preferredSkills = setOf(VocabularySkill.CONTEXT)),
+            ))
+        }
+        val homework = practice.prepareHomework(VocabularyHomeworkPreparationRequest(
+            actorSubject = owner, assignmentId = UUID.randomUUID(), ownerSubjects = listOf(owner),
+            completionPolicy = com.playsay.vocabulary.dto.VocabularyHomeworkCompletionPolicy.MASTERY_TARGET,
+        ))
+        var session = practice.session(owner, homework.sessions.single().sessionId)
+        repeat(5) {
+            val current = requireNotNull(session.currentItem)
+            session = practice.attempt(owner, session.id, VocabularyAttemptRequest(
+                clientAttemptId = UUID.randomUUID().toString(), itemId = current.id, sessionRevision = session.revision, rating = PracticeRating.AGAIN,
+            )).session
+        }
+
+        assertEquals(409, refused.statusCode.value())
+        assertEquals("vocabulary-homework-v2", practices.findById(homework.practiceId).orElseThrow().completionPolicyVersion)
+        assertEquals(entry.id, session.currentItem?.entryId)
+        assertEquals(SessionStatus.IN_PROGRESS, session.status)
+    }
+
     private fun seedOwner(label: String): String {
         val subject = "$label-${UUID.randomUUID()}"
         users.save(

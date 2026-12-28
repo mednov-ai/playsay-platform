@@ -1,6 +1,7 @@
 package com.playsay.vocabulary.repo
 
 import com.playsay.vocabulary.dto.EntryStatus
+import org.springframework.data.repository.query.Param
 import com.playsay.vocabulary.entity.VocabularyEntryEntity
 import com.playsay.vocabulary.entity.VocabularyOccurrenceEntity
 import com.playsay.vocabulary.entity.VocabularyLessonAccessProjection
@@ -75,6 +76,27 @@ interface VocabularyLexicalSenseRepo : JpaRepository<VocabularyLexicalSenseEntit
         normalizedPartOfSpeech: String,
         normalizedMeaning: String,
     ): VocabularyLexicalSenseEntity?
+
+    /** Waits for a concurrent insert of the same meaning and then does nothing, so the transaction stays usable. */
+    @Modifying
+    @Query(
+        nativeQuery = true,
+        value = """
+            insert into vocabulary_lexical_senses (
+                id, catalog_scope, scope_key, source_language, target_language, normalized_lemma,
+                normalized_part_of_speech, normalized_meaning, imageability, created_at, updated_at
+            ) values (
+                :#{#sense.id}, :#{#sense.catalogScope.name()}, :#{#sense.scopeKey}, :#{#sense.sourceLanguage},
+                :#{#sense.targetLanguage}, :#{#sense.normalizedLemma}, :#{#sense.normalizedPartOfSpeech},
+                :#{#sense.normalizedMeaning}, :#{#sense.imageability.name()}, :#{#sense.createdAt}, :#{#sense.updatedAt}
+            ) on conflict do nothing
+        """,
+    )
+    fun insertIfAbsent(@Param("sense") sense: VocabularyLexicalSenseEntity): Int
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select sense from VocabularyLexicalSenseEntity sense where sense.id = :id")
+    fun findLockedById(@Param("id") id: UUID): VocabularyLexicalSenseEntity?
 }
 
 interface VocabularyLexicalContentRevisionRepo : JpaRepository<VocabularyLexicalContentRevisionEntity, UUID> {

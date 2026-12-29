@@ -22,6 +22,7 @@ class ProjectExceptionHandler(
                     status = exception.statusCode.value(),
                     errorCode = exception.errorCode,
                     message = message,
+                    violations = exception.violations.takeIf { it.isNotEmpty() },
                 ),
             )
     }

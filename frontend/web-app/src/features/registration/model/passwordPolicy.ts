@@ -58,6 +58,12 @@ export function passwordIssueReason(issue: PasswordIssue): PasswordReason {
   return passwordReasonByIssue[issue];
 }
 
+/** The rule behind a server reason; null for a reason this version does not know. */
+export function passwordIssueFromReason(reason: string): PasswordIssue | null {
+  const entry = Object.entries(passwordReasonByIssue).find(([, known]) => known === reason);
+  return entry ? (entry[0] as PasswordIssue) : null;
+}
+
 function characterClassCount(password: string): number {
   return [
     /\p{Ll}/u.test(password),

@@ -13,6 +13,7 @@ const apiMocks = vi.hoisted(() => ({
   startLessonCodeAccess: vi.fn(),
   resumeRememberedLessonAccess: vi.fn(),
   requestLessonEmailCode: vi.fn(),
+  verifyLessonEmailCode: vi.fn(),
   requestLessonLobby: vi.fn(),
   requestLessonGuest: vi.fn(),
   getLessonAccessStatus: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock("../../../shared/api/lessonAccess", async (importOriginal) => ({
   startLessonCodeAccess: apiMocks.startLessonCodeAccess,
   resumeRememberedLessonAccess: apiMocks.resumeRememberedLessonAccess,
   requestLessonEmailCode: apiMocks.requestLessonEmailCode,
+  verifyLessonEmailCode: apiMocks.verifyLessonEmailCode,
   requestLessonLobby: apiMocks.requestLessonLobby,
   requestLessonGuest: apiMocks.requestLessonGuest,
   getLessonAccessStatus: apiMocks.getLessonAccessStatus,
@@ -310,3 +312,125 @@ function activeTokens(email: string) {
   const payload = btoa(JSON.stringify({ email })).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
   return { accessToken: "test-access", idToken: `header.${payload}.signature` };
 }
+
+describe("LessonAccessPage email code", () => {
+  const started = {
+    attemptId: "attempt-1",
+    attemptSecret: "browser-secret",
+    lessonId: "lesson-1",
+    status: "CONFIRMATION_REQUIRED",
+  };
+
+  beforeEach(() => {
+    window.history.replaceState({}, "", "/l#abcdefghijklmnop");
+    window.sessionStorage.clear();
+    window.sessionStorage.setItem("honey.lesson-access.silent:compact", "done");
+    apiMocks.startCompactLessonAccess.mockResolvedValue(started);
+    apiMocks.requestLessonEmailCode.mockResolvedValue({ status: "CODE_SENT_IF_ELIGIBLE" });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.resetAllMocks();
+  });
+
+  async function openCodeForm() {
+    render(<LessonAccessPage />);
+    fireEvent.change(await screen.findByLabelText("registration.lessonAccess.emailLabel"), { target: { value: "learner@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "registration.lessonAccess.sendCode" }));
+    return screen.findByLabelText("registration.lessonAccess.codeLabel");
+  }
+
+  function submitCode(input: HTMLElement, code: string) {
+    fireEvent.change(input, { target: { value: code } });
+    fireEvent.click(screen.getByRole("button", { name: "registration.lessonAccess.confirmCode" }));
+  }
+
+  it("keeps the form after a mistyped code and accepts the corrected one", async () => {
+    apiMocks.verifyLessonEmailCode.mockRejectedValueOnce(new ApiError(400, "LESSON_CODE_INVALID", "invalid"));
+    apiMocks.verifyLessonEmailCode.mockResolvedValueOnce({ ...started, status: "WAITING_FOR_TEACHER" });
+    const input = await openCodeForm();
+
+    submitCode(input, "111111");
+    expect(await screen.findByRole("alert")).toHaveTextContent("registration.lessonAccess.emailCodeInvalid");
+    expect(input).toHaveFocus();
+    expect(input).toHaveAttribute("aria-invalid", "true");
+
+    submitCode(input, "222222");
+    expect(await screen.findByText("registration.lessonAccess.waiting")).toBeVisible();
+  });
+
+  it("does not blame the code for a connection failure", async () => {
+    apiMocks.verifyLessonEmailCode.mockRejectedValueOnce(new ApiError(0, "NETWORK_ERROR", "offline"));
+    const input = await openCodeForm();
+
+    submitCode(input, "111111");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("registration.lessonAccess.offline");
+    expect(input).toHaveValue("111111");
+    expect(input).toHaveAttribute("aria-invalid", "false");
+  });
+
+  it.each([
+    [410, "registration.lessonAccess.closed"],
+    [404, "registration.lessonAccess.expired"],
+  ])("explains that entry itself has ended on HTTP %s", async (status, text) => {
+    apiMocks.verifyLessonEmailCode.mockRejectedValueOnce(new ApiError(status, "ENDED", "ended"));
+
+    submitCode(await openCodeForm(), "111111");
+
+    expect(await screen.findByText(text)).toBeVisible();
+  });
+
+  it("offers a new code once the pause between emails is over", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await openCodeForm();
+    expect(screen.getByRole("button", { name: "registration.lessonAccess.resendCodeIn" })).toBeDisabled();
+
+    // The countdown starts in an effect, which must have run before the clock moves.
+    await act(async () => {});
+    await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
+    fireEvent.click(screen.getByRole("button", { name: "registration.lessonAccess.resendCode" }));
+
+    await waitFor(() => expect(apiMocks.requestLessonEmailCode).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("button", { name: "registration.lessonAccess.resendCodeIn" })).toBeDisabled();
+  });
+
+  it("keeps the email form after a connection failure", async () => {
+    apiMocks.requestLessonEmailCode.mockRejectedValueOnce(new ApiError(503, "UNAVAILABLE", "unavailable"));
+    render(<LessonAccessPage />);
+    fireEvent.change(await screen.findByLabelText("registration.lessonAccess.emailLabel"), { target: { value: "learner@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "registration.lessonAccess.sendCode" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("registration.lessonAccess.offline");
+    expect(screen.getByLabelText("registration.lessonAccess.emailLabel")).toHaveValue("learner@example.test");
+  });
+
+  it("hides email entry when no student is assigned", async () => {
+    apiMocks.startCompactLessonAccess.mockResolvedValue({ ...started, guestAccess: true, emailCodeAvailable: false });
+    render(<LessonAccessPage />);
+
+    expect(await screen.findByLabelText("registration.lessonAccess.guestNameLabel")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "registration.lessonAccess.useEmail" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "registration.lessonAccess.noEmail" }));
+    expect(screen.queryByRole("button", { name: "registration.lessonAccess.useEmail" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "registration.lessonAccess.joinAsGuest" }));
+    expect(screen.getByLabelText("registration.lessonAccess.guestNameLabel")).toBeVisible();
+  });
+
+  it("leaves the teacher request when neither guest nor email entry is available", async () => {
+    apiMocks.startCompactLessonAccess.mockResolvedValue({ ...started, guestAccess: false, emailCodeAvailable: false });
+    render(<LessonAccessPage />);
+
+    expect(await screen.findByLabelText("registration.lessonAccess.lobbyLabel")).toBeVisible();
+    expect(screen.queryByLabelText("registration.lessonAccess.emailLabel")).not.toBeInTheDocument();
+  });
+
+  it.each([true, undefined])("offers email entry when the server answers %s", async (emailCodeAvailable) => {
+    apiMocks.startCompactLessonAccess.mockResolvedValue({ ...started, emailCodeAvailable });
+    render(<LessonAccessPage />);
+
+    expect(await screen.findByLabelText("registration.lessonAccess.emailLabel")).toBeVisible();
+  });
+});

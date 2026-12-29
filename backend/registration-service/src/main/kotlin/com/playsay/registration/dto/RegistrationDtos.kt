@@ -70,6 +70,12 @@ data class RegistrationResponse(
     val status: String,
     val continueUrl: String? = null,
 )
+@JsonInclude(JsonInclude.Include.NON_EMPTY)
+data class PasswordResetRejectionResponse(
+    val errorCode: String,
+    val violations: List<String> = emptyList(),
+)
+
 data class LessonIdentityResolveRequest(
     @field:Email @field:NotBlank @field:Size(max = 320)
     val email: String,

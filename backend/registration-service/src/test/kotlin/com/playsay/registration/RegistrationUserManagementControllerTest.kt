@@ -94,6 +94,16 @@ class RegistrationUserManagementControllerTest : RegistrationControllerTestFixtu
     }
 
     @Test
+    fun `internal user management trusts the email an administrator gives a student`() {
+        val response = createManagedUser(
+            """{"username":"pupil.one","firstName":"Pupil","lastName":"One","email":"pupil@example.com","roles":["STUDENT"],"managedStudent":false}""",
+        )
+
+        assertEquals(HttpStatus.CREATED.value(), response.statusCode(), response.body())
+        assertTrue(RecordingKeycloakRegistrationClient.createdUsers.single().emailVerified)
+    }
+
+    @Test
     fun `internal user management invites admin teacher staff with temporary credentials`() {
         val response = createManagedUser(
             """{"username":"staff.one","firstName":"Staff","lastName":"One","email":"staff@example.com","roles":["ADMIN","TEACHER"],"managedStudent":false}""",

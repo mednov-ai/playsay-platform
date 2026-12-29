@@ -70,6 +70,7 @@ data class LessonAccessAttemptResponse(
     val authorizationUrl: String? = null,
     val guestAccess: Boolean? = null,
     val accountKind: String? = null,
+    val emailCodeAvailable: Boolean? = null,
 )
 
 data class LessonEmailCodeRequest(

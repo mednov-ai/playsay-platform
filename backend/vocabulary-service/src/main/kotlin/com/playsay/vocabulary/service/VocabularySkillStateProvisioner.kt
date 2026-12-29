@@ -24,7 +24,16 @@ class VocabularySkillStateProvisioner(private val skillStates: VocabularySkillSt
         val missing = ownerEntries.flatMap { entry ->
             VocabularySkill.entries.filterNot { (entry.id to it) in existingKeys }.map { skill -> newState(entry, skill) }
         }
-        return existing + skillStates.saveAll(missing)
+        return existing + insertMissing(missing)
+    }
+
+    /** Another request may be adding the same states, so both insert in one order and read back what was stored. */
+    private fun insertMissing(missing: List<VocabularySkillStateEntity>): List<VocabularySkillStateEntity> {
+        if (missing.isEmpty()) return emptyList()
+        missing.sortedWith(compareBy({ it.entryId }, { it.skill })).forEach(skillStates::insertIfAbsent)
+        val missingKeys = missing.mapTo(mutableSetOf()) { it.entryId to it.skill }
+        return skillStates.findAllByEntryIdIn(missing.mapTo(mutableSetOf()) { it.entryId })
+            .filter { (it.entryId to it.skill) in missingKeys }
     }
 
     private fun newState(entry: VocabularyEntryEntity, skill: VocabularySkill): VocabularySkillStateEntity {
